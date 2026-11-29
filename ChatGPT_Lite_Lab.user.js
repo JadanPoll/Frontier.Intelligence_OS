@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.1
+// @version      0.3.2
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Native navigation benchmarks and literal-text document lower bound.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.3.1', KEY='fios.chatgpt-lite.';
+  const V='0.3.2', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -49,6 +49,71 @@
   if(test&&Array.isArray(test.links))cache=test.links;
   remove(localStorage,'index');remove(localStorage,'lite');
   let stableAt=0,stableKey='',lastScan=0;
+  // Visual evidence is local-only, bounded and optional. Do not load a
+  // renderer until a test requests it. SnapDOM reconstructs the DOM, not
+  // browser/compositor pixels. A geometry record survives capture failure.
+  let visual=read(sessionStorage,'visual',[]),visualJob=null,visualEpoch=0,renderer=null,rendererDisabled=false;
+  if(!Array.isArray(visual))visual=[];
+  rendererDisabled=visual.some(x=>x.status==='failed');
+  const RENDERER_URL='https://cdn.jsdelivr.net/npm/@zumer/snapdom@3.8.3/dist/snapdom.mjs';
+  function geometry(){
+    const rect=n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(round);};
+    const selectorMap={main:'main,[role="main"]',composer:editorSel,heading:'main h1,main h2,[role="main"] h1,[role="main"] h2',sidebar:'nav,aside,[data-testid="sidebar"]',busy:'[aria-busy="true"],[data-stream-active],[role="progressbar"]',turn:'[data-turn-key],[data-testid^="conversation-turn-"]'};
+    return {viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],dpr:devicePixelRatio,visibility:document.visibilityState,regions:Object.fromEntries(Object.entries(selectorMap).map(([k,s])=>[k,[...document.querySelectorAll(s)].slice(0,12).map(n=>rect(n))]))};
+  }
+  function persistVisual(){return write(sessionStorage,'visual',visual);}
+  async function captureVisual(label){
+    if(visualJob||visual.length>=6)return;
+    const epoch=visualEpoch,started=performance.now(),origin=route();
+    const item={label,kind:kind(origin),method:'snapdom-dom-reconstruction',status:'attempted',geometry:geometry()};
+    visual.push(item);persistVisual();
+    if(document.hidden||rendererDisabled){item.status=document.hidden?'hidden':'renderer-disabled-after-failure';persistVisual();return;}
+    let timeout=0;
+    const work=(async()=>{
+      const lib=renderer||(typeof window.snapdom==='function'?window.snapdom:(await import(RENDERER_URL)).snapdom);
+      if(typeof lib!=='function')throw Error('Renderer unavailable');
+      renderer=lib;
+      if(epoch!==visualEpoch||origin!==route()||document.hidden)throw Error('Capture context changed');
+      const w=innerWidth,h=innerHeight;
+      const result=await lib(document.documentElement,{clip:{x:scrollX,y:scrollY,width:w,height:h},scale:Math.min(1,640/Math.max(w,h)),dpr:1,cache:'disabled',embedFonts:false,exclude:['#fios-chatgpt-lite','#ai-pill-pocket','#ai-pill-os','#eruda','#ai-pocket-snip-overlay']});
+      const canvas=await result.toCanvas();
+      if(!canvas.width||!canvas.height)throw Error('Empty canvas');
+      const ctx=canvas.getContext('2d');
+      // Sample pixels to flag obvious blank images, not prove screenshot fidelity.
+      const pixels=[];for(const x of [.1,.5,.9])for(const y of [.1,.5,.9])pixels.push(Array.from(ctx.getImageData(Math.floor((canvas.width-1)*x),Math.floor((canvas.height-1)*y),1,1).data));
+      const jpeg=canvas.toDataURL('image/jpeg',.55);
+      if(jpeg.length>120000)throw Error('Thumbnail exceeds local evidence budget');
+      return {image:jpeg,dimensions:[canvas.width,canvas.height],uniformSample:pixels.every(p=>p.join()===pixels[0].join())};
+    })();
+    visualJob=work;
+    work.then(()=>{if(visualJob===work)visualJob=null;},()=>{if(visualJob===work)visualJob=null;});
+    try{
+      const r=await Promise.race([work,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Capture deadline; renderer may still be running')),2500);})]);
+      if(epoch!==visualEpoch)return;
+      if(origin!==route()||document.hidden){item.status='context-changed';return;}
+      Object.assign(item,r,{status:r.uniformSample?'captured-uniform-sample':'captured'});
+    }catch(e){if(epoch!==visualEpoch)return;item.status='failed';item.error=String(e.message||e).replace(/https?:\/\/\S+/g,'[url]').slice(0,160);rendererDisabled=true;}
+    finally{
+      clearTimeout(timeout);
+      if(epoch===visualEpoch){
+        item.captureMs=round(performance.now()-started);
+        if(!persistVisual()){delete item.image;item.storageFailed=true;persistVisual();}
+      }
+    }
+  }
+  function publicVisual(){return visual.map(({image,...x})=>({...x,imageAvailable:!!image}));}
+  function showVisual(){
+    ui.querySelector('#visual-evidence')?.remove();
+    if(!visual.length)return;
+    const details=document.createElement('details');details.id='visual-evidence';
+    const summary=document.createElement('summary');summary.textContent='Visual evidence ('+visual.filter(x=>x.image).length+'/'+visual.length+')';details.append(summary);
+    for(const v of visual){
+      const line=document.createElement('div');line.textContent=v.label+' · '+v.status;details.append(line);
+      if(v.image){const a=document.createElement('a');a.href=v.image;a.download='lite-'+v.label.replace(/[^a-z0-9-]/gi,'-')+'.jpg';const img=document.createElement('img');img.src=v.image;img.alt=v.label+' reconstructed viewport';img.style.cssText='display:block;max-width:100%;margin:4px 0';a.append(img);details.append(a);}
+    }
+    ui.querySelector('section').append(details);
+  }
+
   let textProbe=read(sessionStorage,'textProbe',null),textRunning=false,textUrl=null;
   // Mounted text only. No body persistence, private API, Markdown or math parser.
   function textSnapshot(){
@@ -265,8 +330,9 @@
   function setStatus(s){if(status)status.textContent=s;}
   function copyReport(){
     const text=JSON.stringify({schema:'fios.chatgpt-lite.navigation.v1',version:V,
-      limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation.'],textProbe,selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
+      limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation.'],textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>setStatus('Report copied.'),()=>showReport(text));else showReport(text);
+    showVisual();
   }
   function showReport(text){let t=ui.querySelector('textarea');if(!t){t=document.createElement('textarea');t.readOnly=true;t.rows=6;ui.append(t);}t.value=text;t.focus();t.select();setStatus('Select and copy report.');}
 
@@ -326,8 +392,9 @@
     for(const r of rows.filter(x=>!x.lite&&x.reason==='auto-ready')){
       const b=rows.find(x=>x.edge===r.edge&&x.lite&&x.reason==='auto-ready');
       if(!b)continue;
-      const comparable=r.method===b.method&&r.readiness?.confidence===b.readiness?.confidence&&r.readiness?.confidence==='strong'&&(r.edge.startsWith('chat:')||r.readiness?.identity===b.readiness?.identity)&&!r.hidden&&!b.hidden;
-      comparisons.push({edge:r.edge,baselineMs:r.elapsedMs,liteMs:b.elapsedMs,deltaMs:b.elapsedMs-r.elapsedMs,baselineCandidateMs:r.readiness?.firstStableCandidateMs,liteCandidateMs:b.readiness?.firstStableCandidateMs,comparable,reason:comparable?'matched transport and readiness proxy; order/cache still confound':'transport, visibility or readiness evidence differs'});
+      const applied=(b.readiness?.marked||0)>0||(history.find(x=>x.testId===t.id&&x.edge===b.edge&&x.lite)?.before?.marked||0)>0;
+      const comparable=applied&&r.method===b.method&&r.readiness?.confidence===b.readiness?.confidence&&r.readiness?.confidence==='strong'&&(r.edge.startsWith('chat:')||r.readiness?.identity===b.readiness?.identity)&&!r.hidden&&!b.hidden;
+      comparisons.push({edge:r.edge,baselineMs:r.elapsedMs,liteMs:b.elapsedMs,deltaMs:b.elapsedMs-r.elapsedMs,baselineCandidateMs:r.readiness?.firstStableCandidateMs,liteCandidateMs:b.readiness?.firstStableCandidateMs,comparable,treatmentApplied:applied,reason:!applied?'no historical turns marked; CSS treatment not demonstrated':comparable?'matched transport and readiness proxy; order/cache still confound':'transport, visibility or readiness evidence differs'});
     }
     return {id:t.id,status,elapsedMs:now()-t.started,completed:t.index,total:t.steps.length,skipped:t.skipped,discovery:t.discovery,results:t.results,comparisons,originalModeRestored:status!=='running'&&lite===t.originalLite,returnedToOrigin:route()===t.origin};
   }
@@ -384,7 +451,21 @@
     if(!r)return stopTest('missing-sample');
     test.results.push({edge:r.edge,phase:r.phase,lite:r.lite,reason:r.reason,method:r.method,elapsedMs:r.elapsedMs,readiness:r.readiness,hidden:r.segments.some(x=>x.hidden)});
     test.index++;if(!saveTest())return stopTest('storage-failed');
-    update();scheduleNext();
+    update();
+    // Timing is finalized and persisted before visual reconstruction starts.
+    // Only the first measured native arrival of each destination kind needs
+    // a thumbnail; failures have their own checkpoint.
+    const id=test.id,label='arrival-'+kind(route());
+    if(r.phase==='measure'&&!r.lite&&!visual.some(x=>x.label===label)){
+      setStatus('Capturing visual evidence…');
+      captureVisual(label).then(()=>{
+        if(test?.id!==id)return;
+        // A timed-out reconstruction cannot be cancelled reliably. Do not
+        // start another measured navigation while it is still executing.
+        if(visualJob)return stopTest('visual-capture-still-running');
+        scheduleNext();
+      },()=>{if(test?.id===id)scheduleNext();});
+    }else scheduleNext();
   }
   function stopTest(reason){
     if(!test)return;
@@ -393,18 +474,21 @@
     const t=test;test=null;remove(sessionStorage,'test');changeLite(t.originalLite);
     lastTest=testSummary(t,reason);write(sessionStorage,'lastTest',lastTest);
     update();setStatus('Test '+reason+' · '+t.index+'/'+t.steps.length+' steps. Copy report.');
+    if(ui&&reason!=='completed'&&!/^user-|unsent-draft|active-stream/.test(reason)&&!busyReason()&&!visualJob){captureVisual('failure').then(()=>{if(!test&&!preparing)showVisual();});}
+    else if(ui)showVisual();
   }
 
   function endPreparation(reason,discovery){
     lastTest={status:reason,discovery,results:[],comparisons:[]};
     write(sessionStorage,'lastTest',lastTest);
-    preparing=false;update();setStatus('Test '+reason+'. Copy report.');
+    preparing=false;update();setStatus('Test '+reason+'. Copy report.');if(ui)showVisual();
   }
   async function run(){
     if(test)return stopTest('user-cancelled');
     if(preparing){cancelled=true;cancelFrame?.();setStatus('Stopping…');return;}
     if(active)finish('superseded');
-    preparing=true;cancelled=false;history=[];textProbe=null;lastTest=null;
+    if(visualJob)return setStatus('Previous capture still running; reload before retrying.');
+    preparing=true;cancelled=false;history=[];textProbe=null;lastTest=null;visualEpoch++;visual=[];rendererDisabled=false;persistVisual();ui.querySelector('#visual-evidence')?.remove();
     write(sessionStorage,'reports',history);remove(sessionStorage,'textProbe');remove(sessionStorage,'lastTest');
     update();const origin=route();let discovery=null;
     try{
@@ -415,6 +499,9 @@
       if(cancelled||route()!==origin||document.hidden)return endPreparation(cancelled?'cancelled':'page-changed',discovery);
       setStatus('Discovering conversations…');discovery=await discover();
       if(cancelled||route()!==origin||document.hidden)return endPreparation(cancelled?'cancelled':'page-changed',discovery);
+      setStatus('Capturing initial visual evidence…');await captureVisual('initial');
+      if(cancelled||route()!==origin||document.hidden)return endPreparation(cancelled?'cancelled':'page-changed',discovery);
+      if(visualJob)return endPreparation('visual-capture-still-running',discovery);
       preparing=false;startTest(discovery);update();
     }catch(e){endPreparation('preparation-error: '+String(e.message||e).slice(0,100),discovery);}
   }
@@ -425,7 +512,7 @@
     ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}section{background:Canvas;border:1px solid GrayText;border-radius:9px;padding:6px;max-width:min(320px,85vw)}button{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:6px;padding:7px;cursor:pointer}small{opacity:.65;font-size:10px}#status{font-size:12px;overflow-wrap:anywhere}#status:empty{display:none}textarea{display:block;width:min(300px,80vw);font:11px monospace}[hidden]{display:none!important}</style><section><button id="run">Run test</button> <button id="text">Plain text</button> <button id="report" hidden>Copy report</button> <small>v'+V+'</small><div id="status" role="status"></div></section>';
     selfButton=ui.getElementById('run');plainButton=ui.getElementById('text');report=ui.getElementById('report');status=ui.getElementById('status');
     selfButton.onclick=run;plainButton.onclick=openText;report.onclick=copyReport;
-    document.body.append(host);update();applyLite();
+    document.body.append(host);update();applyLite();if(!test&&visual.length)showVisual();
     if(lite&&supported)refreshTimer=setInterval(()=>{if(!document.hidden)applyLite();},1500);
     if(test){setStatus('Test resumed');if(!active)scheduleNext();}
   }
