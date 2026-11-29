@@ -1,19 +1,24 @@
 // ==UserScript==
 // @name         ChatGPT Network Boundary Probe
 // @namespace    pocket-local
-// @version      0.1.0
+// @version      0.1.1
 // @match        https://chatgpt.com/*
 // @run-at       document-start
+// @inject-into  page
+// @weight       999
 // @grant        none
 // ==/UserScript==
 (() => {
   'use strict';
-  const VERSION = '0.1.0', MAX = 600;
+  const VERSION = '0.1.1', MAX = 600;
   const events = [], bodies = new WeakMap(), readers = new WeakMap(), responses = new WeakMap(), undo = [];
   let seq = 0, active = true, panel, dropped = 0;
+  const counts = Object.create(null);
+  const startedAt = performance.now();
   const now = () => Math.round(performance.now() * 10) / 10;
   function record(type, fields = {}) {
     if (!active) return;
+    counts[type] = (counts[type] || 0) + 1;
     if (events.length === MAX) { events.shift(); dropped++; }
     events.push({t: now(), type, ...fields});
   }
@@ -28,6 +33,7 @@
   function route(input) {
     try {
       const u = new URL(typeof input === 'string' || input instanceof URL ? input : input.url, location.href);
+      if (u.protocol === 'data:') return 'local-self-test';
       if (u.origin !== location.origin) return 'cross-origin';
       const p = u.pathname.toLowerCase();
       if (/\/conversation(?:s)?(?:\/|$)/.test(p)) return 'conversation';
@@ -107,8 +113,27 @@
     panel = document.createElement('div');
     panel.style.cssText = 'position:fixed;right:12px;top:80px;z-index:2147483647;background:white;color:black;border:1px solid #777;border-radius:8px;padding:5px;display:flex;gap:5px;font:12px system-ui';
     function button(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; panel.append(b); }
-    function report() { return JSON.stringify({version: VERSION, origin: location.origin, dropped, events}, null, 2); }
+    const label = document.createElement('span'); label.textContent = 'Probe ' + VERSION; panel.append(label);
+    function realmEvidence() {
+      const nodes = document.querySelectorAll('main, main *, [data-message-author-role]');
+      let inspected = 0, reactMarkers = 0;
+      for (const node of nodes) {
+        if (++inspected > 300) break;
+        if (Object.getOwnPropertyNames(node).some(k => /^__react(?:Fiber|Props|Container)\$/.test(k))) reactMarkers++;
+      }
+      return {inspected: Math.min(inspected, 300), reactMarkers};
+    }
+    function report() { return JSON.stringify({version: VERSION, requestedContext: 'page', origin: location.origin, counts, realmEvidence: realmEvidence(), dropped, events}, null, 2); }
     button('Mark', () => record('user.mark'));
+    button('Self-test', async () => {
+      record('selftest.start');
+      const before = counts['fetch.start'] || 0;
+      try {
+        const r = await fetch('data:application/json,%7B%22ok%22%3Atrue%7D');
+        const data = await r.json();
+        record('selftest.done', {ok: data.ok === true, hookObserved: (counts['fetch.start'] || 0) > before, realmEvidence: realmEvidence()});
+      } catch { record('selftest.failed'); }
+    });
     button('Copy report', async () => {
       const data = report();
       try { await navigator.clipboard.writeText(data); } catch {
@@ -125,6 +150,6 @@
     mo.observe(document.body, {subtree:true, childList:true, characterData:true});
     record('ui.ready');
   }
-  record('probe.start', {readyState: document.readyState});
+  record('probe.start', {readyState: document.readyState, startedAt: Math.round(startedAt), earlierResourceCount: performance.getEntriesByType('resource').filter(e => e.startTime < startedAt).length, requestedContext: 'page'});
   if (document.body) attach(); else document.addEventListener('DOMContentLoaded', attach, {once:true});
 })();
