@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.5.0
+// @version      0.5.1
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Tab-local literal-text workspace and switching self-test.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.5.0', KEY='fios.chatgpt-lite.';
+  const V='0.5.1', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -210,29 +210,54 @@
     }
     while(directory.size>300)directory.delete(directory.keys().next().value);
   }
-  // Bounded read-only probe of mounted React component structure. No module
-  // execution, context values, credentials, or message content are exported.
-  function probeRuntime(){
-    const started=performance.now(),result={fiberFound:false,visited:0,renderedTurnsCandidates:0,turnArrayCandidates:0,scopeShapeCandidates:0,queryClientShapeCandidates:0};
-    const seeds=[...turns().nodes.slice(-3),document.querySelector(editorSel),document.querySelector('main')].filter(Boolean),seen=new Set();
+  // Same bounded, read-only observation in each accessible execution world.
+  // Only structural counts leave the probe. No getters, module factories,
+  // context contents, credentials, transcripts or network requests.
+  function structuralProbe(){
+    const started=performance.now(),r={seedCount:0,fiberFound:false,fiberNodes:0,reactPropsNodes:0,rootContainerNodes:0,visited:0,renderedTurnsCandidates:0,turnArrayCandidates:0,scopeShapeCandidates:0,queryClientShapeCandidates:0};
     const own=(o,k)=>{try{return Object.getOwnPropertyDescriptor(o,k)?.value;}catch{return undefined;}};
-    for(const n of seeds){
-      const key=Object.keys(n).find(k=>k.startsWith('__reactFiber$'));if(!key)continue;result.fiberFound=true;
-      for(let p=own(n,key),i=0;p&&i<80&&result.visited<240;i++,p=own(p,'return')){
-        if(seen.has(p))break;seen.add(p);result.visited++;
+    const names=o=>{try{return Object.getOwnPropertyNames(o);}catch{return [];}};
+    const nodes=new Set(),seen=new Set();
+    const add=n=>{for(let i=0;n&&i<12&&nodes.size<180;i++,n=n.parentElement)nodes.add(n);};
+    for(const n of document.querySelectorAll('main,[role="main"],[data-turn-key],[data-response-body],[data-user-message-bubble],[data-chatgpt-composer],#prompt-textarea,#root,#__next')){add(n);if(nodes.size>=100)break;}
+    for(const n of [...nodes].slice(0,24))for(const child of [...n.children].slice(0,3))if(nodes.size<180)nodes.add(child);
+    add(document.body);add(document.documentElement);
+    r.seedCount=nodes.size;
+    for(const n of nodes){
+      const ks=names(n);
+      if(ks.some(k=>k.startsWith('__reactProps$')))r.reactPropsNodes++;
+      if(ks.some(k=>k.startsWith('__reactContainer$')||k==='_reactRootContainer'))r.rootContainerNodes++;
+      const key=ks.find(k=>k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$'));
+      if(!key)continue;r.fiberFound=true;r.fiberNodes++;
+      for(let p=own(n,key),i=0;p&&i<80&&r.visited<320;i++,p=own(p,'return')){
+        if(seen.has(p))break;seen.add(p);r.visited++;
         const props=own(p,'memoizedProps');if(!props||typeof props!=='object')continue;
-        if(Array.isArray(own(props,'renderedTurns')))result.renderedTurnsCandidates++;
-        if(Array.isArray(own(props,'turns')))result.turnArrayCandidates++;
+        if(Array.isArray(own(props,'renderedTurns')))r.renderedTurnsCandidates++;
+        if(Array.isArray(own(props,'turns')))r.turnArrayCandidates++;
         for(const k of ['scope','value','queryClient']){
           const v=own(props,k);if(!v||typeof v!=='object')continue;
-          const proto=Object.getPrototypeOf(v);
+          let proto;try{proto=Object.getPrototypeOf(v);}catch{continue;}
           const has=k=>typeof own(v,k)==='function'||typeof own(proto,k)==='function';
-          if(has('get')&&has('watch'))result.scopeShapeCandidates++;
-          if(has('getQueryData')&&has('getQueryCache'))result.queryClientShapeCandidates++;
+          if(has('get')&&has('watch'))r.scopeShapeCandidates++;
+          if(has('getQueryData')&&has('getQueryCache'))r.queryClientShapeCandidates++;
         }
       }
     }
-    result.elapsedMs=round(performance.now()-started);return result;
+    r.elapsedMs=Math.round(performance.now()-started);return r;
+  }
+  function probeRuntime(){
+    const userscript=structuralProbe();
+    // Use the normal inline-script mechanism only. If CSP or the browser
+    // prevents it, report that limitation and do not attempt a workaround.
+    let node=null,page=null,pageStatus='not-executed';
+    try{
+      node=document.createElement('script');
+      node.textContent='(()=>{try{const s=document.currentScript;if(s)s.setAttribute("data-lite-probe",JSON.stringify(('+structuralProbe.toString()+')()));}catch{}})();';
+      (document.head||document.documentElement).append(node);
+      const raw=node.getAttribute('data-lite-probe');
+      if(raw){const v=JSON.parse(raw);if(v&&typeof v.fiberFound==='boolean'&&Number.isFinite(v.seedCount)){page=v;pageStatus='observed';}}
+    }catch{pageStatus='unavailable';}finally{node?.remove();}
+    return {userscript,page,pageStatus};
   }
   let captureCandidate='',captureSince=0,capturedKey='',observedRoute=null,previousLast=null,observedLast=null;
   function captureMounted(){
@@ -413,10 +438,11 @@
       }
     }
     if(!link||!safe()||!await go(link,origin))return {...result,status:'original-link-unavailable',elapsedMs:round(performance.now()-start)};
-    const original=readerJourney.originalLast;
-    for(let i=0;i<48&&!cancelled&&!document.hidden&&at(origin);i++){
-      const s=snap(),ed=document.querySelector(editorSel);
-      if(original&&s.last===original&&ed?.getClientRects().length&&!busyReason())return {...result,status:'restored',elapsedMs:round(performance.now()-start),originalTurnVerified:true};
+    const original=readerJourney.originalLast;let candidate=null,stableSince=0;
+    for(let i=0;i<16&&!cancelled&&!document.hidden&&at(origin);i++){
+      const s=snap(),ed=document.querySelector(editorSel),ready=!!(s.last&&ed?.getClientRects().length&&!busyReason());
+      if(ready&&original&&s.last===original)return {...result,status:'restored',elapsedMs:round(performance.now()-start),originalTurnVerified:true};
+      if(ready){if(candidate!==s.last){candidate=s.last;stableSince=performance.now();}else if(performance.now()-stableSince>=750)return {...result,status:'route-restored-stable-editor-and-turn',elapsedMs:round(performance.now()-start),originalTurnVerified:false};}else candidate=null;
       await wait(250);
     }
     return {...result,status:at(origin)?'route-restored-readiness-unverified':'interrupted',elapsedMs:round(performance.now()-start),originalTurnVerified:false};
@@ -431,6 +457,7 @@
     readerTest=r;write(sessionStorage,'readerTest',r);
     try{
       const busy=busyReason();if(busy)throw Error(busy);
+      setStatus('Checking native runtime access…');r.initialRuntimeProbe=probeRuntime();
       setStatus('Collecting current conversation…');
       observeReader();await wait(1000);observeReader();
       if(cancelled||route()!==origin||document.hidden)throw Error('interrupted');
