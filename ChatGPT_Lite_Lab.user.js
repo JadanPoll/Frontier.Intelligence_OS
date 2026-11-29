@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.0
+// @version      0.1.1
+// @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
+// @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Cached project/chat navigation and reversible rendering experiment.
 // @match        https://chatgpt.com/*
 // @run-at       document-start
@@ -11,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.1.0', KEY='fios.chatgpt-lite.', MAX=200;
+  const V='0.1.1', KEY='fios.chatgpt-lite.', MAX=200;
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -20,7 +22,7 @@
   const path=v=>{try{const u=new URL(v,location.href);if(u.origin!==location.origin)return null;
     return /^\/(?:c\/[^/]+|g\/g-p-[^/]+\/(?:project|c\/[^/]+))\/?$/.test(u.pathname)?u.pathname.replace(/\/$/,''):null;
   }catch{return null;}};
-  const kind=p=>!p?'other':p.endsWith('/project')?'project':'chat';
+  const kind=p=>!path(p)?'other':p.endsWith('/project')?'project':'chat';
   const route=()=>path(location.href)||location.pathname;
   const editorSel='[data-chatgpt-composer] [data-composer-markdown][contenteditable="true"],#prompt-textarea[contenteditable="true"]';
   const modernSel='[data-turn-key]';
@@ -48,8 +50,9 @@
   function collectIndex(){
     const m=new Map(cache.filter(x=>path(x.path)).map(x=>[x.path,x]));
     for(const a of document.querySelectorAll('a[href]')){
-      const p=path(a.href),title=(a.innerText||a.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim().slice(0,160);
-      if(!p||!title)continue;
+      const p=path(a.href);if(!p)continue;
+      const title=(a.innerText||a.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim().slice(0,160);
+      if(!title||m.get(p)?.pinned)continue;
       // Preserve a useful cached title when native navigation renders an icon-only link.
       m.set(p,{path:p,title,seen:Date.now()});
     }
@@ -60,7 +63,7 @@
     const p=path(location.href);if(!p){setStatus('Open a project or conversation first.');return;}
     const title=prompt('Name for this workspace',cache.find(x=>x.path===p)?.title||document.title.replace(/ - ChatGPT$/,''));
     if(!title?.trim())return;
-    cache=[{path:p,title:title.trim().slice(0,160),seen:Date.now()},...cache.filter(x=>x.path!==p)].slice(0,MAX);
+    cache=[{path:p,title:title.trim().slice(0,160),seen:Date.now(),pinned:true},...cache.filter(x=>x.path!==p)].slice(0,MAX);
     write(localStorage,'index',cache);renderList();
   }
   function renderList(){
@@ -77,8 +80,8 @@
   }
   function jump(p){
     if(p===route())return setStatus('Already here.');
-    if(active)return setStatus('Finish or cancel the current timing sample first.');
-    const native=[...document.querySelectorAll('a[href]')].find(a=>path(a.href)===p);
+    if(active)finish('superseded');
+    const native=[...document.querySelectorAll('a[href]')].find(a=>path(a.href)===p&&(!a.target||a.target==='_self'));
     begin(p,native?'picker-native-link':'picker-document-navigation');
     panel.hidden=true;
     if(native)native.click();else location.assign(p);
@@ -106,8 +109,8 @@
   function begin(p,method){
     if(active||p===route())return;
     armed=false;
-    const before=snap();
-    active={start:now(),from:route(),target:p,method,lite,before,routeAt:null,editorAt:null,turnsAt:null,
+    const start=now(),before=snap();
+    active={start,from:route(),target:p,method,lite,before,routeAt:null,editorAt:null,turnsAt:null,
       segments:[],storageOK:true};
     active.storageOK=saveActive();startSegment();update();
   }
@@ -132,9 +135,10 @@
     segment.maxTickGap=Math.max(segment.maxTickGap,round(gap));segment.hidden||=document.hidden;
     if(route()===active.target){
       if(active.routeAt===null)active.routeAt=now()-active.start;
-      const s=snap();
-      if(active.editorAt===null&&s.editor)active.editorAt=now()-active.start;
-      if(active.turnsAt===null&&s.last&&s.last!==active.before.last)active.turnsAt=now()-active.start;
+      if(active.editorAt===null&&document.querySelector(editorSel))active.editorAt=now()-active.start;
+      if(active.turnsAt===null&&kind(active.target)==='chat'){
+        const s=snap();if(s.last&&s.last!==active.before.last)active.turnsAt=now()-active.start;
+      }
     }
     if(now()-active.start>120000)return finish('timeout');
     if(segment.ticks%7===0){captureResources();saveActive();}
@@ -165,6 +169,7 @@
     if(!active)return;
     captureResources();clearInterval(timer);timer=0;observer?.disconnect();observer=null;
     const elapsed=now()-active.start, reached=route()===active.target;
+    if(reached&&active.routeAt===null)active.routeAt=elapsed;
     const result={version:V,reason,method:active.method,lite:active.lite,from:kind(active.from),to:kind(active.target),
       elapsedMs:elapsed,reached,routeMs:active.routeAt,editorSeenMs:active.editorAt,differentLastTurnMs:active.turnsAt,
       before:publicSnap(active.before),after:publicSnap(snap()),segments:active.segments,storageOK:active.storageOK};
@@ -192,7 +197,7 @@
     ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}button,input{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:7px;padding:7px}button{cursor:pointer}#panel{width:min(340px,85vw);max-height:68vh;overflow:auto;background:Canvas;color:CanvasText;padding:9px;border:1px solid GrayText;border-radius:10px;box-shadow:0 4px 20px #0003;margin-top:5px}#list{display:grid;gap:4px;max-height:35vh;overflow:auto;margin:6px 0}#list button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button[aria-current]{border:2px solid #b58900}#tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#search{width:95%}#status{font-size:12px;margin-top:6px} [hidden]{display:none!important}</style><button id="toggle"></button><button id="ready" hidden>Ready</button><div id="panel" hidden><input id="search" placeholder="Find project or chat"><div id="list"></div><div id="tools"><button id="refresh">Capture links</button><button id="pin">Pin current</button><button id="measure">Measure next click</button><button id="report">Report</button><label><input type="checkbox" id="mode"> Lite rendering</label><button id="clear">Clear index</button></div><div id="status"></div></div>';
     const $=id=>ui.getElementById(id);
     button=$('toggle');ready=$('ready');panel=$('panel');status=$('status');list=$('list');search=$('search');measure=$('measure');mode=$('mode');report=$('report');
-    button.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){collectIndex();update();}};
+    button.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){renderList();update();}};
     ready.onclick=()=>finish('ready');search.oninput=renderList;
     $('refresh').onclick=()=>{collectIndex();setStatus(cache.length+' cached links.');};
     $('pin').onclick=pin;
