@@ -1,0 +1,98 @@
+{
+  "origin": "https://chatgpt.com",
+  "description": "Locate ChatGPT route, project/conversation data cache, message virtualization and browser scheduling mechanisms in retained code",
+  "operations": [
+    {
+      "op": "searchIndex",
+      "id": "router",
+      "any": [
+        "useNavigate",
+        "useLocation",
+        "createBrowserRouter",
+        "pushState",
+        "replaceState",
+        "prefetch",
+        "loader"
+      ],
+      "scope": "region",
+      "limit": 8
+    },
+    {
+      "op": "searchIndex",
+      "id": "query-cache",
+      "any": [
+        "queryClient",
+        "prefetchQuery",
+        "fetchQuery",
+        "getQueryData",
+        "setQueryData",
+        "staleTime",
+        "invalidateQueries"
+      ],
+      "scope": "region",
+      "limit": 8
+    },
+    {
+      "op": "searchIndex",
+      "id": "conversation-fetch",
+      "all": [
+        "conversation"
+      ],
+      "any": [
+        "fetch",
+        "query",
+        "loader",
+        "cache",
+        "prefetch"
+      ],
+      "scope": "region",
+      "limit": 8
+    },
+    {
+      "op": "searchIndex",
+      "id": "project-fetch",
+      "any": [
+        "project",
+        "gizmo"
+      ],
+      "scope": "region",
+      "limit": 8
+    },
+    {
+      "op": "searchIndex",
+      "id": "virtualization",
+      "any": [
+        "virtualizer",
+        "virtualization",
+        "virtualized",
+        "talvt",
+        "contentVisibility",
+        "IntersectionObserver",
+        "ResizeObserver",
+        "overscan"
+      ],
+      "scope": "region",
+      "limit": 10
+    },
+    {
+      "op": "searchIndex",
+      "id": "scheduling",
+      "any": [
+        "startTransition",
+        "requestIdleCallback",
+        "scheduler",
+        "requestAnimationFrame",
+        "PerformanceObserver",
+        "longtask"
+      ],
+      "scope": "region",
+      "limit": 8
+    },
+    {
+      "op": "exploreIndex",
+      "id": "unexpected",
+      "offset": 0,
+      "limit": 8
+    }
+  ]
+}
