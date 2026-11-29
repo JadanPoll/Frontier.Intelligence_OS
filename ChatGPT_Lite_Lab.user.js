@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.3
+// @version      0.3.4
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Native navigation benchmarks and literal-text document lower bound.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.3.3', KEY='fios.chatgpt-lite.';
+  const V='0.3.4', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -102,16 +102,60 @@
     }
   }
   function publicVisual(){return visual.map(({image,...x})=>({...x,imageAvailable:!!image}));}
-  function showVisual(){
-    ui.querySelector('#visual-evidence')?.remove();
-    if(!visual.length)return;
-    const details=document.createElement('details');details.id='visual-evidence';
-    const summary=document.createElement('summary');summary.textContent='Visual evidence ('+visual.filter(x=>x.image).length+'/'+visual.length+')';details.append(summary);
-    for(const v of visual){
-      const line=document.createElement('div');line.textContent=v.label+' · '+v.status;details.append(line);
-      if(v.image){const a=document.createElement('a');a.href=v.image;a.download='lite-'+v.label.replace(/[^a-z0-9-]/gi,'-')+'.jpg';const img=document.createElement('img');img.src=v.image;img.alt=v.label+' reconstructed viewport';img.style.cssText='display:block;max-width:100%;margin:4px 0';a.append(img);details.append(a);}
+  // One clipboard image for all captures. Promise-valued ClipboardItem is
+  // intentional: Safari requires initiating write within the tap handler.
+  let imageButton,handle,body,collapsed=true,copyingImages=false,fallbackUrl=null;
+  function clearFallback(){
+    ui?.querySelector('#image-fallback')?.remove();
+    if(fallbackUrl){URL.revokeObjectURL(fallbackUrl);fallbackUrl=null;}
+  }
+  function collapse(v){
+    collapsed=v;if(!body)return;
+    body.hidden=v;handle.setAttribute('aria-expanded',String(!v));
+    if(v){clearFallback();ui.querySelector('textarea')?.remove();}
+    clampPosition();
+  }
+  function showVisual(){update();}
+  async function contactSheet(items){
+    const images=await Promise.all(items.map(v=>new Promise((resolve,reject)=>{
+      const img=new Image();img.onload=()=>resolve({img,label:v.label});img.onerror=()=>reject(Error('Stored image could not be decoded'));img.src=v.image;
+    })));
+    const width=640,pad=8,labelHeight=24;
+    const heights=images.map(({img})=>Math.round(img.height*width/img.width));
+    const canvas=document.createElement('canvas');
+    canvas.width=width+2*pad;canvas.height=heights.reduce((a,b)=>a+b+labelHeight+pad,2*pad);
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#111';ctx.font='14px system-ui';
+    let y=pad;for(let i=0;i<images.length;i++){
+      ctx.fillText(images[i].label,pad,y+17);y+=labelHeight;
+      ctx.drawImage(images[i].img,pad,y,width,heights[i]);y+=heights[i]+pad;
     }
-    ui.querySelector('section').append(details);
+    return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG encoding failed')),'image/png'));
+  }
+  function imageFallback(blob){
+    clearFallback();collapse(false);
+    const wrap=document.createElement('div');wrap.id='image-fallback';
+    const note=document.createElement('div');note.textContent='Long-press this single image and copy it.';wrap.append(note);
+    fallbackUrl=URL.createObjectURL(blob);
+    const img=document.createElement('img');img.src=fallbackUrl;img.alt='Combined visual evidence';img.style.cssText='display:block;max-width:100%;max-height:35vh;object-fit:contain;touch-action:auto;user-select:auto;-webkit-touch-callout:default';wrap.append(img);body.append(wrap);clampPosition();
+  }
+  function copyImages(){
+    if(copyingImages)return;
+    const items=visual.filter(v=>v.image);if(!items.length)return;
+    copyingImages=true;update();setStatus('Combining '+items.length+' images…');
+    const png=contactSheet(items);
+    let writePromise;
+    try{
+      if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')throw Error('Image clipboard unavailable');
+      writePromise=navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+    }catch(e){writePromise=Promise.reject(e);}
+    writePromise.then(()=>{
+      setStatus('All '+items.length+' images copied. Paste once.');collapse(true);
+    },async()=>{
+      try{imageFallback(await png);setStatus('Image clipboard blocked; copy the combined image.');}
+      catch(e){setStatus('Image export failed: '+String(e.message||e).slice(0,100));}
+    }).finally(()=>{copyingImages=false;update();});
   }
 
   let textProbe=read(sessionStorage,'textProbe',null),textRunning=false,textUrl=null;
@@ -325,16 +369,21 @@
     selfButton.textContent=preparing||test?'Stop test':'Run test';
     plainButton.hidden=!!test||preparing;
     report.hidden=!!test||preparing||!lastTest&&!textProbe&&!history.length;
+    imageButton.hidden=!!test||preparing||!visual.some(v=>v.image);
+    imageButton.disabled=copyingImages;
+    imageButton.textContent=copyingImages?'Copying…':'Copy images ('+visual.filter(v=>v.image).length+')';
     if(test)status.textContent='Testing '+Math.min(test.index+1,test.steps.length)+'/'+test.steps.length+(active?' · '+((now()-active.start)/1000).toFixed(1)+'s':'');
+    handle.textContent='Lite '+V+(test||preparing?' · testing':copyingImages?' · copying':lastTest?' · report ready':'');
+
   }
   function setStatus(s){if(status)status.textContent=s;}
   function copyReport(){
     const text=JSON.stringify({schema:'fios.chatgpt-lite.navigation.v1',version:V,
       limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation. Visual evidence is a best-effort DOM reconstruction, not a true browser screenshot. Images are session-local and omitted from copied JSON; capture overlap is flagged.'],textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
-    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>setStatus('Report copied.'),()=>showReport(text));else showReport(text);
+    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>{setStatus('Report copied.');if(!visual.some(v=>v.image))collapse(true);},()=>showReport(text));else showReport(text);
     showVisual();
   }
-  function showReport(text){let t=ui.querySelector('textarea');if(!t){t=document.createElement('textarea');t.readOnly=true;t.rows=6;ui.append(t);}t.value=text;t.focus();t.select();setStatus('Select and copy report.');}
+  function showReport(text){collapse(false);let t=ui.querySelector('textarea');if(!t){t=document.createElement('textarea');t.readOnly=true;t.rows=4;body.append(t);}t.value=text;t.focus();t.select();setStatus('Select and copy report.');clampPosition();}
 
   // Real, bounded navigation benchmark. No prompts, no private API, no writes
   // to ChatGPT conversation state. Route identities stay in session storage.
@@ -484,10 +533,11 @@
     preparing=false;update();setStatus('Test '+reason+'. Copy report.');if(ui)showVisual();
   }
   async function run(){
+    if(copyingImages)return;
     if(test)return stopTest('user-cancelled');
     if(preparing){cancelled=true;cancelFrame?.();setStatus('Stopping…');return;}
     if(active)finish('superseded');
-    preparing=true;cancelled=false;history=[];textProbe=null;lastTest=null;visualEpoch++;visual=[];rendererDisabled=!!visualJob;persistVisual();ui.querySelector('#visual-evidence')?.remove();
+    preparing=true;cancelled=false;history=[];textProbe=null;lastTest=null;visualEpoch++;visual=[];rendererDisabled=!!visualJob;persistVisual();clearFallback();
     write(sessionStorage,'reports',history);remove(sessionStorage,'textProbe');remove(sessionStorage,'lastTest');
     update();const origin=route();let discovery=null;
     try{
@@ -503,14 +553,49 @@
       preparing=false;startTest(discovery);update();
     }catch(e){endPreparation('preparation-error: '+String(e.message||e).slice(0,100),discovery);}
   }
+  function viewport(){
+    const v=window.visualViewport;return {x:v?.offsetLeft||0,y:v?.offsetTop||0,w:v?.width||innerWidth,h:v?.height||innerHeight};
+  }
+  function place(x,y){
+    const v=viewport(),r=host.getBoundingClientRect();
+    host.style.right='auto';host.style.left=Math.round(Math.max(v.x+4,Math.min(x,v.x+v.w-r.width-4)))+'px';
+    host.style.top=Math.round(Math.max(v.y+4,Math.min(y,v.y+v.h-r.height-4)))+'px';
+  }
+  function clampPosition(){if(host){const r=host.getBoundingClientRect();place(r.left,r.top);}}
+  function installDrag(){
+    let drag=null,suppress=false;
+    handle.addEventListener('pointerdown',e=>{
+      if(e.button!==0)return;
+      const r=host.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:r.left,top:r.top,moved:false};
+      suppress=false;handle.setPointerCapture?.(e.pointerId);
+    });
+    handle.addEventListener('pointermove',e=>{
+      if(!drag||drag.id!==e.pointerId)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!drag.moved&&Math.hypot(dx,dy)<6)return;
+      drag.moved=true;place(drag.left+dx,drag.top+dy);
+    });
+    function end(e){
+      if(!drag||drag.id!==e.pointerId)return;
+      suppress=drag.moved;drag=null;
+      if(suppress){const r=host.getBoundingClientRect();write(localStorage,'position',[r.left,r.top]);}
+    }
+    handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
+    handle.onclick=()=>{if(suppress){suppress=false;return;}collapse(!collapsed);};
+    window.addEventListener('resize',clampPosition);
+    window.visualViewport?.addEventListener('resize',clampPosition);
+    window.visualViewport?.addEventListener('scroll',clampPosition);
+  }
   function mount(){
     if(host||!document.body)return;
     host=document.createElement('div');host.id='fios-chatgpt-lite';host.style.cssText='position:fixed;top:52px;right:12px;z-index:2147483000';
     ui=host.attachShadow({mode:'open'});
-    ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}section{background:Canvas;border:1px solid GrayText;border-radius:9px;padding:6px;max-width:min(320px,85vw)}button{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:6px;padding:7px;cursor:pointer}small{opacity:.65;font-size:10px}#status{font-size:12px;overflow-wrap:anywhere}#status:empty{display:none}textarea{display:block;width:min(300px,80vw);font:11px monospace}[hidden]{display:none!important}</style><section><button id="run">Run test</button> <button id="text">Plain text</button> <button id="report" hidden>Copy report</button> <small>v'+V+'</small><div id="status" role="status"></div></section>';
-    selfButton=ui.getElementById('run');plainButton=ui.getElementById('text');report=ui.getElementById('report');status=ui.getElementById('status');
-    selfButton.onclick=run;plainButton.onclick=openText;report.onclick=copyReport;
-    document.body.append(host);update();applyLite();if(!test&&visual.length)showVisual();
+    ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}section{background:Canvas;border:1px solid GrayText;border-radius:9px;padding:4px;max-width:min(320px,85vw);max-height:55vh;overflow:auto}button{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:6px;padding:7px;cursor:pointer}#handle{touch-action:none;user-select:none;cursor:grab;border:0;padding:4px 7px}#body{padding:4px;max-width:280px}#actions{display:flex;flex-wrap:wrap;gap:4px}#status{font-size:12px;overflow-wrap:anywhere;margin-top:4px}#status:empty{display:none}textarea{display:block;width:min(270px,75vw);font:11px monospace}[hidden]{display:none!important}</style><section><button id="handle" aria-label="Toggle Lite panel; drag to move" aria-expanded="false"></button><div id="body" hidden><div id="actions"><button id="run">Run test</button><button id="text">Plain text</button><button id="report" hidden>Copy report</button><button id="images" hidden>Copy images</button></div><div id="status" role="status"></div></div></section>';
+    selfButton=ui.getElementById('run');plainButton=ui.getElementById('text');report=ui.getElementById('report');status=ui.getElementById('status');imageButton=ui.getElementById('images');handle=ui.getElementById('handle');body=ui.getElementById('body');
+    selfButton.onclick=run;plainButton.onclick=openText;report.onclick=copyReport;imageButton.onclick=copyImages;
+    document.body.append(host);update();applyLite();
+    const pos=read(localStorage,'position',null);if(Array.isArray(pos)&&pos.length===2&&pos.every(Number.isFinite))place(...pos);
+    installDrag();collapse(!test);
     if(lite&&supported)refreshTimer=setInterval(()=>{if(!document.hidden)applyLite();},1500);
     if(test){setStatus('Test resumed');if(!active)scheduleNext();}
   }
