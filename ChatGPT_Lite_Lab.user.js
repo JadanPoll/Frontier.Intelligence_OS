@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.1
+// @version      0.4.2
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Tab-local literal-text workspace and switching self-test.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.4.1', KEY='fios.chatgpt-lite.';
+  const V='0.4.2', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -165,6 +165,7 @@
   if(readerTest?.version!==V)readerTest=null;
   history=[];lastTest=null;visual=[];textProbe=null;remove(sessionStorage,'reports');remove(sessionStorage,'lastTest');remove(sessionStorage,'visual');remove(sessionStorage,'textProbe');
   if(readerTest?.status==='running'){readerTest={...readerTest,status:'document-reloaded',reason:'Native navigation replaced the document; memory-only cache lost.'};write(sessionStorage,'readerTest',readerTest);}
+  if(readerTest?.restoration?.status==='pending'){readerTest.restoration={status:'document-reloaded-during-restoration'};write(sessionStorage,'readerTest',readerTest);}
   // Mounted text only. No body persistence, private API, Markdown or math parser.
   function textSnapshot(){
     if(kind(route())!=='chat')throw Error('Open a conversation first');
@@ -294,6 +295,7 @@
     }).slice(0,24);
     return {kind:kind(route()),counts,controls:hints};
   }
+  let readerJourney=null;
   async function acquireSecond(origin,r){
     r.discovery=[discoverySummary()];
     const good=()=>!cancelled&&!document.hidden;
@@ -309,7 +311,7 @@
       const projects=availableLinks('project',origin);
       const project=projects.find(a=>prefix&&linkPath(a).startsWith('/g/'+prefix+'/'))||projects[0];
       if(project&&!busyReason()){
-        const target=linkPath(project);r.acquisition='via-project';write(sessionStorage,'readerTest',r);
+        const target=linkPath(project);readerJourney.project=target;readerJourney.expected=target;r.acquisition='via-project';write(sessionStorage,'readerTest',r);
         setStatus('Opening project to discover another conversation…');project.click();
         for(let i=0;i<48&&good();i++){
           await wait(250);
@@ -325,6 +327,7 @@
     if(!link)return 'no-second-native-link';
     if(!good()||busyReason()||!link.isConnected||!usableLink(link))return 'navigation-not-safe';
     const from=route(),target=linkPath(link),oldLast=docs.get(origin)?.last;
+    readerJourney.expected=target;
     r.acquisition=r.acquisition==='via-project'?'project-then-chat':'native-chat-link';write(sessionStorage,'readerTest',r);
     setStatus('Collecting a second real conversation…');link.click();
     for(let i=0;i<60&&good();i++){
@@ -335,12 +338,55 @@
     r.discovery.push(discoverySummary());
     return good()?'second-conversation-not-captured':'interrupted';
   }
+  // Return only from a destination selected by this test. Never force a
+  // document reload, override a draft, or follow a user's unrelated navigation.
+  async function restoreReaderOrigin(origin){
+    const start=performance.now(),result={status:'not-needed',steps:0};
+    const at=p=>route()===p||sameChat(route(),p);
+    const safe=()=>!cancelled&&!document.hidden&&!busyReason();
+    if(at(origin))return result;
+    if(!readerJourney?.expected||!at(readerJourney.expected))return {...result,status:'different-native-route'};
+    if(!safe())return {...result,status:'unsafe-or-cancelled'};
+    const find=p=>[...document.querySelectorAll('a[href]')].find(a=>{const q=linkPath(a);return q&&(q===p||sameChat(q,p))&&usableLink(a);});
+    const go=async(link,target)=>{
+      const from=route();if(!safe()||!link?.isConnected||!usableLink(link))return false;
+      result.steps++;link.click();
+      for(let i=0;i<48&&!cancelled&&!document.hidden;i++){
+        await wait(250);
+        if(at(target))return true;
+        if(route()!==from)return false;
+      }
+      return false;
+    };
+    setStatus('Returning to starting conversation…');
+    let link=find(origin);
+    if(!link){
+      const prefix=origin.match(/^\/g\/([^/]+)\/c\//)?.[1];
+      const project=readerJourney.project||(prefix?'/g/'+prefix+'/project':null);
+      if(project&&!at(project)){
+        const p=find(project);
+        if(!p||!await go(p,project))return {...result,status:'project-return-unavailable',elapsedMs:round(performance.now()-start)};
+      }
+      if(project&&at(project)){
+        for(let i=0;i<48&&safe();i++){link=find(origin);if(link)break;await wait(250);if(!at(project))break;}
+      }
+    }
+    if(!link||!safe()||!await go(link,origin))return {...result,status:'original-link-unavailable',elapsedMs:round(performance.now()-start)};
+    const original=readerJourney.originalLast;
+    for(let i=0;i<48&&!cancelled&&!document.hidden&&at(origin);i++){
+      const s=snap(),ed=document.querySelector(editorSel);
+      if(original&&s.last===original&&ed?.getClientRects().length&&!busyReason())return {...result,status:'restored',elapsedMs:round(performance.now()-start),originalTurnVerified:true};
+      await wait(250);
+    }
+    return {...result,status:at(origin)?'route-restored-readiness-unverified':'interrupted',elapsedMs:round(performance.now()-start),originalTurnVerified:false};
+  }
   async function runReader(){
     if(test)return stopTest('user-cancelled');
     if(readerTesting){cancelled=true;return;}
     if(preparing||copyingImages)return;
     readerTesting=true;cancelled=false;history=[];textProbe=null;lastTest=null;visual=[];visualEpoch++;persistVisual();remove(sessionStorage,'reports');remove(sessionStorage,'textProbe');remove(sessionStorage,'lastTest');update();closeReader();
     const origin=route(),r={version:V,status:'running',samples:[],limitations:['Real mounted text, not raw Markdown or complete history. Tab-memory only; a document reload clears the cache. Native application remains active behind the reader. Frame callbacks indicate paint opportunities, not actual pixels. No text, titles or conversation IDs in this report.']};
+    readerJourney={expected:null,project:null,originalLast:snap().last};
     readerTest=r;write(sessionStorage,'readerTest',r);
     try{
       const busy=busyReason();if(busy)throw Error(busy);
@@ -365,7 +411,13 @@
       if(r.status==='running')r.status=cancelled?'cancelled':r.samples.length===6?'completed':'incomplete';
     }catch(e){r.status=cancelled?'cancelled':'interrupted';r.reason=String(e.message||e).slice(0,120);}
     finally{
-      closeReader();readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);setStatus(r.status==='insufficient-real-conversations'?'No second captured chat. '+(r.acquisitionResult||'')+'. Open another chat in this tab, then Run test. Copy report.':'Reader test '+r.status+' · '+r.samples.length+' switches. Copy report.');
+      closeReader();
+      // Persist measurement before restoration so a native document reload cannot erase it.
+      r.restoration={status:'pending'};readerTest=r;write(sessionStorage,'readerTest',r);
+      try{r.restoration=await restoreReaderOrigin(origin);}catch(e){r.restoration={status:'error'};}
+      readerJourney=null;readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);
+      const returned=route()===origin||sameChat(route(),origin);
+      setStatus((r.status==='insufficient-real-conversations'?'No second captured chat. '+(r.acquisitionResult||'')+'. Open another chat in this tab, then Run test.':'Reader test '+r.status+' · '+r.samples.length+' switches.')+(returned?' · Back at start.':' · Could not return automatically; use native navigation.')+' Copy report.');
     }
   }
   function textFrame(url,expected){
