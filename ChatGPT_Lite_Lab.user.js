@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.0
+// @version      0.4.1
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Tab-local literal-text workspace and switching self-test.
@@ -13,17 +13,19 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.4.0', KEY='fios.chatgpt-lite.';
+  const V='0.4.1', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
   const now=()=>Math.round(performance.timeOrigin+performance.now());
   const round=n=>Math.round(n);
-  const path=v=>{try{if(typeof v!=='string'||!v)return null;const u=new URL(v,location.href);if(u.origin!==location.origin)return null;
+  const path=v=>{try{if(typeof v!=='string'||!v)return null;const u=new URL(v,location.href);if(u.origin!==location.origin||u.searchParams.get('temporary-chat')==='true')return null;
     return /^\/(?:c\/[^/]+|g\/g-p-[^/]+\/(?:project|c\/[^/]+))\/?$/.test(u.pathname)?u.pathname.replace(/\/$/,''):null;
   }catch{return null;}};
   const kind=p=>!path(p)?'other':p.endsWith('/project')?'project':'chat';
-  const route=()=>path(location.href)||location.pathname;
+  const route=()=>path(location.href)||location.pathname+location.search;
+  const chatId=p=>kind(p)==='chat'?p.split('/').at(-1):null;
+  const sameChat=(a,b)=>!!chatId(a)&&chatId(a)===chatId(b);
   const editorSel='[data-chatgpt-composer] [data-composer-markdown][contenteditable="true"],#prompt-textarea[contenteditable="true"]';
   const modernSel='[data-turn-key]';
   const legacySel='[data-testid^="conversation-turn-"],article[data-turn-id]';
@@ -160,12 +162,14 @@
 
   let textProbe=read(sessionStorage,'textProbe',null),textRunning=false,textUrl=null;
   let readerTest=read(sessionStorage,'readerTest',null),readerTesting=false;
+  if(readerTest?.version!==V)readerTest=null;
+  history=[];lastTest=null;visual=[];textProbe=null;remove(sessionStorage,'reports');remove(sessionStorage,'lastTest');remove(sessionStorage,'visual');remove(sessionStorage,'textProbe');
   if(readerTest?.status==='running'){readerTest={...readerTest,status:'document-reloaded',reason:'Native navigation replaced the document; memory-only cache lost.'};write(sessionStorage,'readerTest',readerTest);}
   // Mounted text only. No body persistence, private API, Markdown or math parser.
   function textSnapshot(){
     if(kind(route())!=='chat')throw Error('Open a conversation first');
     const t=turns(),parts=[],seen=new Set(),limit=500000;
-    let chars=0,truncated=false;
+    let chars=0,truncated=false;const roles={user:0,assistant:0},skipped={user:0,assistant:0};
     for(const turn of t.nodes){
       const sel=t.surface==='modern'?'[data-user-message-bubble],[data-response-body]':'[data-message-author-role]';
       const nodes=[...turn.querySelectorAll(sel)];
@@ -175,9 +179,11 @@
         seen.add(n);
         const role=n.hasAttribute('data-user-message-bubble')?'user':n.hasAttribute('data-response-body')?'assistant':n.getAttribute('data-message-author-role');
         if(role!=='user'&&role!=='assistant')continue;
-        if(!n.getClientRects().length||getComputedStyle(n).visibility==='hidden')continue;
+        const visible=n.getClientRects().length||[...n.children].some(ch=>ch.getClientRects().length);
+        if(!visible||n.closest('[hidden],[aria-hidden="true"]')||getComputedStyle(n).visibility==='hidden'){skipped[role]++;continue;}
         const body=(n.innerText||'').trim();
-        if(!body)continue;
+        if(!body){skipped[role]++;continue;}
+        roles[role]++;
         const content=body.slice(-(limit-32));
         if(content.length<body.length)truncated=true;
         const str=(role==='user'?'You':'Assistant')+'\n\n'+content;
@@ -186,7 +192,7 @@
       }
     }
     if(!parts.length)throw Error('No recognized mounted message text');
-    return {text:parts.join('\n\n'),messages:parts.length,turns:t.nodes.length,surface:t.surface,truncated};
+    return {text:parts.join('\n\n'),messages:parts.length,turns:t.nodes.length,surface:t.surface,truncated,roles,skipped};
   }
   // Cache only text from mounted, user-visible native messages. Never persist
   // transcript bodies or inspect authentication state. Document reload clears it.
@@ -200,7 +206,7 @@
     const a=[...document.querySelectorAll('a[href]')].find(a=>linkPath(a)===p);
     const title=(a?.textContent?.trim()||document.title.replace(/ - ChatGPT$/,'')||'Conversation').slice(0,160);
     const entry={...s,title,path:p,last,capturedAt:Date.now()};
-    docs.delete(p);docs.set(p,entry);
+    for(const k of docs.keys())if(sameChat(k,p))docs.delete(k);docs.set(p,entry);
     let chars=[...docs.values()].reduce((n,d)=>n+d.text.length,0);
     while(docs.size>MAX_DOCS||chars>MAX_CHARS){const k=docs.keys().next().value;chars-=docs.get(k).text.length;docs.delete(k);}
     return entry;
@@ -246,7 +252,7 @@
       }
       const o=document.createElement('option');o.value=d.path;o.textContent=d.title;groups.get(project).append(o);
     }
-    const native=document.createElement('button');native.textContent='Native view';native.onclick=closeReader;
+    const native=document.createElement('button');native.textContent='Close reader';native.onclick=closeReader;
     bar.append(readerSelect,native);
     readerNote=document.createElement('div');readerNote.style.cssText='font-size:12px;opacity:.72;padding:8px 0';
     readerText=document.createElement('pre');readerText.style.cssText='flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5;margin:0;padding:8px 0;user-select:text;-webkit-user-select:text';
@@ -257,20 +263,83 @@
   function openText(){
     if(busyReason()){setStatus('Finish the current native interaction first.');return;}
     observeReader();
-    if(kind(route())==='chat'&&captureCandidate&&performance.now()-captureSince>=900){
-      try{captureMounted();}catch{}
-    }
     collectIndex();
     if(!openReader(route()))setStatus('No stable captured conversation yet. Open a chat and try again.');
   }
   function readerFrame(){
     return new Promise(resolve=>{let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);resolve(ok);};const timer=setTimeout(()=>finish(false),1500);requestAnimationFrame(()=>requestAnimationFrame(()=>finish(!document.hidden)));});
   }
+  // Discover actual native destinations, not labels that merely look like chats.
+  function usableLink(a){
+    if(a.target&&a.target!=='_self'||a.closest('[hidden],[aria-hidden="true"],[inert]'))return false;
+    const r=a.getBoundingClientRect();
+    return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&getComputedStyle(a).visibility==='visible';
+  }
+  function availableLinks(type,origin){
+    return [...document.querySelectorAll('a[href]')].filter(a=>{
+      const p=linkPath(a);return p&&kind(p)===type&&p!==route()&&!sameChat(p,origin)&&usableLink(a);
+    });
+  }
+  function discoverySummary(){
+    const counts={chat:0,project:0,visibleChat:0,visibleProject:0,other:0};
+    for(const a of document.querySelectorAll('a[href]')){
+      const p=linkPath(a),k=kind(p);
+      counts[k]++;if(k!=='other'&&usableLink(a))counts[k==='chat'?'visibleChat':'visibleProject']++;
+    }
+    // Only structural metadata; never export URLs, conversation titles or bodies.
+    const controls=[...document.querySelectorAll('nav button,aside button,header button,main button,main [role="link"]')].filter(n=>n.getClientRects().length);
+    const hints=controls.flatMap(n=>{
+      const id=n.getAttribute('data-testid')||'',label=n.getAttribute('aria-label')||'';
+      return /sidebar|project|conversation|chat|history|navigation/i.test(id+' '+label)?[{tag:n.tagName,role:n.getAttribute('role'),testId:/^[a-z][a-z-]{1,70}$/.test(id)?id:null,sidebarHint:/sidebar|navigation/i.test(label),projectHint:/project/i.test(label),chatHint:/chat|conversation|history/i.test(label)}]:[];
+    }).slice(0,24);
+    return {kind:kind(route()),counts,controls:hints};
+  }
+  async function acquireSecond(origin,r){
+    r.discovery=[discoverySummary()];
+    const good=()=>!cancelled&&!document.hidden;
+    const find=()=>availableLinks('chat',origin)[0];
+    let link=find();
+    if(!link){
+      const d=await discover();r.sidebar=d;r.discovery.push(discoverySummary());link=find();
+    }
+    if(!good()||route()!==origin)return 'interrupted';
+    if(!link){
+      // The current project's native link worked in the earlier benchmark.
+      const prefix=origin.match(/^\/g\/([^/]+)\/c\//)?.[1];
+      const projects=availableLinks('project',origin);
+      const project=projects.find(a=>prefix&&linkPath(a).startsWith('/g/'+prefix+'/'))||projects[0];
+      if(project&&!busyReason()){
+        const target=linkPath(project);r.acquisition='via-project';write(sessionStorage,'readerTest',r);
+        setStatus('Opening project to discover another conversation…');project.click();
+        for(let i=0;i<48&&good();i++){
+          await wait(250);
+          if(route()!==origin&&route()!==target)return 'unexpected-route';
+          if(route()===target){collectIndex();link=find();if(link&&!busyReason())break;}
+        }
+        r.discovery.push(discoverySummary());
+        if(!good())return 'interrupted';
+        if(route()!==target)return 'project-navigation-not-reached';
+        if(!link)return 'project-has-no-recognized-chat-link';
+      }
+    }
+    if(!link)return 'no-second-native-link';
+    if(!good()||busyReason()||!link.isConnected||!usableLink(link))return 'navigation-not-safe';
+    const from=route(),target=linkPath(link),oldLast=docs.get(origin)?.last;
+    r.acquisition=r.acquisition==='via-project'?'project-then-chat':'native-chat-link';write(sessionStorage,'readerTest',r);
+    setStatus('Collecting a second real conversation…');link.click();
+    for(let i=0;i<60&&good();i++){
+      await wait(250);observeReader();
+      if(sameChat(route(),target)&&[...docs.values()].some(d=>sameChat(d.path,target)&&d.last!==oldLast))return 'captured';
+      if(route()!==from&&!sameChat(route(),target))return 'unexpected-route';
+    }
+    r.discovery.push(discoverySummary());
+    return good()?'second-conversation-not-captured':'interrupted';
+  }
   async function runReader(){
     if(test)return stopTest('user-cancelled');
     if(readerTesting){cancelled=true;return;}
     if(preparing||copyingImages)return;
-    readerTesting=true;cancelled=false;update();closeReader();
+    readerTesting=true;cancelled=false;history=[];textProbe=null;lastTest=null;visual=[];visualEpoch++;persistVisual();remove(sessionStorage,'reports');remove(sessionStorage,'textProbe');remove(sessionStorage,'lastTest');update();closeReader();
     const origin=route(),r={version:V,status:'running',samples:[],limitations:['Real mounted text, not raw Markdown or complete history. Tab-memory only; a document reload clears the cache. Native application remains active behind the reader. Frame callbacks indicate paint opportunities, not actual pixels. No text, titles or conversation IDs in this report.']};
     readerTest=r;write(sessionStorage,'readerTest',r);
     try{
@@ -278,26 +347,9 @@
       setStatus('Collecting current conversation…');
       observeReader();await wait(1000);observeReader();
       if(cancelled||route()!==origin||document.hidden)throw Error('interrupted');
-      if(docs.size<2){
-        collectIndex();
-        let link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&kind(p)==='chat'&&p!==origin&&(!a.target||a.target==='_self')&&a.getClientRects().length;});
-        if(!link){
-          await discover();
-          link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&kind(p)==='chat'&&p!==origin&&(!a.target||a.target==='_self')&&a.getClientRects().length;});
-        }
-        if(link&&!cancelled&&!busyReason()&&route()===origin){
-          const target=linkPath(link),oldLast=snap().last;
-          r.acquisition='native-link';write(sessionStorage,'readerTest',r);
-          setStatus('Collecting a second real conversation…');link.click();
-          for(let i=0;i<60&&!cancelled&&!document.hidden;i++){
-            await wait(250);observeReader();
-            if(route()===target&&docs.get(target)?.last!==oldLast&&docs.has(target))break;
-            if(route()!==origin&&route()!==target)throw Error('user-navigation');
-          }
-        }else r.acquisition='no-second-native-link';
-      }
+      if(docs.size<2)r.acquisitionResult=await acquireSecond(origin,r);
       if(cancelled||document.hidden)throw Error('interrupted');
-      const pair=[...docs.values()].slice(-2);r.documents=pair.map(d=>({characters:d.text.length,messages:d.messages,turns:d.turns,truncated:d.truncated}));
+      const pair=[...docs.values()].slice(-2);r.documents=pair.map(d=>({characters:d.text.length,messages:d.messages,turns:d.turns,truncated:d.truncated,roles:d.roles,skipped:d.skipped}));
       if(pair.length<2){r.status='insufficient-real-conversations';return;}
       if(pair[0].text===pair[1].text){r.status='identical-captured-text';return;}
       if(!openReader(pair[0].path))throw Error('reader unavailable');
@@ -313,7 +365,7 @@
       if(r.status==='running')r.status=cancelled?'cancelled':r.samples.length===6?'completed':'incomplete';
     }catch(e){r.status=cancelled?'cancelled':'interrupted';r.reason=String(e.message||e).slice(0,120);}
     finally{
-      closeReader();readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);setStatus('Reader test '+r.status+' · '+r.samples.length+' switches. Copy report.');
+      closeReader();readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);setStatus(r.status==='insufficient-real-conversations'?'No second captured chat. '+(r.acquisitionResult||'')+'. Open another chat in this tab, then Run test. Copy report.':'Reader test '+r.status+' · '+r.samples.length+' switches. Copy report.');
     }
   }
   function textFrame(url,expected){
@@ -489,7 +541,7 @@
     selfButton.textContent=preparing||test||readerTesting?'Stop test':'Run test';
     plainButton.hidden=!!test||preparing||readerTesting;
     report.hidden=!!test||preparing||readerTesting||!readerTest&&!lastTest&&!textProbe&&!history.length;
-    imageButton.hidden=!!test||preparing||readerTesting||!visual.some(v=>v.image);
+    imageButton.hidden=!!test||preparing||readerTesting||!!readerTest||!visual.some(v=>v.image);
     imageButton.disabled=copyingImages;
     imageButton.textContent=copyingImages?'Copying…':'Copy images ('+visual.filter(v=>v.image).length+')';
     if(test)status.textContent='Testing '+Math.min(test.index+1,test.steps.length)+'/'+test.steps.length+(active?' · '+((now()-active.start)/1000).toFixed(1)+'s':'');
@@ -498,7 +550,7 @@
   }
   function setStatus(s){if(status)status.textContent=s;}
   function copyReport(){
-    const text=JSON.stringify({schema:'fios.chatgpt-lite.navigation.v1',version:V,
+    const text=JSON.stringify(readerTest?.version===V?{schema:'fios.chatgpt-lite.reader.v1',version:V,readerTest}:{schema:'fios.chatgpt-lite.navigation.v1',version:V,
       limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation. Visual evidence is a best-effort DOM reconstruction, not a true browser screenshot. Images are session-local and omitted from copied JSON; capture overlap is flagged.'],readerTest,textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>{setStatus('Report copied.');if(!visual.some(v=>v.image))collapse(true);},()=>showReport(text));else showReport(text);
     showVisual();
