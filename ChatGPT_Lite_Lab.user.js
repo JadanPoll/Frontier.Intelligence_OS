@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.1
+// @version      0.3.0
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
-// @description  Cached project/chat navigation and reversible rendering experiment.
+// @description  Native navigation benchmarks and literal-text document lower bound.
 // @match        https://chatgpt.com/*
 // @run-at       document-start
 // @grant        none
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.2.1', KEY='fios.chatgpt-lite.', MAX=200;
+  const V='0.3.0', KEY='fios.chatgpt-lite.', MAX=200;
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -47,6 +47,83 @@
   let host,ui,button,panel,status,list,search,measure,ready,mode,report,style,refreshTimer=0,selfButton,abortButton,nextTimer=0;
   let test=read(sessionStorage,'test',null),lastTest=read(sessionStorage,'lastTest',null);
   let stableAt=0,stableKey='',lastScan=0;
+  let textProbe=read(sessionStorage,'textProbe',null),textRunning=false,textUrl=null;
+  // Mounted text only. No body persistence, private API, Markdown or math parser.
+  function textSnapshot(){
+    if(kind(route())!=='chat')throw Error('Open a conversation first');
+    const t=turns(),parts=[],seen=new Set(),limit=500000;
+    let chars=0,truncated=false;
+    for(const turn of t.nodes){
+      const sel=t.surface==='modern'?'[data-user-message-bubble],[data-response-body]':'[data-message-author-role]';
+      const nodes=[...turn.querySelectorAll(sel)];
+      if(turn.matches(sel))nodes.unshift(turn);
+      for(const n of nodes){
+        if(seen.has(n)||nodes.some(p=>p!==n&&p.contains(n)))continue;
+        seen.add(n);
+        const role=n.hasAttribute('data-user-message-bubble')?'user':n.hasAttribute('data-response-body')?'assistant':n.getAttribute('data-message-author-role');
+        if(role!=='user'&&role!=='assistant')continue;
+        const body=(n.innerText||n.textContent||'').trim();
+        if(!body)continue;
+        const content=body.slice(-(limit-32));
+        if(content.length<body.length)truncated=true;
+        const str=(role==='user'?'You':'Assistant')+'\n\n'+content;
+        parts.push(str);chars+=str.length+2;
+        while(chars>limit&&parts.length>1){chars-=parts.shift().length+2;truncated=true;}
+      }
+    }
+    if(!parts.length)throw Error('No recognized mounted message text');
+    return {text:parts.join('\n\n'),messages:parts.length,turns:t.nodes.length,surface:t.surface,truncated};
+  }
+  // A separate text/plain document, no ChatGPT runtime or viewer scripts.
+  function openText(){
+    try{
+      const s=textSnapshot(),url=URL.createObjectURL(new Blob([s.text],{type:'text/plain;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';
+      document.body.append(a);a.click();a.remove();
+      if(textUrl)URL.revokeObjectURL(textUrl);
+      textUrl=url;
+      setStatus('Requested plain-text tab · '+s.messages+' mounted messages'+(s.truncated?' · size-limited':'')+'. History may be incomplete.');
+    }catch(e){setStatus('Plain text: '+String(e.message||e));}
+  }
+  function textFrame(url,expected){
+    return new Promise(resolve=>{
+      const frame=document.createElement('iframe');
+      frame.title='Literal text benchmark';
+      frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:white;z-index:2147482999;pointer-events:none';
+      const start=performance.now();let ended=false,timeout=0;
+      const done=r=>{if(ended)return;ended=true;clearTimeout(timeout);frame.remove();resolve(r);};
+      timeout=setTimeout(()=>done({status:'timeout'}),5000);
+      frame.onerror=()=>done({status:'frame-error'});
+      frame.onload=()=>{
+        if(ended)return;
+        const loadMs=performance.now()-start;
+        let match=false;
+        try{const doc=frame.contentDocument;match=(doc?.querySelector('pre')?.textContent??doc?.body?.textContent)===expected;}catch{}
+        if(!match)return done({status:'text-not-verified',loadMs:round(loadMs)});
+        requestAnimationFrame(()=>requestAnimationFrame(()=>done({status:document.hidden?'backgrounded':'ok',loadMs:round(loadMs),twoFrameMs:round(performance.now()-start),textVerified:true})));
+      };
+      frame.src=url;document.body.append(frame);
+    });
+  }
+  async function runTextProbe(){
+    if(textRunning)return;
+    textRunning=true;let url=null;
+    const report={version:V,status:'running',samples:[],limitations:['Mounted displayed text, not original Markdown or complete history. Native app remains active during iframe benchmark; not a measured isolated-tab navigation. Two frame callbacks indicate paint opportunities, not actual pixels. No conversation bodies or identifiers in report.']};
+    try{
+      const start=performance.now(),s=textSnapshot();
+      report.captureMs=round(performance.now()-start);
+      report.document={messages:s.messages,turns:s.turns,characters:s.text.length,surface:s.surface,truncated:s.truncated};
+      const blob=new Blob([s.text],{type:'text/plain;charset=utf-8'});
+      report.document.bytes=blob.size;url=URL.createObjectURL(blob);
+      for(let i=0;i<3;i++){
+        if(document.hidden){report.status='backgrounded';break;}
+        const r=await textFrame(url,s.text);report.samples.push(r);
+        if(r.status!=='ok'){report.status=r.status;break;}
+      }
+      if(report.status==='running')report.status='completed';
+    }catch(e){report.status='error';report.error=String(e.message||e).slice(0,160);}
+    finally{if(url)URL.revokeObjectURL(url);textRunning=false;textProbe=report;write(sessionStorage,'textProbe',report);if(selfButton)selfButton.disabled=!!test;setStatus('Text test '+report.status+'. See Report.');}
+  }
   const supported=!!window.CSS?.supports('content-visibility','auto')&&CSS.supports('contain-intrinsic-block-size','auto 450px');
   const saveActive=()=>active&&write(sessionStorage,'active',active);
   function collectIndex(){
@@ -193,13 +270,13 @@
     button.textContent=active?'Lite · '+((now()-active.start)/1000).toFixed(1)+'s':armed?'Lite · armed':'Lite '+V;
     ready.hidden=!active;measure.textContent=active?'Cancel':armed?'Disarm':'Measure next click';
     mode.disabled=!!active||!!test||!supported;report.textContent='Report ('+history.length+')';
-    selfButton.disabled=!!test;abortButton.hidden=!test;ready.hidden=!active||!!test;
+    selfButton.disabled=!!test||textRunning;abortButton.hidden=!test;ready.hidden=!active||!!test;
     if(test)button.textContent='Test '+Math.min(test.index+1,test.steps.length)+'/'+test.steps.length+' · '+(active?((now()-active.start)/1000).toFixed(1)+'s':'…');
   }
   function setStatus(s){if(status)status.textContent=s;}
   function copyReport(){
     const text=JSON.stringify({schema:'fios.chatgpt-lite.navigation.v1',version:V,
-      limitations:['Manual Ready is user-marked; automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation.'],selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
+      limitations:['Manual Ready is user-marked; automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation.'],textProbe,selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
     navigator.clipboard?.writeText(text).then(()=>setStatus('Copied navigation report.'),()=>showReport(text))||showReport(text);
   }
   function showReport(text){const t=document.createElement('textarea');t.value=text;t.rows=8;panel.append(t);t.select();}
@@ -216,7 +293,7 @@
   }
   function saveTest(){return !!test&&write(sessionStorage,'test',test);}
   function startTest(){
-    if(test)return;
+    if(textRunning||test)return;
     if(active)finish('superseded');
     const busy=busyReason();if(busy)return setStatus('Not started: '+busy+'. Finish or save your work first.');
     collectIndex();
@@ -324,9 +401,9 @@
     if(host||!document.body)return;
     host=document.createElement('div');host.id='fios-chatgpt-lite';host.style.cssText='position:fixed;top:52px;right:12px;z-index:2147483000';
     ui=host.attachShadow({mode:'open'});
-    ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}button,input{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:7px;padding:7px}button{cursor:pointer}#panel{width:min(340px,85vw);max-height:68vh;overflow:auto;background:Canvas;color:CanvasText;padding:9px;border:1px solid GrayText;border-radius:10px;box-shadow:0 4px 20px #0003;margin-top:5px}#list{display:grid;gap:4px;max-height:35vh;overflow:auto;margin:6px 0}#list button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button[aria-current]{border:2px solid #b58900}#tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#search{width:95%}#status{font-size:12px;margin-top:6px} [hidden]{display:none!important}</style><button id="toggle"></button><button id="ready" hidden>Ready</button><button id="abort-test" hidden>Stop test</button><div id="panel" hidden><input id="search" placeholder="Find project or chat"><div id="list"></div><div id="tools"><button id="self-test">Self-test</button><button id="refresh">Capture links</button><button id="pin">Pin current</button><button id="measure">Measure next click</button><button id="report">Report</button><label><input type="checkbox" id="mode"> Lite rendering</label><button id="clear">Clear index</button></div><div id="status"></div></div>';
+    ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}button,input{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:7px;padding:7px}button{cursor:pointer}#panel{width:min(340px,85vw);max-height:68vh;overflow:auto;background:Canvas;color:CanvasText;padding:9px;border:1px solid GrayText;border-radius:10px;box-shadow:0 4px 20px #0003;margin-top:5px}#list{display:grid;gap:4px;max-height:35vh;overflow:auto;margin:6px 0}#list button{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button[aria-current]{border:2px solid #b58900}#tools{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#search{width:95%}#status{font-size:12px;margin-top:6px} [hidden]{display:none!important}</style><button id="toggle"></button><button id="ready" hidden>Ready</button><button id="abort-test" hidden>Stop test</button><div id="panel" hidden><input id="search" placeholder="Find project or chat"><div id="list"></div><div id="tools"><button id="self-test">Self-test</button><button id="plain-text">Plain text</button><button id="refresh">Capture links</button><button id="pin">Pin current</button><button id="measure">Measure next click</button><button id="report">Report</button><label><input type="checkbox" id="mode"> Lite rendering</label><button id="clear">Clear index</button></div><div id="status"></div></div>';
     const $=id=>ui.getElementById(id);
-    button=$('toggle');ready=$('ready');panel=$('panel');status=$('status');list=$('list');search=$('search');measure=$('measure');mode=$('mode');report=$('report');selfButton=$('self-test');abortButton=$('abort-test');selfButton.onclick=startTest;abortButton.onclick=()=>stopTest('user-cancelled');
+    button=$('toggle');ready=$('ready');panel=$('panel');status=$('status');list=$('list');search=$('search');measure=$('measure');mode=$('mode');report=$('report');selfButton=$('self-test');abortButton=$('abort-test');selfButton.onclick=async()=>{if(textRunning||test)return;const busy=busyReason();if(busy)return setStatus('Not started: '+busy);if(active)finish('superseded');armed=false;const origin=route();selfButton.disabled=true;setStatus('Measuring plain-text document…');if(kind(origin)==='chat')await runTextProbe();else{textProbe={version:V,status:'skipped',reason:'start-from-chat-to-measure-text'};write(sessionStorage,'textProbe',textProbe);}selfButton.disabled=false;if(route()!==origin||document.hidden)return setStatus('Native test skipped: route or visibility changed.');startTest();};abortButton.onclick=()=>stopTest('user-cancelled');$('plain-text').onclick=openText;
     button.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){renderList();update();}};
     ready.onclick=()=>finish('ready');search.oninput=renderList;
     $('refresh').onclick=()=>{collectIndex();setStatus(cache.length+' cached links.');};
