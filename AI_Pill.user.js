@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - DevTools and Ask
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.4.34
+// @version      0.4.35
 // @description  LLM-directed investigation: run bounded JSON plans, collect evidence and export outcomes.
 // @match        https://*/*
 // @match        http://*/*
@@ -17,7 +17,7 @@
 (() => {
   'use strict';
   if (window.top !== window || document.getElementById('ai-pill-os')) return;
-  const VERSION = '0.4.34', MAX = 100, MAX_REPORT = 100000;
+  const VERSION = '0.4.35', MAX = 100, MAX_REPORT = 100000;
   let host, root, status, preview, includeText, planBox, pill;
   let picked = null, armed = false, recording = false, observer = null;
   let events = [], dropped = 0, started = 0, erudaReady = false;
@@ -698,7 +698,7 @@
     const now=inventory.filter(x=>x.kind==='js').flatMap(x=>{try{const p=sourceAcquisitionPolicy(new URL(x.address),archive.origin);return p.allowed?[p.address]:[];}catch{return [];}});
     const current=new Set(now);return {observed:current.size,newlyObserved:[...current].filter(x=>!old.has(x)).length,notCurrentlyObserved:[...old].filter(x=>!current.has(x)).length};
   }
-  const MODULE_INDEX_VERSION=5,REGION_INDEX_VERSION=3;
+  const MODULE_INDEX_VERSION=6,REGION_INDEX_VERSION=3;
   const orientationNoise=new Set([...vocabNoise,'__rspack_esm_ids','__webpack_modules__','__webpack_require__','exports','module','createElement','createContext','useContext','useEffect','useState','useReducer','useSyncExternalStore','setTimeout','setInterval','queueMicrotask','addEventListener','getBoundingClientRect','defaultMessage','formatMessage','className','currentColor','gradientUnits','maskUnits','fillRule','clipRule','strokeWidth','BackgroundImageFix','viewBox','location','history','subscribe','dispatch','getState','setState','File','Blob','TextEncoder','TextDecoder','Uint8Array','ArrayBuffer','URLSearchParams','AbortController','documentElement']);
   function readableClue(n){
     n=displayNameOf(n);
@@ -6935,7 +6935,7 @@ return module.exports;
     // of that ObjectExpression can be module factories; nested methods are excluded.
     const prefix=text.slice(0,65536);
     const header=/\bexport\s+const\s+__webpack_modules__\s*=\s*(?=\{)/.exec(prefix);
-    const rspack=header&&/^\s*(?:\/\*[\s\S]*?\*\/\s*)?export\s+const\s+__rspack_esm_ids\s*=\s*\[\s*\d+(?:\s*,\s*\d+)*\s*\]\s*;\s*$/.test(prefix.slice(0,header.index));
+    const rspack=header&&/^\s*(?:(?:\/\*[\s\S]*?\*\/|\/\/[^\r\n]*[\r\n]+)\s*)*export\s+const\s+__rspack_esm_ids\s*=\s*\[\s*\d+(?:\s*,\s*\d+)*\s*\]\s*;\s*$/.test(prefix.slice(0,header.index));
     const webpack=/^\s*(?:(?:"use strict"|'use strict')\s*;\s*)?\(\s*(?:this|self|window|globalThis)\.(webpackChunk[\w$]*)\s*=\s*(?:this|self|window|globalThis)\.\1\s*\|\|\s*\[\s*\]\s*\)\s*\.push\(\s*(?=\[)/.exec(prefix);
     // Observed Webpack entry bundle: IIFE with a leading variable declaration
     // whose first initialized declarator is a numeric-keyed registry. Parse its initializer only.
@@ -6994,7 +6994,8 @@ return module.exports;
     const promise=(async()=>{
       const byURL=new Map(archive.files.map(f=>[f.source?.url,f]));let indexed=0;
       for(const f of archive.atlas.files){
-        if(archive.atlas.moduleIndexVersion===MODULE_INDEX_VERSION&&f.moduleIndex&&(parsedModuleFormat(f.moduleIndex.format)||f.moduleIndex.format==='unsupported')){indexed++;continue;}
+        // v6 accepts leading comments; previously parsed boundaries are unchanged.
+        if(f.moduleIndex&&(archive.atlas.moduleIndexVersion===MODULE_INDEX_VERSION&&(parsedModuleFormat(f.moduleIndex.format)||f.moduleIndex.format==='unsupported')||archive.atlas.moduleIndexVersion===5&&parsedModuleFormat(f.moduleIndex.format))){indexed++;continue;}
         const raw=byURL.get(f.source.url);try{f.moduleIndex=raw&&raw.sha256===f.source.sha256?detectModules(raw.text):{format:'unsupported',modules:[],reason:'Retained source missing or digest metadata mismatch'};}catch(e){f.moduleIndex={format:'unsupported',modules:[],reason:safe(e.message||e,120)};}
         if(++indexed%16===0){const message='Indexing retained modules · '+indexed+'/'+archive.atlas.files.length;if(planActive)planBubble(message);else setStatus(message);await new Promise(resolve=>setTimeout(resolve,0));}
       }
