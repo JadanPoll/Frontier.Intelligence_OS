@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.4
+// @version      0.4.0
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
-// @description  Native navigation benchmarks and literal-text document lower bound.
+// @description  Tab-local literal-text workspace and switching self-test.
 // @match        https://chatgpt.com/*
 // @run-at       document-start
 // @grant        none
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.3.4', KEY='fios.chatgpt-lite.';
+  const V='0.4.0', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -159,6 +159,8 @@
   }
 
   let textProbe=read(sessionStorage,'textProbe',null),textRunning=false,textUrl=null;
+  let readerTest=read(sessionStorage,'readerTest',null),readerTesting=false;
+  if(readerTest?.status==='running'){readerTest={...readerTest,status:'document-reloaded',reason:'Native navigation replaced the document; memory-only cache lost.'};write(sessionStorage,'readerTest',readerTest);}
   // Mounted text only. No body persistence, private API, Markdown or math parser.
   function textSnapshot(){
     if(kind(route())!=='chat')throw Error('Open a conversation first');
@@ -173,7 +175,8 @@
         seen.add(n);
         const role=n.hasAttribute('data-user-message-bubble')?'user':n.hasAttribute('data-response-body')?'assistant':n.getAttribute('data-message-author-role');
         if(role!=='user'&&role!=='assistant')continue;
-        const body=(n.innerText||n.textContent||'').trim();
+        if(!n.getClientRects().length||getComputedStyle(n).visibility==='hidden')continue;
+        const body=(n.innerText||'').trim();
         if(!body)continue;
         const content=body.slice(-(limit-32));
         if(content.length<body.length)truncated=true;
@@ -185,16 +188,133 @@
     if(!parts.length)throw Error('No recognized mounted message text');
     return {text:parts.join('\n\n'),messages:parts.length,turns:t.nodes.length,surface:t.surface,truncated};
   }
-  // A separate text/plain document, no ChatGPT runtime or viewer scripts.
+  // Cache only text from mounted, user-visible native messages. Never persist
+  // transcript bodies or inspect authentication state. Document reload clears it.
+  const docs=new Map(),MAX_DOCS=8,MAX_CHARS=1200000;
+  let reader=null,readerSelect=null,readerText=null,readerNote=null,readerSelected=null;
+  let captureCandidate='',captureSince=0,capturedKey='',observedRoute=null,previousLast=null,observedLast=null;
+  function captureMounted(){
+    if(document.hidden||kind(route())!=='chat'||busyReason()||reader?.isConnected)return null;
+    const p=route(),s=textSnapshot(),last=snap().last;
+    if(!last||!document.querySelector(editorSel)||route()!==p)return null;
+    const a=[...document.querySelectorAll('a[href]')].find(a=>linkPath(a)===p);
+    const title=(a?.textContent?.trim()||document.title.replace(/ - ChatGPT$/,'')||'Conversation').slice(0,160);
+    const entry={...s,title,path:p,last,capturedAt:Date.now()};
+    docs.delete(p);docs.set(p,entry);
+    let chars=[...docs.values()].reduce((n,d)=>n+d.text.length,0);
+    while(docs.size>MAX_DOCS||chars>MAX_CHARS){const k=docs.keys().next().value;chars-=docs.get(k).text.length;docs.delete(k);}
+    return entry;
+  }
+  function observeReader(){
+    if(document.hidden||reader?.isConnected)return;
+    const p=route();
+    if(p!==observedRoute){previousLast=observedLast;observedRoute=p;captureCandidate='';capturedKey='';}
+    if(kind(p)==='other'){docs.clear();observedLast=null;previousLast=null;return;}
+    if(kind(p)!=='chat'||busyReason()){captureCandidate='';capturedKey='';return;}
+    const s=snap();
+    if(!s.last||!s.editor||s.last===previousLast){captureCandidate='';return;}
+    observedLast=s.last;
+    const key=p+'|'+s.last+'|'+s.turns;
+    if(captureCandidate!==key){captureCandidate=key;captureSince=performance.now();return;}
+    if(performance.now()-captureSince<900||capturedKey===key)return;
+    try{if(captureMounted())capturedKey=key;}catch{}
+  }
+  function renderReader(p){
+    const d=docs.get(p);if(!d||!reader)return false;
+    readerSelected=p;readerSelect.value=p;
+    readerText.textContent=d.text;readerNote.textContent='Captured text · '+d.messages+' mounted messages · history may be incomplete'+(d.truncated?' · size-limited':'');
+    readerText.scrollTop=readerText.scrollHeight;
+    return true;
+  }
+  function closeReader(){reader?.remove();reader=null;readerSelect=null;readerText=null;readerNote=null;readerSelected=null;}
+  function openReader(p){
+    if(!docs.has(p))p=docs.keys().next().value;
+    if(!p)return false;
+    if(reader)closeReader();
+    collapse(true);
+    reader=document.createElement('div');reader.id='reader';
+    reader.style.cssText='position:fixed;inset:0;background:Canvas;color:CanvasText;display:flex;flex-direction:column;z-index:1;padding:12px;box-sizing:border-box;font:16px system-ui;overscroll-behavior:contain';
+    const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;align-items:center;flex:none';
+    readerSelect=document.createElement('select');readerSelect.setAttribute('aria-label','Captured conversation');readerSelect.style.cssText='flex:1;min-width:0;font:inherit;padding:8px';
+    const groups=new Map();
+    for(const d of [...docs.values()].reverse()){
+      const project=d.path.match(/^\/g\/([^/]+)\/c\//)?.[1]||'';
+      if(!groups.has(project)){
+        const g=document.createElement('optgroup');
+        const projectPath='/g/'+project+'/project';
+        g.label=project?(cache.find(x=>x.path===projectPath)?.title||'Project'):'Conversations';groups.set(project,g);readerSelect.append(g);
+      }
+      const o=document.createElement('option');o.value=d.path;o.textContent=d.title;groups.get(project).append(o);
+    }
+    const native=document.createElement('button');native.textContent='Native view';native.onclick=closeReader;
+    bar.append(readerSelect,native);
+    readerNote=document.createElement('div');readerNote.style.cssText='font-size:12px;opacity:.72;padding:8px 0';
+    readerText=document.createElement('pre');readerText.style.cssText='flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5;margin:0;padding:8px 0;user-select:text;-webkit-user-select:text';
+    readerSelect.onchange=()=>renderReader(readerSelect.value);
+    reader.append(bar,readerNote,readerText);ui.append(reader);
+    return renderReader(p);
+  }
   function openText(){
+    if(busyReason()){setStatus('Finish the current native interaction first.');return;}
+    observeReader();
+    if(kind(route())==='chat'&&captureCandidate&&performance.now()-captureSince>=900){
+      try{captureMounted();}catch{}
+    }
+    collectIndex();
+    if(!openReader(route()))setStatus('No stable captured conversation yet. Open a chat and try again.');
+  }
+  function readerFrame(){
+    return new Promise(resolve=>{let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);resolve(ok);};const timer=setTimeout(()=>finish(false),1500);requestAnimationFrame(()=>requestAnimationFrame(()=>finish(!document.hidden)));});
+  }
+  async function runReader(){
+    if(test)return stopTest('user-cancelled');
+    if(readerTesting){cancelled=true;return;}
+    if(preparing||copyingImages)return;
+    readerTesting=true;cancelled=false;update();closeReader();
+    const origin=route(),r={version:V,status:'running',samples:[],limitations:['Real mounted text, not raw Markdown or complete history. Tab-memory only; a document reload clears the cache. Native application remains active behind the reader. Frame callbacks indicate paint opportunities, not actual pixels. No text, titles or conversation IDs in this report.']};
+    readerTest=r;write(sessionStorage,'readerTest',r);
     try{
-      const s=textSnapshot(),url=URL.createObjectURL(new Blob([s.text],{type:'text/plain;charset=utf-8'}));
-      const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';
-      document.body.append(a);a.click();a.remove();
-      if(textUrl)URL.revokeObjectURL(textUrl);
-      textUrl=url;
-      setStatus('Requested plain-text tab · '+s.messages+' mounted messages'+(s.truncated?' · size-limited':'')+'. History may be incomplete.');
-    }catch(e){setStatus('Plain text: '+String(e.message||e));}
+      const busy=busyReason();if(busy)throw Error(busy);
+      setStatus('Collecting current conversation…');
+      observeReader();await wait(1000);observeReader();
+      if(cancelled||route()!==origin||document.hidden)throw Error('interrupted');
+      if(docs.size<2){
+        collectIndex();
+        let link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&kind(p)==='chat'&&p!==origin&&(!a.target||a.target==='_self')&&a.getClientRects().length;});
+        if(!link){
+          await discover();
+          link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&kind(p)==='chat'&&p!==origin&&(!a.target||a.target==='_self')&&a.getClientRects().length;});
+        }
+        if(link&&!cancelled&&!busyReason()&&route()===origin){
+          const target=linkPath(link),oldLast=snap().last;
+          r.acquisition='native-link';write(sessionStorage,'readerTest',r);
+          setStatus('Collecting a second real conversation…');link.click();
+          for(let i=0;i<60&&!cancelled&&!document.hidden;i++){
+            await wait(250);observeReader();
+            if(route()===target&&docs.get(target)?.last!==oldLast&&docs.has(target))break;
+            if(route()!==origin&&route()!==target)throw Error('user-navigation');
+          }
+        }else r.acquisition='no-second-native-link';
+      }
+      if(cancelled||document.hidden)throw Error('interrupted');
+      const pair=[...docs.values()].slice(-2);r.documents=pair.map(d=>({characters:d.text.length,messages:d.messages,turns:d.turns,truncated:d.truncated}));
+      if(pair.length<2){r.status='insufficient-real-conversations';return;}
+      if(pair[0].text===pair[1].text){r.status='identical-captured-text';return;}
+      if(!openReader(pair[0].path))throw Error('reader unavailable');
+      const nativeRoute=route(),timeOrigin=performance.timeOrigin;
+      for(let i=0;i<6&&!cancelled;i++){
+        const d=pair[(i+1)%2],start=performance.now();
+        readerSelect.value=d.path;readerSelect.dispatchEvent(new Event('change'));
+        const commitMs=performance.now()-start,verified=readerSelected===d.path&&readerText.textContent===d.text;
+        const frame=await readerFrame();
+        const row={commitMs:round(commitMs),twoFrameMs:round(performance.now()-start),verified,frame,unchangedNativeRoute:route()===nativeRoute&&performance.timeOrigin===timeOrigin};r.samples.push(row);
+        if(!verified||!frame||!row.unchangedNativeRoute){r.status='verification-failed';break;}
+      }
+      if(r.status==='running')r.status=cancelled?'cancelled':r.samples.length===6?'completed':'incomplete';
+    }catch(e){r.status=cancelled?'cancelled':'interrupted';r.reason=String(e.message||e).slice(0,120);}
+    finally{
+      closeReader();readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);setStatus('Reader test '+r.status+' · '+r.samples.length+' switches. Copy report.');
+    }
   }
   function textFrame(url,expected){
     return new Promise(resolve=>{
@@ -366,20 +486,20 @@
   }
   function update(){
     if(!selfButton)return;
-    selfButton.textContent=preparing||test?'Stop test':'Run test';
-    plainButton.hidden=!!test||preparing;
-    report.hidden=!!test||preparing||!lastTest&&!textProbe&&!history.length;
-    imageButton.hidden=!!test||preparing||!visual.some(v=>v.image);
+    selfButton.textContent=preparing||test||readerTesting?'Stop test':'Run test';
+    plainButton.hidden=!!test||preparing||readerTesting;
+    report.hidden=!!test||preparing||readerTesting||!readerTest&&!lastTest&&!textProbe&&!history.length;
+    imageButton.hidden=!!test||preparing||readerTesting||!visual.some(v=>v.image);
     imageButton.disabled=copyingImages;
     imageButton.textContent=copyingImages?'Copying…':'Copy images ('+visual.filter(v=>v.image).length+')';
     if(test)status.textContent='Testing '+Math.min(test.index+1,test.steps.length)+'/'+test.steps.length+(active?' · '+((now()-active.start)/1000).toFixed(1)+'s':'');
-    handle.textContent='Lite '+V+(test||preparing?' · testing':copyingImages?' · copying':lastTest?' · report ready':'');
+    handle.textContent='Lite '+V+(test||preparing||readerTesting?' · testing':copyingImages?' · copying':readerTest||lastTest?' · report ready':'');
 
   }
   function setStatus(s){if(status)status.textContent=s;}
   function copyReport(){
     const text=JSON.stringify({schema:'fios.chatgpt-lite.navigation.v1',version:V,
-      limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation. Visual evidence is a best-effort DOM reconstruction, not a true browser screenshot. Images are session-local and omitted from copied JSON; capture overlap is flagged.'],textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
+      limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation. Visual evidence is a best-effort DOM reconstruction, not a true browser screenshot. Images are session-local and omitted from copied JSON; capture overlap is flagged.'],readerTest,textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>{setStatus('Report copied.');if(!visual.some(v=>v.image))collapse(true);},()=>showReport(text));else showReport(text);
     showVisual();
   }
@@ -590,9 +710,9 @@
     if(host||!document.body)return;
     host=document.createElement('div');host.id='fios-chatgpt-lite';host.style.cssText='position:fixed;top:52px;right:12px;z-index:2147483000';
     ui=host.attachShadow({mode:'open'});
-    ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}section{background:Canvas;border:1px solid GrayText;border-radius:9px;padding:4px;max-width:min(320px,85vw);max-height:55vh;overflow:auto}button{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:6px;padding:7px;cursor:pointer}#handle{touch-action:none;user-select:none;cursor:grab;border:0;padding:4px 7px}#body{padding:4px;max-width:280px}#actions{display:flex;flex-wrap:wrap;gap:4px}#status{font-size:12px;overflow-wrap:anywhere;margin-top:4px}#status:empty{display:none}textarea{display:block;width:min(270px,75vw);font:11px monospace}[hidden]{display:none!important}</style><section><button id="handle" aria-label="Toggle Lite panel; drag to move" aria-expanded="false"></button><div id="body" hidden><div id="actions"><button id="run">Run test</button><button id="text">Plain text</button><button id="report" hidden>Copy report</button><button id="images" hidden>Copy images</button></div><div id="status" role="status"></div></div></section>';
+    ui.innerHTML='<style>:host{font:13px system-ui;color:CanvasText}section{background:Canvas;border:1px solid GrayText;border-radius:9px;padding:4px;max-width:min(320px,85vw);max-height:55vh;overflow:auto}button{font:inherit;color:inherit;background:Canvas;border:1px solid GrayText;border-radius:6px;padding:7px;cursor:pointer}#handle{touch-action:none;user-select:none;cursor:grab;border:0;padding:4px 7px}#body{padding:4px;max-width:280px}#actions{display:flex;flex-wrap:wrap;gap:4px}#status{font-size:12px;overflow-wrap:anywhere;margin-top:4px}#status:empty{display:none}textarea{display:block;width:min(270px,75vw);font:11px monospace}[hidden]{display:none!important}</style><section><button id="handle" aria-label="Toggle Lite panel; drag to move" aria-expanded="false"></button><div id="body" hidden><div id="actions"><button id="run">Run test</button><button id="text">Reader</button><button id="report" hidden>Copy report</button><button id="images" hidden>Copy images</button></div><div id="status" role="status"></div></div></section>';
     selfButton=ui.getElementById('run');plainButton=ui.getElementById('text');report=ui.getElementById('report');status=ui.getElementById('status');imageButton=ui.getElementById('images');handle=ui.getElementById('handle');body=ui.getElementById('body');
-    selfButton.onclick=run;plainButton.onclick=openText;report.onclick=copyReport;imageButton.onclick=copyImages;
+    selfButton.onclick=runReader;plainButton.onclick=openText;report.onclick=copyReport;imageButton.onclick=copyImages;
     document.body.append(host);update();applyLite();
     const pos=read(localStorage,'position',null);if(Array.isArray(pos)&&pos.length===2&&pos.every(Number.isFinite))place(...pos);
     installDrag();collapse(!test);
@@ -610,6 +730,9 @@
   if(test&&(now()-test.started>600000||active&&active.step?.testId!==test.id)){stopTest('expired-or-inconsistent');}
   if(test&&active?.step)lite=active.lite&&supported;
   if(active&&!test){active=null;remove(sessionStorage,'active');}
-  function boot(){mount();if(active&&!segment)startSegment();}
+  function boot(){mount();if(active&&!segment)startSegment();observeReader();setInterval(observeReader,1500);}
+  window.addEventListener('pagehide',()=>{docs.clear();closeReader();});
+  document.addEventListener('click',e=>{if(readerTesting&&e.isTrusted&&!e.composedPath().includes(host))cancelled=true;},true);
+  document.addEventListener('input',e=>{if(readerTesting&&e.isTrusted&&!e.composedPath().includes(host))cancelled=true;},true);
   if(document.body&&document.readyState!=='loading')boot();else document.addEventListener('DOMContentLoaded',boot,{once:true});
 })();
