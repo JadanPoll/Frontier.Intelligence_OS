@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.5.1
+// @version      0.5.2
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Tab-local literal-text workspace and switching self-test.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.5.1', KEY='fios.chatgpt-lite.';
+  const V='0.5.2', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -201,14 +201,25 @@
   let reader=null,readerSelect=null,readerText=null,readerNote=null,readerSelected=null,readerNative=null;
   const directory=new Map();
   let runtimeProbe=null;
+  // Native anchor destinations are directory metadata, not transcript data.
+  // A collapsed sidebar need not be expanded just to enumerate its links.
+  function directoryKey(p){return kind(p)==='chat'?'chat:'+chatId(p):p;}
   function rememberDirectory(){
+    const existing=new Map([...directory.keys()].map(p=>[directoryKey(p),p]));
+    const observed=new Set();
     for(const a of document.querySelectorAll('a[href]')){
-      const p=linkPath(a);if(!p||!usableLink(a))continue;
-      const title=(a.innerText||a.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,160);
-      if(!title)continue;
-      directory.set(p,{path:p,title});
+      const p=linkPath(a);if(!p||a.target&&a.target!=='_self')continue;
+      const title=(a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,160);
+      if(!title||/^skip to (?:main )?content$/i.test(title))continue;
+      const id=directoryKey(p),old=existing.get(id);
+      observed.add(id);
+      // Prefer a project-qualified route when both URL forms are present.
+      if(old&&old!==p&&old.startsWith('/g/')&&!p.startsWith('/g/'))continue;
+      if(old&&old!==p)directory.delete(old);
+      directory.set(p,{path:p,title});existing.set(id,p);
     }
     while(directory.size>300)directory.delete(directory.keys().next().value);
+    return observed;
   }
   // Same bounded, read-only observation in each accessible execution world.
   // Only structural counts leave the probe. No getters, module factories,
@@ -290,15 +301,15 @@
   function renderReader(p){
     const d=docs.get(p);if(!reader)return false;
     readerSelected=p;readerSelect.value=p;
-    if(readerNative)readerNative.textContent=kind(p)==='project'?'Open project':'Open chat';
-    if(!d){readerText.textContent='';readerNote.textContent=kind(p)==='project'?'Project directory · open natively to discover chats':'Not captured yet · Open chat to load it natively';return false;}
+    if(readerNative){readerNative.textContent=kind(p)==='project'?'Open project':'Open chat';readerNative.setAttribute('href',p);}
+    if(!d){readerText.textContent='';readerNote.textContent=kind(p)==='project'?'Project directory · open natively to discover chats':'Not cached · Open chat to load it natively (may reload this tab)';return false;}
     readerText.textContent=d.text;readerNote.textContent='Captured text · '+d.messages+' mounted messages · history may be incomplete'+(d.truncated?' · size-limited':'');
     readerText.scrollTop=readerText.scrollHeight;
     return true;
   }
   function closeReader(){reader?.remove();reader=null;readerSelect=null;readerText=null;readerNote=null;readerSelected=null;}
   function openReader(p){
-    if(!docs.has(p)&&!directory.has(p))p=docs.keys().next().value||directory.keys().next().value;
+    if(!docs.has(p)&&!directory.has(p))p=[...docs.keys(),...directory.keys()].find(k=>sameChat(k,p))||docs.keys().next().value||directory.keys().next().value;
     if(!p)return false;
     if(reader)closeReader();
     collapse(true);
@@ -309,7 +320,6 @@
     const groups=new Map();
     const entries=new Map(directory);for(const d of docs.values()){for(const k of entries.keys())if(sameChat(k,d.path))entries.delete(k);entries.set(d.path,d);}
     for(const d of [...entries.values()].reverse()){
-      if(readerTesting&&!docs.has(d.path))continue;
       const project=d.path.match(/^\/g\/([^/]+)\/(?:c\/|project)/)?.[1]||'';
       if(!groups.has(project)){
         const g=document.createElement('optgroup');
@@ -319,7 +329,17 @@
       const o=document.createElement('option');o.value=d.path;o.textContent=(kind(d.path)==='project'?'Project: ':docs.has(d.path)?'':'Not cached: ')+d.title;groups.get(project).append(o);
     }
     const native=document.createElement('button');native.textContent='Close';native.onclick=closeReader;
-    readerNative=document.createElement('button');readerNative.textContent='Open chat';readerNative.hidden=readerTesting;readerNative.onclick=()=>{const target=readerSelected;if(!target||busyReason())return;closeReader();if(route()===target||sameChat(route(),target))return;const link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&(p===target||sameChat(p,target))&&usableLink(a);});if(link){link.click();return;}const a=document.createElement('a');a.href=target;a.target='_self';a.textContent='Open selected conversation';a.style.cssText='display:block;padding:8px';body.append(a);collapse(false);setStatus('Native link unavailable. Tap Open selected conversation to continue; this may reload the page.');};
+    readerNative=document.createElement('a');readerNative.textContent='Open chat';readerNative.hidden=readerTesting;
+    readerNative.style.cssText='display:inline-flex;align-items:center;justify-content:center;padding:7px;border:1px solid GrayText;border-radius:6px;color:CanvasText;text-decoration:none;white-space:nowrap';
+    readerNative.onclick=e=>{
+      const target=readerSelected;
+      if(!target||!path(target)||busyReason()){e.preventDefault();readerNote.textContent='Finish the current native interaction first.';return;}
+      if(route()===target||sameChat(route(),target)){e.preventDefault();closeReader();return;}
+      const link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&(p===target||sameChat(p,target))&&usableLink(a);});
+      if(link){e.preventDefault();closeReader();link.click();}
+      // Otherwise the user's actual anchor click performs ordinary navigation.
+      // This can reload the document; never synthesize a hidden-link click.
+    };
     bar.append(readerSelect,readerNative,native);
     readerNote=document.createElement('div');readerNote.style.cssText='font-size:12px;opacity:.72;padding:8px 0';
     readerText=document.createElement('pre');readerText.style.cssText='flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5;margin:0;padding:8px 0;user-select:text;-webkit-user-select:text';
@@ -330,7 +350,7 @@
   function openText(){
     if(busyReason()){setStatus('Finish the current native interaction first.');return;}
     observeReader();
-    collectIndex();rememberDirectory();runtimeProbe=probeRuntime();
+    collectIndex();rememberDirectory();
     if(!openReader(route()))setStatus('No stable captured conversation yet. Open a chat and try again.');
   }
   function readerFrame(){
@@ -449,44 +469,32 @@
   }
   async function runReader(){
     if(test)return stopTest('user-cancelled');
-    if(readerTesting){cancelled=true;return;}
-    if(preparing||copyingImages)return;
-    readerTesting=true;cancelled=false;history=[];textProbe=null;lastTest=null;visual=[];visualEpoch++;persistVisual();remove(sessionStorage,'reports');remove(sessionStorage,'textProbe');remove(sessionStorage,'lastTest');update();closeReader();
-    const origin=route(),r={version:V,status:'running',samples:[],limitations:['Real mounted text, not raw Markdown or complete history. Tab-memory only; a document reload clears the cache. Native application remains active behind the reader. Frame callbacks indicate paint opportunities, not actual pixels. No text, titles or conversation IDs in this report.']};
-    readerJourney={expected:null,project:null,originalLast:snap().last};
+    if(readerTesting||preparing||copyingImages)return;
+    readerTesting=true;cancelled=false;closeReader();update();
+    const origin=route(),r={version:V,status:'running',samples:[],limitations:['Directory uses actual mounted native links, including collapsed navigation. It is not an exhaustive account index. Cached text remains memory-only and incomplete. No native navigation or network retrieval is attempted by this directory test. No conversation titles, URLs or bodies in the report.']};
     readerTest=r;write(sessionStorage,'readerTest',r);
     try{
       const busy=busyReason();if(busy)throw Error(busy);
-      setStatus('Checking native runtime access…');r.initialRuntimeProbe=probeRuntime();
-      setStatus('Collecting current conversation…');
-      observeReader();await wait(1000);observeReader();
-      if(cancelled||route()!==origin||document.hidden)throw Error('interrupted');
-      if(docs.size<2)r.acquisitionResult=await acquireSecond(origin,r);
-      if(cancelled||document.hidden)throw Error('interrupted');
-      runtimeProbe=probeRuntime();r.runtimeProbe=runtimeProbe;r.directory={projects:[...directory.keys()].filter(p=>kind(p)==='project').length,chats:[...directory.keys()].filter(p=>kind(p)==='chat').length,cached:docs.size};
-      const pair=[...docs.values()].slice(-2);r.documents=pair.map(d=>({characters:d.text.length,messages:d.messages,turns:d.turns,truncated:d.truncated,roles:d.roles,skipped:d.skipped}));
-      if(pair.length<2){r.status='insufficient-real-conversations';return;}
-      if(pair[0].text===pair[1].text){r.status='identical-captured-text';return;}
-      if(!openReader(pair[0].path))throw Error('reader unavailable');
-      const nativeRoute=route(),timeOrigin=performance.timeOrigin;
-      for(let i=0;i<6&&!cancelled;i++){
-        const d=pair[(i+1)%2],start=performance.now();
-        readerSelect.value=d.path;readerSelect.dispatchEvent(new Event('change'));
-        const commitMs=performance.now()-start,verified=readerSelected===d.path&&readerText.textContent===d.text;
-        const frame=await readerFrame();
-        const row={commitMs:round(commitMs),twoFrameMs:round(performance.now()-start),verified,frame,unchangedNativeRoute:route()===nativeRoute&&performance.timeOrigin===timeOrigin};r.samples.push(row);
-        if(!verified||!frame||!row.unchangedNativeRoute){r.status='verification-failed';break;}
+      observeReader();
+      const observed=rememberDirectory();
+      const expected=new Set([...directory.keys(),...docs.keys()].map(directoryKey));
+      const start=performance.now();
+      if(!openReader(origin))throw Error('no discovered native destinations');
+      const options=[...readerSelect.options].map(o=>o.value),keys=options.map(directoryKey),unique=new Set(keys);
+      const missing=[...expected].filter(k=>!unique.has(k)).length;
+      r.directory={mountedUnique:observed.size,retainedUnique:expected.size,selectorOptions:options.length,missing,duplicateOptions:keys.length-unique.size,projects:options.filter(p=>kind(p)==='project').length,chats:options.filter(p=>kind(p)==='chat').length,cached:options.filter(p=>docs.has(p)).length,buildMs:round(performance.now()-start)};
+      const cases=[options.find(p=>docs.has(p)),options.find(p=>kind(p)==='chat'&&!docs.has(p)),options.find(p=>kind(p)==='project')].filter(Boolean);
+      for(const p of cases){
+        readerSelect.value=p;readerSelect.dispatchEvent(new Event('change'));
+        const cached=docs.get(p);
+        r.samples.push({kind:kind(p),cached:!!cached,selectionVerified:readerSelected===p,contentVerified:readerText.textContent===(cached?.text||''),nativeDestinationVerified:readerNative.getAttribute('href')===p});
       }
-      if(r.status==='running')r.status=cancelled?'cancelled':r.samples.length===6?'completed':'incomplete';
-    }catch(e){r.status=cancelled?'cancelled':'interrupted';r.reason=String(e.message||e).slice(0,120);}
+      r.unchangedNativeRoute=route()===origin;
+      r.status=missing===0&&r.directory.duplicateOptions===0&&r.samples.length>0&&r.samples.every(x=>x.selectionVerified&&x.contentVerified&&x.nativeDestinationVerified)&&r.unchangedNativeRoute?'completed':'verification-failed';
+    }catch(e){r.status='interrupted';r.reason=String(e.message||e).slice(0,120);}
     finally{
-      closeReader();
-      // Persist measurement before restoration so a native document reload cannot erase it.
-      r.restoration={status:'pending'};readerTest=r;write(sessionStorage,'readerTest',r);
-      try{r.restoration=await restoreReaderOrigin(origin);}catch(e){r.restoration={status:'error'};}
-      readerJourney=null;readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);
-      const returned=route()===origin||sameChat(route(),origin);
-      setStatus((r.status==='insufficient-real-conversations'?'No second captured chat. '+(r.acquisitionResult||'')+'. Open another chat in this tab, then Run test.':'Reader test '+r.status+' · '+r.samples.length+' switches.')+(returned?' · Back at start.':' · Could not return automatically; use native navigation.')+' Copy report.');
+      closeReader();readerTesting=false;readerTest=r;write(sessionStorage,'readerTest',r);update();collapse(false);
+      setStatus('Directory test '+r.status+' · '+(r.directory?.chats??0)+' chats · '+(r.directory?.cached??0)+' cached. Copy report.');
     }
   }
   function textFrame(url,expected){
