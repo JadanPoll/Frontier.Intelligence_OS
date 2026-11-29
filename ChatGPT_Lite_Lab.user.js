@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.2
+// @version      0.3.3
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Native navigation benchmarks and literal-text document lower bound.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.3.2', KEY='fios.chatgpt-lite.';
+  const V='0.3.3', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -63,11 +63,11 @@
   }
   function persistVisual(){return write(sessionStorage,'visual',visual);}
   async function captureVisual(label){
-    if(visualJob||visual.length>=6)return;
+    if(visual.length>=6)return;
     const epoch=visualEpoch,started=performance.now(),origin=route();
     const item={label,kind:kind(origin),method:'snapdom-dom-reconstruction',status:'attempted',geometry:geometry()};
     visual.push(item);persistVisual();
-    if(document.hidden||rendererDisabled){item.status=document.hidden?'hidden':'renderer-disabled-after-failure';persistVisual();return;}
+    if(document.hidden||rendererDisabled||visualJob){item.status=document.hidden?'hidden':visualJob?'renderer-still-running':'renderer-disabled-after-failure';persistVisual();return;}
     let timeout=0;
     const work=(async()=>{
       const lib=renderer||(typeof window.snapdom==='function'?window.snapdom:(await import(RENDERER_URL)).snapdom);
@@ -255,7 +255,7 @@
   function startSegment(){
     if(!active)return;
     segment={timeOrigin:round(performance.timeOrigin),joinedAt:now()-active.start,
-      ticks:0,lateTicks:0,maxTickGap:0,longTasks:0,longTaskMs:0,hidden:document.hidden,resources:[]};
+      ticks:0,lateTicks:0,maxTickGap:0,longTasks:0,longTaskMs:0,hidden:document.hidden,visualCaptureOverlap:!!visualJob,resources:[]};
     active.segments.push(segment);lastTick=performance.now();stableAt=0;stableKey='';lastScan=0;
     try{
       if(PerformanceObserver.supportedEntryTypes?.includes('longtask')){
@@ -270,7 +270,7 @@
     if(!active||!segment)return;
     const t=performance.now(),gap=t-lastTick;lastTick=t;
     segment.ticks++;if(gap>250)segment.lateTicks++;
-    segment.maxTickGap=Math.max(segment.maxTickGap,round(gap));segment.hidden||=document.hidden;
+    segment.maxTickGap=Math.max(segment.maxTickGap,round(gap));segment.hidden||=document.hidden;segment.visualCaptureOverlap||=!!visualJob;
     if(route()===active.target){
       if(active.routeAt===null)active.routeAt=now()-active.start;
       if(active.editorAt===null&&document.querySelector(editorSel))active.editorAt=now()-active.start;
@@ -330,7 +330,7 @@
   function setStatus(s){if(status)status.textContent=s;}
   function copyReport(){
     const text=JSON.stringify({schema:'fios.chatgpt-lite.navigation.v1',version:V,
-      limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation.'],textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
+      limitations:['Automatic readiness is a DOM proxy, not proof of sendability. Project readiness is weaker without project-specific evidence. Timing samples include probe overhead; warm cache/order and native versus document navigation can confound comparisons. Resource Timing does not expose complete backend work or guarantee cross-origin timing. Timer gaps are not CPU time; visibility and reloads affect them. CSS mode does not prevent JavaScript reconciliation. Visual evidence is a best-effort DOM reconstruction, not a true browser screenshot. Images are session-local and omitted from copied JSON; capture overlap is flagged.'],textProbe,visualEvidence:publicVisual(),selfTest:test?testSummary(test,'running'):lastTest,samples:history},null,2);
     if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>setStatus('Report copied.'),()=>showReport(text));else showReport(text);
     showVisual();
   }
@@ -393,8 +393,9 @@
       const b=rows.find(x=>x.edge===r.edge&&x.lite&&x.reason==='auto-ready');
       if(!b)continue;
       const applied=(b.readiness?.marked||0)>0||(history.find(x=>x.testId===t.id&&x.edge===b.edge&&x.lite)?.before?.marked||0)>0;
-      const comparable=applied&&r.method===b.method&&r.readiness?.confidence===b.readiness?.confidence&&r.readiness?.confidence==='strong'&&(r.edge.startsWith('chat:')||r.readiness?.identity===b.readiness?.identity)&&!r.hidden&&!b.hidden;
-      comparisons.push({edge:r.edge,baselineMs:r.elapsedMs,liteMs:b.elapsedMs,deltaMs:b.elapsedMs-r.elapsedMs,baselineCandidateMs:r.readiness?.firstStableCandidateMs,liteCandidateMs:b.readiness?.firstStableCandidateMs,comparable,treatmentApplied:applied,reason:!applied?'no historical turns marked; CSS treatment not demonstrated':comparable?'matched transport and readiness proxy; order/cache still confound':'transport, visibility or readiness evidence differs'});
+      const overlap=history.some(x=>x.testId===t.id&&x.edge===r.edge&&x.phase==='measure'&&x.segments?.some(s=>s.visualCaptureOverlap));
+      const comparable=applied&&!overlap&&r.method===b.method&&r.readiness?.confidence===b.readiness?.confidence&&r.readiness?.confidence==='strong'&&(r.edge.startsWith('chat:')||r.readiness?.identity===b.readiness?.identity)&&!r.hidden&&!b.hidden;
+      comparisons.push({edge:r.edge,baselineMs:r.elapsedMs,liteMs:b.elapsedMs,deltaMs:b.elapsedMs-r.elapsedMs,baselineCandidateMs:r.readiness?.firstStableCandidateMs,liteCandidateMs:b.readiness?.firstStableCandidateMs,comparable,treatmentApplied:applied,visualCaptureOverlap:overlap,reason:!applied?'no historical turns marked; CSS treatment not demonstrated':overlap?'visual reconstruction overlapped sample':comparable?'matched transport and readiness proxy; order/cache still confound':'transport, visibility or readiness evidence differs'});
     }
     return {id:t.id,status,elapsedMs:now()-t.started,completed:t.index,total:t.steps.length,skipped:t.skipped,discovery:t.discovery,results:t.results,comparisons,originalModeRestored:status!=='running'&&lite===t.originalLite,returnedToOrigin:route()===t.origin};
   }
@@ -460,9 +461,8 @@
       setStatus('Capturing visual evidence…');
       captureVisual(label).then(()=>{
         if(test?.id!==id)return;
-        // A timed-out reconstruction cannot be cancelled reliably. Do not
-        // start another measured navigation while it is still executing.
-        if(visualJob)return stopTest('visual-capture-still-running');
+        // A timed-out renderer is not a prerequisite for navigation. Mark
+        // overlapping samples and do not launch another reconstruction.
         scheduleNext();
       },()=>{if(test?.id===id)scheduleNext();});
     }else scheduleNext();
@@ -487,8 +487,7 @@
     if(test)return stopTest('user-cancelled');
     if(preparing){cancelled=true;cancelFrame?.();setStatus('Stopping…');return;}
     if(active)finish('superseded');
-    if(visualJob)return setStatus('Previous capture still running; reload before retrying.');
-    preparing=true;cancelled=false;history=[];textProbe=null;lastTest=null;visualEpoch++;visual=[];rendererDisabled=false;persistVisual();ui.querySelector('#visual-evidence')?.remove();
+    preparing=true;cancelled=false;history=[];textProbe=null;lastTest=null;visualEpoch++;visual=[];rendererDisabled=!!visualJob;persistVisual();ui.querySelector('#visual-evidence')?.remove();
     write(sessionStorage,'reports',history);remove(sessionStorage,'textProbe');remove(sessionStorage,'lastTest');
     update();const origin=route();let discovery=null;
     try{
@@ -501,7 +500,6 @@
       if(cancelled||route()!==origin||document.hidden)return endPreparation(cancelled?'cancelled':'page-changed',discovery);
       setStatus('Capturing initial visual evidence…');await captureVisual('initial');
       if(cancelled||route()!==origin||document.hidden)return endPreparation(cancelled?'cancelled':'page-changed',discovery);
-      if(visualJob)return endPreparation('visual-capture-still-running',discovery);
       preparing=false;startTest(discovery);update();
     }catch(e){endPreparation('preparation-error: '+String(e.message||e).slice(0,100),discovery);}
   }
