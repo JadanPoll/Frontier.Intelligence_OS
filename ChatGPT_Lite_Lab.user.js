@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.0
+// @version      0.2.1
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Cached project/chat navigation and reversible rendering experiment.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.2.0', KEY='fios.chatgpt-lite.', MAX=200;
+  const V='0.2.1', KEY='fios.chatgpt-lite.', MAX=200;
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -106,8 +106,8 @@
     if(active||test){mode.checked=lite;return setStatus('Cancel the sample or self-test before changing rendering mode.');}
     changeLite(v);setStatus(lite?'Experimental rendering enabled. Turn off if scrolling breaks.':'Native rendering restored.');
   }
-  function changeLite(v){
-    lite=v&&supported;write(localStorage,'lite',lite);if(mode)mode.checked=lite;
+  function changeLite(v,persist=true){
+    lite=v&&supported;if(persist)write(localStorage,'lite',lite);if(mode)mode.checked=lite;
     clearInterval(refreshTimer);applyLite();
     if(lite)refreshTimer=setInterval(()=>{if(!document.hidden)applyLite();},1500);
   }
@@ -151,7 +151,7 @@
       if(now()-active.start>30000)return stopTest('destination-timeout');
       if(route()===active.target&&t-lastScan>=300){lastScan=t;checkDestination();if(!active)return;}
     }else if(now()-active.start>120000)return finish('timeout');
-    if(segment.ticks%7===0){captureResources();saveActive();}
+    if(segment.ticks%7===0){captureResources();if(!saveActive()){active.storageOK=false;if(test)return stopTest('storage-failed');}}
     update();
   }
   function captureResources(){
@@ -173,7 +173,7 @@
   }
   function checkpoint(){
     if(!active)return;
-    captureResources();saveActive();
+    captureResources();if(!saveActive())active.storageOK=false;
   }
   function finish(reason){
     if(!active)return;
@@ -227,8 +227,11 @@
       const pool=cache.filter(x=>kind(x.path)===type).sort((a,b)=>Number(nativePaths.has(b.path))-Number(nativePaths.has(a.path))||Number(!!b.pinned)-Number(!!a.pinned));
       const a=kind(origin)===type?origin:pool[0]?.path,b=pool.find(x=>x.path!==a)?.path;
       if(!a||!b){skipped.push({type,reason:'fewer-than-two-discovered-destinations'});continue;}
+      // Warm the exact same destinations before measuring to reduce cold-cache bias.
+      steps.push({target:a,lite:false,edge:type+':warm-A',phase:'warmup'},{target:b,lite:false,edge:type+':warm-B',phase:'warmup'});
       // Both modes repeat the same directed edges; initial approach is setup.
-      for(const enabled of supported?[false,true]:[false]){
+      // Alternate order between chats and projects; each pair still has order effects.
+      for(const enabled of supported?(type==='chat'?[false,true]:[true,false]):[false]){
         steps.push({target:a,lite:enabled,edge:type+':setup',phase:'setup'});
         steps.push({target:b,lite:enabled,edge:type+':A-B',phase:'measure'});
         steps.push({target:a,lite:enabled,edge:type+':B-A',phase:'measure'});
@@ -249,7 +252,7 @@
       const b=rows.find(x=>x.edge===r.edge&&x.lite&&x.reason==='auto-ready');
       if(!b)continue;
       const comparable=r.method===b.method&&r.readiness?.confidence===b.readiness?.confidence&&r.readiness?.confidence==='strong'&&(r.edge.startsWith('chat:')||r.readiness?.identity===b.readiness?.identity)&&!r.hidden&&!b.hidden;
-      comparisons.push({edge:r.edge,baselineMs:r.elapsedMs,liteMs:b.elapsedMs,deltaMs:b.elapsedMs-r.elapsedMs,comparable,reason:comparable?'matched transport and readiness proxy; order/cache still confound':'transport, visibility or readiness evidence differs'});
+      comparisons.push({edge:r.edge,baselineMs:r.elapsedMs,liteMs:b.elapsedMs,deltaMs:b.elapsedMs-r.elapsedMs,baselineCandidateMs:r.readiness?.firstStableCandidateMs,liteCandidateMs:b.readiness?.firstStableCandidateMs,comparable,reason:comparable?'matched transport and readiness proxy; order/cache still confound':'transport, visibility or readiness evidence differs'});
     }
     return {id:t.id,status,elapsedMs:now()-t.started,completed:t.index,total:t.steps.length,skipped:t.skipped,results:t.results,comparisons,originalModeRestored:status!=='running'&&lite===t.originalLite,returnedToOrigin:route()===t.origin};
   }
@@ -262,7 +265,7 @@
     const busy=busyReason();if(busy)return stopTest(busy);
     if(test.index>=test.steps.length)return stopTest('completed');
     const s=test.steps[test.index];
-    changeLite(s.lite);
+    changeLite(s.lite,false);
     if(route()===s.target){
       test.results.push({edge:s.edge,phase:s.phase,lite:s.lite,reason:'already-at-destination'});
       test.index++;if(!saveTest())return stopTest('storage-failed');update();return scheduleNext();
@@ -300,7 +303,7 @@
     if(stableKey!==signature){stableKey=signature;stableAt=now();return;}
     if(now()-stableAt<(confidence==='strong'?600:1800))return;
     if(type==='chat')test.known[p]=s.last;
-    active.readiness={confidence,identity,settleMs:now()-stableAt,editorVisible,turns:s.turns,marked:s.marked,
+    active.readiness={confidence,identity,firstStableCandidateMs:stableAt-active.start,settleMs:now()-stableAt,editorVisible,turns:s.turns,marked:s.marked,
       nativeVirtualHints:!!document.querySelector('[data-talvt-turn-state]')};
     const r=finish('auto-ready');
     if(!r)return stopTest('missing-sample');
@@ -344,8 +347,10 @@
   document.addEventListener('input',e=>{if(test&&e.isTrusted&&e.target instanceof Element&&e.target.closest(editorSel))stopTest('user-edit');},true);
   window.addEventListener('pagehide',checkpoint);
   document.addEventListener('visibilitychange',()=>{if(segment&&document.hidden)segment.hidden=true;checkpoint();});
-  if(active&&(!active.target||!Array.isArray(active.segments)||now()-active.start>120000)){active=null;remove(sessionStorage,'active');}
-  if(test&&(!Array.isArray(test.steps)||now()-test.started>600000||active&&active.step?.testId!==test.id)){stopTest('expired-or-inconsistent');}
+  if(active&&(!active.target||!Array.isArray(active.segments)||now()-active.start>120000)){active=null;remove(sessionStorage,'active');if(test&&Array.isArray(test.results)&&Array.isArray(test.steps))stopTest('interrupted-sample');}
+  if(test&&(!Array.isArray(test.steps)||!Array.isArray(test.results))){test=null;remove(sessionStorage,'test');}
+  if(test&&(now()-test.started>600000||active&&active.step?.testId!==test.id)){stopTest('expired-or-inconsistent');}
+  if(test&&active?.step)lite=active.lite&&supported;
   if(active?.step&&!test){active=null;remove(sessionStorage,'active');}
   function boot(){mount();if(active&&!segment)startSegment();}
   if(document.body&&document.readyState!=='loading')boot();else document.addEventListener('DOMContentLoaded',boot,{once:true});
