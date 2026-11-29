@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Lite Lab
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.2
+// @version      0.5.0
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/ChatGPT_Lite_Lab.user.js
 // @description  Tab-local literal-text workspace and switching self-test.
@@ -13,7 +13,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const V='0.4.2', KEY='fios.chatgpt-lite.';
+  const V='0.5.0', KEY='fios.chatgpt-lite.';
   const read=(s,k,d)=>{try{return JSON.parse(s.getItem(KEY+k))??d;}catch{return d;}};
   const write=(s,k,v)=>{try{s.setItem(KEY+k,JSON.stringify(v));return true;}catch{return false;}};
   const remove=(s,k)=>{try{s.removeItem(KEY+k);}catch{}};
@@ -198,7 +198,42 @@
   // Cache only text from mounted, user-visible native messages. Never persist
   // transcript bodies or inspect authentication state. Document reload clears it.
   const docs=new Map(),MAX_DOCS=8,MAX_CHARS=1200000;
-  let reader=null,readerSelect=null,readerText=null,readerNote=null,readerSelected=null;
+  let reader=null,readerSelect=null,readerText=null,readerNote=null,readerSelected=null,readerNative=null;
+  const directory=new Map();
+  let runtimeProbe=null;
+  function rememberDirectory(){
+    for(const a of document.querySelectorAll('a[href]')){
+      const p=linkPath(a);if(!p||!usableLink(a))continue;
+      const title=(a.innerText||a.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,160);
+      if(!title)continue;
+      directory.set(p,{path:p,title});
+    }
+    while(directory.size>300)directory.delete(directory.keys().next().value);
+  }
+  // Bounded read-only probe of mounted React component structure. No module
+  // execution, context values, credentials, or message content are exported.
+  function probeRuntime(){
+    const started=performance.now(),result={fiberFound:false,visited:0,renderedTurnsCandidates:0,turnArrayCandidates:0,scopeShapeCandidates:0,queryClientShapeCandidates:0};
+    const seeds=[...turns().nodes.slice(-3),document.querySelector(editorSel),document.querySelector('main')].filter(Boolean),seen=new Set();
+    const own=(o,k)=>{try{return Object.getOwnPropertyDescriptor(o,k)?.value;}catch{return undefined;}};
+    for(const n of seeds){
+      const key=Object.keys(n).find(k=>k.startsWith('__reactFiber$'));if(!key)continue;result.fiberFound=true;
+      for(let p=own(n,key),i=0;p&&i<80&&result.visited<240;i++,p=own(p,'return')){
+        if(seen.has(p))break;seen.add(p);result.visited++;
+        const props=own(p,'memoizedProps');if(!props||typeof props!=='object')continue;
+        if(Array.isArray(own(props,'renderedTurns')))result.renderedTurnsCandidates++;
+        if(Array.isArray(own(props,'turns')))result.turnArrayCandidates++;
+        for(const k of ['scope','value','queryClient']){
+          const v=own(props,k);if(!v||typeof v!=='object')continue;
+          const proto=Object.getPrototypeOf(v);
+          const has=k=>typeof own(v,k)==='function'||typeof own(proto,k)==='function';
+          if(has('get')&&has('watch'))result.scopeShapeCandidates++;
+          if(has('getQueryData')&&has('getQueryCache'))result.queryClientShapeCandidates++;
+        }
+      }
+    }
+    result.elapsedMs=round(performance.now()-started);return result;
+  }
   let captureCandidate='',captureSince=0,capturedKey='',observedRoute=null,previousLast=null,observedLast=null;
   function captureMounted(){
     if(document.hidden||kind(route())!=='chat'||busyReason()||reader?.isConnected)return null;
@@ -216,7 +251,8 @@
     if(document.hidden||reader?.isConnected)return;
     const p=route();
     if(p!==observedRoute){previousLast=observedLast;observedRoute=p;captureCandidate='';capturedKey='';}
-    if(kind(p)==='other'){docs.clear();observedLast=null;previousLast=null;return;}
+    if(kind(p)==='other'){docs.clear();directory.clear();observedLast=null;previousLast=null;return;}
+    rememberDirectory();
     if(kind(p)!=='chat'||busyReason()){captureCandidate='';capturedKey='';return;}
     const s=snap();
     if(!s.last||!s.editor||s.last===previousLast){captureCandidate='';return;}
@@ -227,15 +263,17 @@
     try{if(captureMounted())capturedKey=key;}catch{}
   }
   function renderReader(p){
-    const d=docs.get(p);if(!d||!reader)return false;
+    const d=docs.get(p);if(!reader)return false;
     readerSelected=p;readerSelect.value=p;
+    if(readerNative)readerNative.textContent=kind(p)==='project'?'Open project':'Open chat';
+    if(!d){readerText.textContent='';readerNote.textContent=kind(p)==='project'?'Project directory · open natively to discover chats':'Not captured yet · Open chat to load it natively';return false;}
     readerText.textContent=d.text;readerNote.textContent='Captured text · '+d.messages+' mounted messages · history may be incomplete'+(d.truncated?' · size-limited':'');
     readerText.scrollTop=readerText.scrollHeight;
     return true;
   }
   function closeReader(){reader?.remove();reader=null;readerSelect=null;readerText=null;readerNote=null;readerSelected=null;}
   function openReader(p){
-    if(!docs.has(p))p=docs.keys().next().value;
+    if(!docs.has(p)&&!directory.has(p))p=docs.keys().next().value||directory.keys().next().value;
     if(!p)return false;
     if(reader)closeReader();
     collapse(true);
@@ -244,27 +282,30 @@
     const bar=document.createElement('div');bar.style.cssText='display:flex;gap:8px;align-items:center;flex:none';
     readerSelect=document.createElement('select');readerSelect.setAttribute('aria-label','Captured conversation');readerSelect.style.cssText='flex:1;min-width:0;font:inherit;padding:8px';
     const groups=new Map();
-    for(const d of [...docs.values()].reverse()){
-      const project=d.path.match(/^\/g\/([^/]+)\/c\//)?.[1]||'';
+    const entries=new Map(directory);for(const d of docs.values()){for(const k of entries.keys())if(sameChat(k,d.path))entries.delete(k);entries.set(d.path,d);}
+    for(const d of [...entries.values()].reverse()){
+      if(readerTesting&&!docs.has(d.path))continue;
+      const project=d.path.match(/^\/g\/([^/]+)\/(?:c\/|project)/)?.[1]||'';
       if(!groups.has(project)){
         const g=document.createElement('optgroup');
         const projectPath='/g/'+project+'/project';
-        g.label=project?(cache.find(x=>x.path===projectPath)?.title||'Project'):'Conversations';groups.set(project,g);readerSelect.append(g);
+        g.label=project?(directory.get(projectPath)?.title||cache.find(x=>x.path===projectPath)?.title||'Project'):'Conversations';groups.set(project,g);readerSelect.append(g);
       }
-      const o=document.createElement('option');o.value=d.path;o.textContent=d.title;groups.get(project).append(o);
+      const o=document.createElement('option');o.value=d.path;o.textContent=(kind(d.path)==='project'?'Project: ':docs.has(d.path)?'':'Not cached: ')+d.title;groups.get(project).append(o);
     }
-    const native=document.createElement('button');native.textContent='Close reader';native.onclick=closeReader;
-    bar.append(readerSelect,native);
+    const native=document.createElement('button');native.textContent='Close';native.onclick=closeReader;
+    readerNative=document.createElement('button');readerNative.textContent='Open chat';readerNative.hidden=readerTesting;readerNative.onclick=()=>{const target=readerSelected;if(!target||busyReason())return;closeReader();if(route()===target||sameChat(route(),target))return;const link=[...document.querySelectorAll('a[href]')].find(a=>{const p=linkPath(a);return p&&(p===target||sameChat(p,target))&&usableLink(a);});if(link){link.click();return;}const a=document.createElement('a');a.href=target;a.target='_self';a.textContent='Open selected conversation';a.style.cssText='display:block;padding:8px';body.append(a);collapse(false);setStatus('Native link unavailable. Tap Open selected conversation to continue; this may reload the page.');};
+    bar.append(readerSelect,readerNative,native);
     readerNote=document.createElement('div');readerNote.style.cssText='font-size:12px;opacity:.72;padding:8px 0';
     readerText=document.createElement('pre');readerText.style.cssText='flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5;margin:0;padding:8px 0;user-select:text;-webkit-user-select:text';
     readerSelect.onchange=()=>renderReader(readerSelect.value);
     reader.append(bar,readerNote,readerText);ui.append(reader);
-    return renderReader(p);
+    renderReader(p);return true;
   }
   function openText(){
     if(busyReason()){setStatus('Finish the current native interaction first.');return;}
     observeReader();
-    collectIndex();
+    collectIndex();rememberDirectory();runtimeProbe=probeRuntime();
     if(!openReader(route()))setStatus('No stable captured conversation yet. Open a chat and try again.');
   }
   function readerFrame(){
@@ -297,7 +338,7 @@
   }
   let readerJourney=null;
   async function acquireSecond(origin,r){
-    r.discovery=[discoverySummary()];
+    rememberDirectory();r.discovery=[discoverySummary()];
     const good=()=>!cancelled&&!document.hidden;
     const find=()=>availableLinks('chat',origin)[0];
     let link=find();
@@ -316,7 +357,7 @@
         for(let i=0;i<48&&good();i++){
           await wait(250);
           if(route()!==origin&&route()!==target)return 'unexpected-route';
-          if(route()===target){collectIndex();link=find();if(link&&!busyReason())break;}
+          if(route()===target){collectIndex();rememberDirectory();link=find();if(link&&!busyReason())break;}
         }
         r.discovery.push(discoverySummary());
         if(!good())return 'interrupted';
@@ -395,6 +436,7 @@
       if(cancelled||route()!==origin||document.hidden)throw Error('interrupted');
       if(docs.size<2)r.acquisitionResult=await acquireSecond(origin,r);
       if(cancelled||document.hidden)throw Error('interrupted');
+      runtimeProbe=probeRuntime();r.runtimeProbe=runtimeProbe;r.directory={projects:[...directory.keys()].filter(p=>kind(p)==='project').length,chats:[...directory.keys()].filter(p=>kind(p)==='chat').length,cached:docs.size};
       const pair=[...docs.values()].slice(-2);r.documents=pair.map(d=>({characters:d.text.length,messages:d.messages,turns:d.turns,truncated:d.truncated,roles:d.roles,skipped:d.skipped}));
       if(pair.length<2){r.status='insufficient-real-conversations';return;}
       if(pair[0].text===pair[1].text){r.status='identical-captured-text';return;}
@@ -835,7 +877,7 @@
   if(test&&active?.step)lite=active.lite&&supported;
   if(active&&!test){active=null;remove(sessionStorage,'active');}
   function boot(){mount();if(active&&!segment)startSegment();observeReader();setInterval(observeReader,1500);}
-  window.addEventListener('pagehide',()=>{docs.clear();closeReader();});
+  window.addEventListener('pagehide',()=>{docs.clear();directory.clear();closeReader();});
   document.addEventListener('click',e=>{if(readerTesting&&e.isTrusted&&!e.composedPath().includes(host))cancelled=true;},true);
   document.addEventListener('input',e=>{if(readerTesting&&e.isTrusted&&!e.composedPath().includes(host))cancelled=true;},true);
   if(document.body&&document.readyState!=='loading')boot();else document.addEventListener('DOMContentLoaded',boot,{once:true});
