@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.59
+// @version      0.7.60
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -26,7 +26,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.59';
+  const VERSION='0.7.60';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -720,6 +720,7 @@
     return null;
   }
   const isGemini=dest=>typeof dest==='string'&&dest.startsWith('https://gemini.google.com/');
+  const providerName=dest=>isGemini(dest)?'Gemini':'ChatGPT';
   const automatedChat=dest=>!!dest&&(isGemini(dest)||(dest.startsWith('https://chatgpt.com/')&&dest!=='https://chatgpt.com/'));
   function trayText(items){return items.map((r,i)=>'['+(i+1)+'] '+(r.source||'No source')+'\n'+r.text+(r.image||r.svg?' (Visual evidence accompanies request)':'')).join('\n\n');}
   // Userscripts' GM.openInTab delegates to browser.tabs.create in the
@@ -752,7 +753,7 @@
   const cleanChatTitle=v=>stripTabMark(v).replace(/\s+/g,' ').trim().slice(0,160);
   function syncTabTitle(selected){
     if(!chatURL(location.href)&&!document.title.startsWith(TAB_MARK))return;
-    const base=stripTabMark(document.title),next=selected?TAB_MARK+(base||'ChatGPT'):base;
+    const base=stripTabMark(document.title),next=selected?TAB_MARK+(base||providerName(chatURL(location.href))):base;
     if(document.title!==next)document.title=next;
   }
   function localChatTitle(){return cleanChatTitle(document.title).replace(/\s*[|–—-]\s*(ChatGPT|Google Gemini|Gemini)\s*$/i,'').trim();}
@@ -947,7 +948,7 @@
       const sentTo=conversationName(pending.target,pending.chatTitle);
       $('handoff-open').title='Open '+sentTo+' in a Safari tab';
       $('handoff-open').setAttribute('aria-label',$('handoff-open').title);
-      $('handoff-status').textContent=hasReply?(atChat?'Answer returned':'Answer received'):pending.copied?'Question copied · awaiting answer':interrupted?'Submission may have occurred · check chat, do not resend':run?.phase==='uncertain'?'Check chat · '+run.detail:run?.phase==='failed'?'Manual fallback · '+run.detail:run?.phase==='prepared'?(run.detail||'Visual draft prepared · review and send in chat'):manual?(expired?'Chat asleep or unavailable · open chat to send':atChat?(canRecoverSend?'Question waiting to be sent':pending.manualReason||'Question needs attention'):pending.manualReason||'Open chat to send'):connectionLost?(run?.phase==='sent'?'Question accepted · receiver paused; answer can recover on reopen':run?'Chat connection paused · check selected tab':'Waiting for chat to wake · open chat if needed'):run?.phase==='sent'?'Waiting for answer…':run?.phase==='armed'?'Checking submission…':run?.phase==='claimed'?'Preparing question…':'Queued for connected chat…';
+      $('handoff-status').textContent=hasReply?(atChat?'Answer returned':'Answer received'):pending.copied?'Question copied · awaiting answer':interrupted?'Submission may have occurred · check chat, do not resend':run?.phase==='uncertain'?'Check chat · '+run.detail:run?.phase==='failed'?'Manual fallback · '+run.detail:run?.phase==='prepared'?(run.detail||'Visual draft prepared · review and send in chat'):manual?(expired?'Chat asleep or unavailable · open chat to send':atChat?(canRecoverSend?'Question waiting to be sent':pending.manualReason||'Question needs attention'):pending.manualReason||'Open chat to send'):connectionLost?(run?.phase==='sent'?'Question accepted · receiver paused; answer can recover on reopen':run?'Chat connection paused · check selected tab':'Waiting for chat to wake · open chat if needed'):run?.phase==='sent'?(pending.target===target&&linkState==='responding'?providerName(pending.target)+' is responding…':'Waiting for '+providerName(pending.target)+' answer…'):run?.phase==='armed'?'Checking submission…':run?.phase==='claimed'?'Preparing question…':'Queued for connected chat…';
       // The selected destination is already shown immediately above the answer.
       // Repeat the title only when this response belongs to a different chat.
       if(hasReply&&!atChat){$('handoff-status').textContent=pending.target===target?'Answer':'Answer · '+sentTo;if(/^Question queued|^Question prepared/.test($('status').textContent))status('');}
@@ -1810,12 +1811,16 @@
     if(nodes.some(micIdleNode))return 'idle';
     return 'unknown';
   }
-  function micIdleNode(n){return !n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&!/^(?:Starting|Finishing|Transcribing|Cancel|Discard|Stop)\b/i.test(n.label)&&(n.state==='idle'||!n.state&&/^Dictate(?:\s*\(|$)/i.test(n.label));}
+  function geminiMicListening(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('[contenteditable=true][data-placeholder="Listening"],canvas[data-test-id=butterfly-wave-canvas],canvas[data-mode=waveform]')].some(n=>!n.closest('[hidden],[aria-hidden=true]:not(canvas),[inert]')&&n.getClientRects().length);}
+  function geminiMicStopLabel(label){return /^Stop(?:\s*\(|$)/i.test(label);}
+  function micIdleNode(n){return !n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&!/^(?:Starting|Finishing|Transcribing|Cancel|Discard|Stop)\b/i.test(n.label)&&(n.state==='idle'||!n.state&&(/^Dictate(?:\s*\(|$)/i.test(n.label)||chatSurface()==='gemini'&&/^Use microphone(?:\s*\(|$)/i.test(n.label)));}
   function micStartControl(){const a=micNodes().filter(micIdleNode);return a.length===1?a[0].b:null;}
   function micStopCandidates(){
     const scope=micScope();if(!scope)return [];
+    const gemListening=chatSurface()==='gemini'&&geminiMicListening();
     return [...scope.querySelectorAll('button')].filter(b=>{
       const label=b.getAttribute('aria-label')||b.title||'',state=b.getAttribute('data-dictation-button');
+      if(gemListening&&geminiMicStopLabel(label))return true;
       return /^(?:Stop (?:dictation|recording)|Finish (?:dictation|recording)|Transcribe(?: audio)?|Confirm dictation|Submit dictation|Done dictating)(?:\s*\(|$)/i.test(label)||state==='recording'&&/stop|finish|dictat/i.test(label)||b.getAttribute('aria-pressed')==='true'&&/^Dictate(?:\s*\(|$)/i.test(label);
     }).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),busy:b.getAttribute('aria-busy')==='true',disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,exact:b.matches('[data-dictation-recording-controls] button[data-dictation-button="dictating"][aria-label="Stop dictation"]')}));
   }
@@ -1843,7 +1848,7 @@
   // and a waveform even when its editor is empty. Send may coexist with
   // recording on both providers and must never be used as Stop.
   function micSnapshot(){
-    const nodes=micNodes(),scope=micScope(),editor=chatEditor();
+    const nodes=micNodes(),scope=micScope(),editor=chatEditor(),gemListening=chatSurface()==='gemini'&&geminiMicListening();
     const visible=sel=>!!scope&&[...scope.querySelectorAll(sel)].some(n=>n.getClientRects().length&&!n.closest('[hidden],[aria-hidden=true]:not(canvas)'));
     const evidence={
       dictating: nodes.some(n=>n.state==='dictating'||n.state==='recording'),
@@ -1851,9 +1856,9 @@
       listening:visible('[contenteditable=true][data-placeholder="Listening"]'),
       waveform:visible('canvas[data-mode=waveform],canvas[data-test-id=butterfly-wave-canvas]'),
       liveTranscription:nodes.some(n=>n.label==='Hide live transcription'&&n.pressed==='true'),
-      nativeStop:nodes.some(n=>/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label))
+      nativeStop:nodes.some(n=>/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label)||gemListening&&geminiMicStopLabel(n.label))
     };
-    const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length})):[]; 
+    const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')||gemListening&&geminiMicStopLabel(b.getAttribute('aria-label')||b.title||'')).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length})):[]; 
     // Exact native state attributes remain informative when background layout
     // returns no rectangles. Hidden/inert controls never authorize clicks.
     const phaseNodes=document.hidden?controls.filter(n=>!n.hidden&&(n.rects||n.state||/^Finishing dictation$/i.test(n.label))):nodes;
@@ -2211,7 +2216,7 @@
   action('mic-test',()=>{$('self-test').dataset.test='mic';if(!selectedHere()){$('mic-test-status').textContent='Add this tab as a receiver first.';return;}if(dictationRun){if(dictationRun.warmup){const r=dictationRun,b=micCancelControl()||micStopControl();if(b&&!r.stopClickedAt){r.stopClickedAt=Date.now();r.stopAt=r.stopClickedAt;r.warmStopKind=micCancelControl()===b?'cancel':'stop';b.click();wakeMicLane();}else status('Wait for setup to finish or use native Stop.');}else if(dictationRun.selfTest)void micStop(dictationRun);else $('mic-test-status').textContent='Remote dictation is active. Stop from its source.';return;}if(!isGemini(chatURL(location.href)))ensureMicLab();micTestResult=null;$('mic-test-result').hidden=true;$('mic-test-result').textContent='';micStart({id:uid(),sender:instance,target:chatURL(location.href),worker:instance,selfTest:true,started:Date.now(),expires:Date.now()+MIC_MAX});});
   function chatObservation(here){
     const editor=chatEditor(),stopping=streamActive();
-    return {operation:dictationRun?'dictation':modelBusy?'model':activeAsk?'ask-observation':null,editor:!!editor,disabled:!!editor&&(editor.disabled===true||editor.getAttribute('aria-disabled')==='true'||editor.getAttribute('contenteditable')==='false'||!!editor.closest('fieldset[disabled]')),stop:stopping,draft:!!editor&&(!!editorText(editor)||composerAttachments(editor)),surface:chatSurface(),userTurns:turns('user').length,assistantTurns:turns('assistant').length,sendControl:!!sendControl(),latestTurnState:latestTurnState(),model:nativeModel(),modelReceipt,mic:micSnapshot(),micReservation:reservationSnapshot(),micWarmup:{...micWarm},micPipeline:micLabSnapshot(true),dictationReceipt,micCapture:dictationRun?{id:dictationRun.id,sender:dictationRun.sender,...micCapture(dictationRun)}:null,micReceipts:[...micReceipts.values()].map(({id,sender,target,worker,phase,at,detail,cleared,capture})=>({id,sender,target,worker,phase,at,detail,cleared,capture})),micPartial:micPartialMeta(),hidden:document.hidden,visibility:document.visibilityState};
+    return {operation:dictationRun?'dictation':modelBusy?'model':activeAsk?'ask-observation':null,editor:!!editor,disabled:!!editor&&(editor.disabled===true||editor.getAttribute('aria-disabled')==='true'||editor.getAttribute('contenteditable')==='false'||!!editor.closest('fieldset[disabled]')),stop:stopping,draft:!!editor&&(!!editorText(editor)||composerAttachments(editor)),surface:chatSurface(),userTurns:turns('user').length,assistantTurns:turns('assistant').length,sendControl:!!sendControl(),latestTurnState:latestTurnState(),...(chatSurface()==='gemini'?{geminiGeneration:geminiGeneration()}:{}),model:nativeModel(),modelReceipt,mic:micSnapshot(),micReservation:reservationSnapshot(),micWarmup:{...micWarm},micPipeline:micLabSnapshot(true),dictationReceipt,micCapture:dictationRun?{id:dictationRun.id,sender:dictationRun.sender,...micCapture(dictationRun)}:null,micReceipts:[...micReceipts.values()].map(({id,sender,target,worker,phase,at,detail,cleared,capture})=>({id,sender,target,worker,phase,at,detail,cleared,capture})),micPartial:micPartialMeta(),hidden:document.hidden,visibility:document.visibilityState};
   }
   function fresh(t,now){return typeof t==='number'&&Number.isFinite(t)&&now-t>=0&&now-t<=LINK_TTL;}
   // A script release is not a transport protocol version. Heartbeat
@@ -2298,7 +2303,7 @@
         void checkpointMic(dest);
         lastHeart=heart;
         // Local worker readiness is distinct from remote round-trip proof.
-        paintLink(ob.mic?.recording?'recording':ob.stop?'responding':ob.operation?'working':ob.editor&&!ob.disabled&&!ob.draft?'ready':'uncertain',ob.mic?.recording?'Native recording':ob.stop?'Generating an answer':ob.draft?'Unsent draft in chat':ob.editor&&!ob.disabled?'Listening for questions':'Composer unavailable');
+        paintLink(ob.mic?.recording?'recording':ob.stop?'responding':ob.operation?'working':ob.editor&&!ob.disabled&&!ob.draft?'ready':'uncertain',ob.mic?.recording?'Native recording':ob.stop?providerName(dest)+' is responding…':ob.draft?'Unsent draft in chat':ob.editor&&!ob.disabled?'Listening for questions':'Composer unavailable');
         return;
       }
       if(document.hidden&&!clientArmed&&!dictationPending)return;
@@ -2323,7 +2328,7 @@
       const hidden=lastHeart?.hidden?'background':'visible';
       const age=lastHeart?Math.max(0,Math.round((now-lastHeart.at)/1000)):null;
       const proof=lastProof?.hidden?'background round trip':'round trip';
-      const detail=state==='ready'?'Connected · '+hidden+' · '+proof:state==='responding'?'Responding…':state==='recording'?'Recording…':state==='working'?'Finishing…':state==='uncertain'?(lastHeart?.draft?'Receiver has an unsent draft':'Receiver editor unavailable'):state==='stale'?'Receiver unavailable · open chat':age===null?'Connecting…':'Checking connection…';
+      const detail=state==='ready'?'Connected · '+hidden+' · '+proof:state==='responding'?providerName(dest)+' is responding…':state==='recording'?'Recording…':state==='working'?'Finishing…':state==='uncertain'?(lastHeart?.draft?'Receiver has an unsent draft':'Receiver editor unavailable'):state==='stale'?'Receiver unavailable · open chat':age===null?'Connecting…':'Checking connection…';
       paintLink(state,detail);
       linkError=null;
     }catch(e){linkError=String(e?.message||e).slice(0,300);paintLink('stale','Chat connection check failed');linkLog('error',{message:linkError});}
@@ -2599,15 +2604,31 @@
     const scope=e?.closest('input-area-v2');if(!scope)return false;
     return !!scope.querySelector('uploader-file-preview,gem-attachment,.file-preview,.attachment-preview-wrapper,.with-file-preview,.attachment-container > *, .file-preview-container > *, .uploader-file-preview-container > *,[aria-busy="true"],[role="progressbar"]')||[...scope.querySelectorAll('input[type=file]')].some(n=>n.files?.length>0);
   };
-  function geminiComplete(n){const response=n?.closest('model-response');return !!response?.querySelector('.response-footer.complete')&&!response.querySelector('[aria-busy="true"]');}
+  function geminiLatestTurn(){return [...document.querySelectorAll('.conversation-container')].filter(n=>n.querySelector('user-query')).at(-1)||null;}
+  // Observe only the latest turn and actual generation controls. An absent
+  // completion footer is unknown, not proof of an indefinitely busy model.
+  function geminiGeneration(){
+    const turn=geminiLatestTurn(),response=turn?.querySelector('model-response'),message=response?.querySelector('message-content');
+    const listening=geminiMicListening();
+    const controls=[...document.querySelectorAll('input-area-v2 button')].filter(b=>!b.closest('[hidden],[aria-hidden=true],[inert]')&&b.getClientRects().length).map(b=>({label:b.getAttribute('aria-label')||b.title||'',testid:b.getAttribute('data-test-id')||'',disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}));
+    const stop=controls.some(b=>!b.disabled&&(/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.label)||!listening&&geminiMicStopLabel(b.label)));
+    const busy=!!(response?.matches('[aria-busy="true"],[data-streaming="true"]')||message?.matches('[aria-busy="true"],[data-streaming="true"]'));
+    const footer=response?.querySelector('.response-footer, response-footer');
+    return {active:stop||busy,stop,busy,controls,hasUser:!!turn,hasMessage:!!message,footer:footer?.getAttribute('class')||null,footerComplete:!!response?.querySelector('.response-footer.complete'),listening};
+  }
+  function geminiComplete(n){
+    const response=n?.closest('model-response');if(!response)return false;
+    const latest=geminiLatestTurn()?.querySelector('model-response')===response;
+    if(latest&&geminiGeneration().active)return false;
+    return !!response.querySelector('.response-footer.complete')&&!response.matches('[aria-busy="true"],[data-streaming="true"]')&&!n.matches('[aria-busy="true"],[data-streaming="true"]');
+  }
   const latestTurnState=()=>{
     if(chatSurface()==='gemini'){
-      const turn=[...document.querySelectorAll('.conversation-container')].filter(n=>n.querySelector('user-query')).at(-1);
-      return turn?(geminiComplete(turn.querySelector('model-response message-content'))?'complete':'pending'):null;
+      const g=geminiGeneration();return g.active?'pending':g.footerComplete?'complete':g.hasUser?'unknown':null;
     }
     return [...document.querySelectorAll('[data-turn-key] [data-talvt-turn-state]')].at(-1)?.getAttribute('data-talvt-turn-state')||null;
   };
-  const streamActive=()=>{const state=latestTurnState(),surface=chatSurface();if(surface==='gemini')return [...document.querySelectorAll('input-area-v2 button[aria-label*="Stop"],input-area-v2 button[aria-label*="Cancel response"]')].some(b=>b.getClientRects().length&&!/dictat|record|microphone/i.test(b.getAttribute('aria-label')||''))||!!document.querySelector('model-response [aria-busy="true"]')||state==='pending';return !!document.querySelector('[data-scroll-root][data-stream-active],button[data-testid="stop-button"],button[aria-label*="Stop generating"],[data-chatgpt-composer] button[aria-label="Stop"]')||(surface==='modern'&&!!state&&state!=='complete');};
+  const streamActive=()=>{const surface=chatSurface();if(surface==='gemini')return geminiGeneration().active;const state=latestTurnState();return !!document.querySelector('[data-scroll-root][data-stream-active],button[data-testid="stop-button"],button[aria-label*="Stop generating"],[data-chatgpt-composer] button[aria-label="Stop"]')||(surface==='modern'&&!!state&&state!=='complete');};
   const sendCandidates=()=>{const e=chatEditor();if(!e)return [];const gem=chatSurface()==='gemini',scope=gem?e.closest('input-area-v2'):e.closest('[data-chatgpt-composer]')||e.closest('form')||document;if(!scope)return [];return [...scope.querySelectorAll(gem?'button[aria-label="Send message"]':'button[aria-label="Send"],button[aria-label="Send message"],button[data-testid="send-button"],button[data-testid="composer-submit-button"]')].filter(b=>!b.hidden&&!b.closest('[hidden],[aria-hidden="true"]')&&b.getClientRects().length&&!/stop|voice|dictat/i.test((b.getAttribute('aria-label')||'')+' '+(b.dataset.testid||'')));};
   const sendControl=()=>{const matches=sendCandidates();return matches.length===1?matches[0]:null;};
   const canSend=(b,allowVisual=false)=>!!b&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&b.isConnected&&!streamActive()&&(allowVisual||!composerAttachments(chatEditor()))&&!!editorText(chatEditor());
@@ -2775,6 +2796,9 @@
     return !!n.closest('article,[data-testid^="conversation-turn-"]')?.querySelector('button[data-testid="copy-turn-action-button"],button[data-testid="good-response-turn-action-button"],button[data-testid="bad-response-turn-action-button"]');
   }
   function answerSettleMs(surface,completed){return completed&&(surface==='modern'||surface==='gemini')?500:6000;}
+  // A verified request can also complete on an observed native generation-to-idle
+  // transition, followed by stable text. Never infer this from quiet text alone.
+  function geminiSettled(a,user,n){return !!a.geminiSawGeneration&&!!n&&user.closest('.conversation-container')===geminiLatestTurn()&&!geminiGeneration().active&&!!chatEditor()&&!micSnapshot().recording;}
   async function observeAsk(a){
     const r=a.r;
     const existingReply=await store.get(REPLY+r.id);
@@ -2810,17 +2834,18 @@
     if(!user){await finishAsk(a,'uncertain','Original turn no longer visible · other chat activity is allowed');return;}
     const modern=chatSurface()==='modern',gem=chatSurface()==='gemini';
     const candidate=answerForUser(user);
+    if(gem&&busyNow&&user.closest('.conversation-container')===geminiLatestTurn()){a.geminiSawGeneration=true;}
     if(!candidate||(!modern&&busyNow)){a.stableAt=0;if(expired)await finishAsk(a,'uncertain','Response not yet confirmed; will recover existing matching turn');return;}
-    if(expired&&!answerCompletion(candidate)){await finishAsk(a,'uncertain','Response not yet confirmed; will recover existing matching turn');return;}
+    if(expired&&!answerCompletion(candidate)&&!(gem&&geminiSettled(a,user,candidate))){await finishAsk(a,'uncertain','Response not yet confirmed; will recover existing matching turn');return;}
     const text=extractPocketAnswer(candidate);
     if(!text){if(expired)await finishAsk(a,'uncertain','No extractable response yet; will recover existing matching turn');return;}
     const id=turnID(candidate),sameCandidate=id? id===a.assistantID:candidate===a.assistantNode;
     if(!sameCandidate||text!==a.answer||!a.stableAt){a.answer=text;a.stableAt=now;a.assistantID=id;a.assistantNode=candidate;testStage(r,'candidate','Assistant response candidate observed',{answerCharacters:text.length,assistantId:id});return;}
-    const surface=chatSurface(),completed=answerCompletion(candidate,surface),settleMs=answerSettleMs(surface,completed);
+    const surface=chatSurface(),completed=answerCompletion(candidate,surface),transition=gem&&geminiSettled(a,user,candidate),settleMs=answerSettleMs(surface,completed);
     // Stable text alone is not proof of completion. Require either observed
     // streaming followed by idle or an explicit completed-turn control.
-    if(now-a.stableAt<settleMs||((modern||gem)?!completed:(!a.seenBusy&&!completed)))return;
-    testStage(r,'completion','Response completion verified',{explicitCompletion:completed,observedGeneration:a.seenBusy,stableMs:now-a.stableAt,settleRequiredMs:settleMs,assistantId:id});
+    if(now-a.stableAt<settleMs||(modern?!completed:gem?!completed&&!transition:(!a.seenBusy&&!completed)))return;
+    testStage(r,'completion','Response completion verified',{explicitCompletion:completed,geminiIdleTransition:transition,observedGeneration:a.seenBusy,stableMs:now-a.stableAt,settleRequiredMs:settleMs,assistantId:id});
     if(text.length>LIMIT){await finishAsk(a,'uncertain','Answer exceeds Pocket text limit; copy from chat');return;}
     if((!modern&&streamActive())||!user.isConnected||!matchesRequest(user,r,a.expected)||chatURL(location.href)!==r.target)return;
     if(validReply(await store.get(REPLY+r.id),r)){activeAsk=null;return;}
@@ -2828,7 +2853,7 @@
     // Revalidate after asynchronous receipt reads: fast completion may not
     // return a stale DOM snapshot or a different turn.
     const verified=answerForUser(user);
-    if(chatURL(location.href)!==r.target||!user.isConnected||!matchesRequest(user,r,a.expected)||!verified||!verified.isConnected||(id?turnID(verified)!==id:verified!==candidate)||extractPocketAnswer(verified)!==text||((modern||gem)&&!answerCompletion(verified,surface))||(!modern&&streamActive()))return;
+    if(chatURL(location.href)!==r.target||!user.isConnected||!matchesRequest(user,r,a.expected)||!verified||!verified.isConnected||(id?turnID(verified)!==id:verified!==candidate)||extractPocketAnswer(verified)!==text||(modern&&!answerCompletion(verified,surface)||gem&&!answerCompletion(verified,surface)&&!geminiSettled(a,user,verified))||(!modern&&streamActive()))return;
     const reply={id:r.id,target:r.target,sourcePage:r.sourcePage,created:new Date().toISOString(),text,provenance:gem?'gemini-observed-turn':'chatgpt-observed-turn',messageId:id};
     await store.set(REPLY+r.id,reply);
     const check=await store.get(REPLY+r.id);
