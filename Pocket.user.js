@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.63
+// @version      0.7.64
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -26,7 +26,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.63';
+  const VERSION='0.7.64';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1816,12 +1816,10 @@
   function geminiMicOwned(b){return !!b.closest('speech-dictation-mic-button,[data-node-type="speech_dictation_mic_button"],.speech_dictation_mic_button');}
   function geminiTranscriptionWaiting(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('gem-icon-button.transcription-waiting,button.transcription-waiting')].some(n=>!n.closest('[hidden],[aria-hidden=true],[inert]')&&(n.getClientRects().length||document.hidden));}
   function geminiMicStopLabel(label){return /^Stop dictation(?:\s*\(|$)/i.test(label);}
-  // Live observation 2026-11-30: while recording, butterfly-wave-view exists,
-  // exactly one Stop-labelled button exists, and speech-dictation-mic-button is absent.
-  // The alternate composer owns a separate stop handler. Never select the send/stop
-  // generation control or accept an ambiguous generic Stop without the live waveform.
-  function geminiGenerationStop(b){return !!b.closest('button.stop,gem-icon-button.stop')||/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.getAttribute('aria-label')||b.title||'');}
-  function geminiAlternateMicStop(b,listening){const scope=micScope();return !!scope&&listening&&!geminiGeneration().active&&!geminiGenerationStop(b)&&!b.closest('button.submit,gem-icon-button.submit')&&/^Stop(?: (?:dictation|recording|listening|microphone|voice input|audio recording))?(?:\s*\(|$)/i.test(b.getAttribute('aria-label')||'');}
+  // Live v0.7.63 report: gem-icon-button.send-button.stop contains
+  // button[aria-label="Stop dictation (⌘⇧D)"]. The shared stop class describes
+  // appearance, not operation ownership. Explicit dictation semantics win.
+  function geminiGenerationStop(b){const label=b.getAttribute('aria-label')||b.title||'';return !geminiMicOwned(b)&&!geminiMicStopLabel(label)&&(!!b.closest('button.stop,gem-icon-button.stop')||/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(label));}
   function micIdleNode(n){if(chatSurface()==='gemini')return !!n.owned&&!n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&/^Dictate(?:\s*\(|$)/i.test(n.label)&&!geminiMicListening()&&!geminiTranscriptionWaiting();return !n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&!/^(?:Starting|Finishing|Transcribing|Cancel|Discard|Stop)\b/i.test(n.label)&&(n.state==='idle'||!n.state&&/^Dictate(?:\s*\(|$)/i.test(n.label));}
   function micStartControl(){const a=micNodes().filter(micIdleNode);return a.length===1?a[0].b:null;}
   function micStopCandidates(){
@@ -1829,9 +1827,9 @@
     const gem=chatSurface()==='gemini',gemListening=gem&&geminiMicListening(),waiting=gem&&geminiTranscriptionWaiting();
     return [...scope.querySelectorAll('button')].filter(b=>{
       const label=b.getAttribute('aria-label')||b.title||'',state=b.getAttribute('data-dictation-button');
-      if(gem)return !waiting&&!geminiGenerationStop(b)&&(geminiMicOwned(b)&&(geminiMicStopLabel(label)||gemListening&&/^Dictate(?:\s*\(|$)/i.test(label))||geminiAlternateMicStop(b,gemListening));
+      if(gem)return !waiting&&(geminiMicStopLabel(b.getAttribute('aria-label')||'')||geminiMicOwned(b)&&gemListening&&/^Dictate(?:\s*\(|$)/i.test(label));
       return /^(?:Stop (?:dictation|recording)|Finish (?:dictation|recording)|Transcribe(?: audio)?|Confirm dictation|Submit dictation|Done dictating)(?:\s*\(|$)/i.test(label)||state==='recording'&&/stop|finish|dictat/i.test(label)||b.getAttribute('aria-pressed')==='true'&&/^Dictate(?:\s*\(|$)/i.test(label);
-    }).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),busy:b.getAttribute('aria-busy')==='true',disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,exact:gem?geminiMicOwned(b)&&geminiMicStopLabel(b.getAttribute('aria-label')||b.title||''):b.matches('[data-dictation-recording-controls] button[data-dictation-button="dictating"][aria-label="Stop dictation"]')}));
+    }).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),busy:b.getAttribute('aria-busy')==='true',disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,exact:gem?geminiMicStopLabel(b.getAttribute('aria-label')||''):b.matches('[data-dictation-recording-controls] button[data-dictation-button="dictating"][aria-label="Stop dictation"]')}));
   }
   function micStopControl(){
     const a=micStopCandidates().filter(n=>!n.disabled&&!n.hidden&&!n.busy&&(n.rects||document.hidden&&n.exact));
@@ -1866,7 +1864,7 @@
       listening:visible('[contenteditable=true][data-placeholder="Listening"]'),
       waveform:visible('canvas[data-mode=waveform],canvas[data-test-id=butterfly-wave-canvas]'),
       liveTranscription:nodes.some(n=>n.label==='Hide live transcription'&&n.pressed==='true'),
-      nativeStop:nodes.some(n=>gem?n.owned&&(geminiMicStopLabel(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label)):/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label))
+      nativeStop:nodes.some(n=>gem?(geminiMicStopLabel(n.label)||n.owned&&n.pressed==='true'&&/^Dictate/i.test(n.label)):/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label))
     };
     const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')||gem&&(geminiMicOwned(b)||/stop/i.test(b.getAttribute('aria-label')||''))).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,...(gem?{owned:geminiMicOwned(b)}:{})})):[]; 
     // Exact native state attributes remain informative when background layout
@@ -2620,8 +2618,8 @@
   function geminiGeneration(){
     const turn=geminiLatestTurn(),response=turn?.querySelector('model-response'),message=response?.querySelector('message-content');
     const listening=geminiMicListening(),transcriptionWaiting=geminiTranscriptionWaiting();
-    const controls=[...document.querySelectorAll('input-area-v2 button')].filter(b=>!b.closest('[hidden],[aria-hidden=true],[inert]')&&b.getClientRects().length).map(b=>({label:b.getAttribute('aria-label')||b.title||'',testid:b.getAttribute('data-test-id')||'',disabled:b.disabled||b.getAttribute('aria-disabled')==='true',mic:geminiMicOwned(b),stopClass:!!b.closest('button.stop,gem-icon-button.stop'),submitClass:!!b.closest('button.submit,gem-icon-button.submit')}));
-    const stop=controls.some(b=>!b.mic&&(b.stopClass||!b.disabled&&/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.label)));
+    const controls=[...document.querySelectorAll('input-area-v2 button')].filter(b=>!b.closest('[hidden],[aria-hidden=true],[inert]')&&b.getClientRects().length).map(b=>({label:b.getAttribute('aria-label')||b.title||'',testid:b.getAttribute('data-test-id')||'',disabled:b.disabled||b.getAttribute('aria-disabled')==='true',mic:geminiMicOwned(b)||geminiMicStopLabel(b.getAttribute('aria-label')||''),generationStop:geminiGenerationStop(b),stopClass:!!b.closest('button.stop,gem-icon-button.stop'),submitClass:!!b.closest('button.submit,gem-icon-button.submit')}));
+    const stop=controls.some(b=>b.generationStop);
     const busy=!!(response?.matches('[aria-busy="true"],[data-streaming="true"]')||message?.matches('[aria-busy="true"],[data-streaming="true"]'));
     const footer=response?.querySelector('.response-footer, response-footer');
     const idleControl=!transcriptionWaiting&&controls.some(b=>!b.mic&&!b.stopClass&&(b.submitClass||/^Send message$/i.test(b.label)));
