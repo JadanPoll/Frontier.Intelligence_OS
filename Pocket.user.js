@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.62
+// @version      0.7.63
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -26,7 +26,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.62';
+  const VERSION='0.7.63';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1811,11 +1811,17 @@
     if(nodes.some(micIdleNode))return 'idle';
     return 'unknown';
   }
-  function geminiMicListening(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('[contenteditable=true][data-placeholder="Listening"],canvas[data-test-id=butterfly-wave-canvas],canvas[data-mode=waveform]')].some(n=>!n.closest('[hidden],[aria-hidden=true]:not(canvas),[inert]')&&n.getClientRects().length);}
+  function geminiMicListening(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('[contenteditable=true][data-placeholder="Listening"],butterfly-wave-view,canvas[data-test-id=butterfly-wave-canvas],canvas[data-mode=waveform]')].some(n=>!n.closest('[hidden],[aria-hidden=true]:not(canvas),[inert]')&&n.getClientRects().length);}
   // m=vLefie [4486400,4492900), [5111000,5119500): distinct native components and state classes.
   function geminiMicOwned(b){return !!b.closest('speech-dictation-mic-button,[data-node-type="speech_dictation_mic_button"],.speech_dictation_mic_button');}
   function geminiTranscriptionWaiting(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('gem-icon-button.transcription-waiting,button.transcription-waiting')].some(n=>!n.closest('[hidden],[aria-hidden=true],[inert]')&&(n.getClientRects().length||document.hidden));}
   function geminiMicStopLabel(label){return /^Stop dictation(?:\s*\(|$)/i.test(label);}
+  // Live observation 2026-11-30: while recording, butterfly-wave-view exists,
+  // exactly one Stop-labelled button exists, and speech-dictation-mic-button is absent.
+  // The alternate composer owns a separate stop handler. Never select the send/stop
+  // generation control or accept an ambiguous generic Stop without the live waveform.
+  function geminiGenerationStop(b){return !!b.closest('button.stop,gem-icon-button.stop')||/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.getAttribute('aria-label')||b.title||'');}
+  function geminiAlternateMicStop(b,listening){const scope=micScope();return !!scope&&listening&&!geminiGeneration().active&&!geminiGenerationStop(b)&&!b.closest('button.submit,gem-icon-button.submit')&&/^Stop(?: (?:dictation|recording|listening|microphone|voice input|audio recording))?(?:\s*\(|$)/i.test(b.getAttribute('aria-label')||'');}
   function micIdleNode(n){if(chatSurface()==='gemini')return !!n.owned&&!n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&/^Dictate(?:\s*\(|$)/i.test(n.label)&&!geminiMicListening()&&!geminiTranscriptionWaiting();return !n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&!/^(?:Starting|Finishing|Transcribing|Cancel|Discard|Stop)\b/i.test(n.label)&&(n.state==='idle'||!n.state&&/^Dictate(?:\s*\(|$)/i.test(n.label));}
   function micStartControl(){const a=micNodes().filter(micIdleNode);return a.length===1?a[0].b:null;}
   function micStopCandidates(){
@@ -1823,7 +1829,7 @@
     const gem=chatSurface()==='gemini',gemListening=gem&&geminiMicListening(),waiting=gem&&geminiTranscriptionWaiting();
     return [...scope.querySelectorAll('button')].filter(b=>{
       const label=b.getAttribute('aria-label')||b.title||'',state=b.getAttribute('data-dictation-button');
-      if(gem)return !waiting&&geminiMicOwned(b)&&(geminiMicStopLabel(label)||gemListening&&/^Dictate(?:\s*\(|$)/i.test(label));
+      if(gem)return !waiting&&!geminiGenerationStop(b)&&(geminiMicOwned(b)&&(geminiMicStopLabel(label)||gemListening&&/^Dictate(?:\s*\(|$)/i.test(label))||geminiAlternateMicStop(b,gemListening));
       return /^(?:Stop (?:dictation|recording)|Finish (?:dictation|recording)|Transcribe(?: audio)?|Confirm dictation|Submit dictation|Done dictating)(?:\s*\(|$)/i.test(label)||state==='recording'&&/stop|finish|dictat/i.test(label)||b.getAttribute('aria-pressed')==='true'&&/^Dictate(?:\s*\(|$)/i.test(label);
     }).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),busy:b.getAttribute('aria-busy')==='true',disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,exact:gem?geminiMicOwned(b)&&geminiMicStopLabel(b.getAttribute('aria-label')||b.title||''):b.matches('[data-dictation-recording-controls] button[data-dictation-button="dictating"][aria-label="Stop dictation"]')}));
   }
@@ -1832,9 +1838,10 @@
     // Prefer the exact ChatGPT recording-state control in the live capture.
     // No Send, generic Stop, or generation control is eligible.
     const exact=a.filter(n=>n.exact);
+    if(chatSurface()==='gemini')return a.length===1?a[0].b:null;
     return exact.length===1?exact[0].b:exact.length>1?null:a.length===1?a[0].b:null;
   }
-  function stopEvidence(){return {scope:!!micScope(),visibility:document.visibilityState,candidates:micStopCandidates().map(({b,...n})=>n),cancelCandidates:micCancelCandidates().map(({b,...n})=>n),idle:!!micStartControl()};}
+  function stopEvidence(){const scope=micScope(),gem=chatSurface()==='gemini';return {scope:!!scope,visibility:document.visibilityState,candidates:micStopCandidates().map(({b,...n})=>n),cancelCandidates:micCancelCandidates().map(({b,...n})=>n),idle:!!micStartControl(),...(gem?{listening:geminiMicListening(),generation:geminiGeneration(),stopControls:[...(scope?.querySelectorAll('button[aria-label*="stop" i]')||[])].map(b=>({label:b.getAttribute('aria-label'),className:b.getAttribute('class'),parentTag:b.parentElement?.localName,parentClass:b.parentElement?.getAttribute('class'),testid:b.getAttribute('data-test-id'),owned:geminiMicOwned(b),generation:geminiGenerationStop(b),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length}))}:{})};}
   function micCancelKind(n){
     if(n.disabled||n.hidden)return null;
     if(n.state==='starting'&&/^Starting dictation; click to cancel$/i.test(n.label))return 'starting';
@@ -1861,7 +1868,7 @@
       liveTranscription:nodes.some(n=>n.label==='Hide live transcription'&&n.pressed==='true'),
       nativeStop:nodes.some(n=>gem?n.owned&&(geminiMicStopLabel(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label)):/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label))
     };
-    const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')||gem&&geminiMicOwned(b)).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,...(gem?{owned:geminiMicOwned(b)}:{})})):[]; 
+    const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')||gem&&(geminiMicOwned(b)||/stop/i.test(b.getAttribute('aria-label')||''))).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,...(gem?{owned:geminiMicOwned(b)}:{})})):[]; 
     // Exact native state attributes remain informative when background layout
     // returns no rectangles. Hidden/inert controls never authorize clicks.
     const phaseNodes=document.hidden?controls.filter(n=>!n.hidden&&(n.rects||n.state||/^Finishing dictation$/i.test(n.label))):nodes;
