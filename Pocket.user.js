@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.60
+// @version      0.7.61
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -26,7 +26,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.60';
+  const VERSION='0.7.61';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -2614,7 +2614,8 @@
     const stop=controls.some(b=>!b.disabled&&(/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.label)||!listening&&geminiMicStopLabel(b.label)));
     const busy=!!(response?.matches('[aria-busy="true"],[data-streaming="true"]')||message?.matches('[aria-busy="true"],[data-streaming="true"]'));
     const footer=response?.querySelector('.response-footer, response-footer');
-    return {active:stop||busy,stop,busy,controls,hasUser:!!turn,hasMessage:!!message,footer:footer?.getAttribute('class')||null,footerComplete:!!response?.querySelector('.response-footer.complete'),listening};
+    const idleControl=controls.some(b=>/^Send message$/i.test(b.label)||!b.disabled&&/^(?:Use microphone|Dictate)(?:\s*\(|$)/i.test(b.label));
+    return {active:stop||busy,stop,busy,idleControl,controls,hasUser:!!turn,hasMessage:!!message,footer:footer?.getAttribute('class')||null,footerComplete:!!response?.querySelector('.response-footer.complete'),listening};
   }
   function geminiComplete(n){
     const response=n?.closest('model-response');if(!response)return false;
@@ -2798,7 +2799,7 @@
   function answerSettleMs(surface,completed){return completed&&(surface==='modern'||surface==='gemini')?500:6000;}
   // A verified request can also complete on an observed native generation-to-idle
   // transition, followed by stable text. Never infer this from quiet text alone.
-  function geminiSettled(a,user,n){return !!a.geminiSawGeneration&&!!n&&user.closest('.conversation-container')===geminiLatestTurn()&&!geminiGeneration().active&&!!chatEditor()&&!micSnapshot().recording;}
+  function geminiSettled(a,user,n){const g=geminiGeneration();return !!a.geminiSawGeneration&&!!n&&user.closest('.conversation-container')===geminiLatestTurn()&&!g.active&&g.idleControl&&!!chatEditor()&&!micSnapshot().recording;}
   async function observeAsk(a){
     const r=a.r;
     const existingReply=await store.get(REPLY+r.id);
@@ -2844,6 +2845,7 @@
     const surface=chatSurface(),completed=answerCompletion(candidate,surface),transition=gem&&geminiSettled(a,user,candidate),settleMs=answerSettleMs(surface,completed);
     // Stable text alone is not proof of completion. Require either observed
     // streaming followed by idle or an explicit completed-turn control.
+    if(gem&&!completed&&!transition){a.stableAt=0;return;}
     if(now-a.stableAt<settleMs||(modern?!completed:gem?!completed&&!transition:(!a.seenBusy&&!completed)))return;
     testStage(r,'completion','Response completion verified',{explicitCompletion:completed,geminiIdleTransition:transition,observedGeneration:a.seenBusy,stableMs:now-a.stableAt,settleRequiredMs:settleMs,assistantId:id});
     if(text.length>LIMIT){await finishAsk(a,'uncertain','Answer exceeds Pocket text limit; copy from chat');return;}
