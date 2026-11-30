@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.61
+// @version      0.7.62
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -26,7 +26,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.61';
+  const VERSION='0.7.62';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1801,7 +1801,7 @@
   function micNodes(){
     const scope=micScope();
     if(!scope)return [];
-    return [...scope.querySelectorAll('button')].filter(b=>b.getClientRects().length&&!b.closest('[hidden],[aria-hidden=true]')).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}));
+    return [...scope.querySelectorAll('button')].filter(b=>b.getClientRects().length&&!b.closest('[hidden],[aria-hidden=true],[inert]')).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.disabled||b.getAttribute('aria-disabled')==='true',...(chatSurface()==='gemini'?{owned:geminiMicOwned(b)}:{})}));
   }
   function micPhaseOf(nodes,evidence,scope=true){
     if(!scope)return 'unavailable';
@@ -1812,17 +1812,20 @@
     return 'unknown';
   }
   function geminiMicListening(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('[contenteditable=true][data-placeholder="Listening"],canvas[data-test-id=butterfly-wave-canvas],canvas[data-mode=waveform]')].some(n=>!n.closest('[hidden],[aria-hidden=true]:not(canvas),[inert]')&&n.getClientRects().length);}
-  function geminiMicStopLabel(label){return /^Stop(?:\s*\(|$)/i.test(label);}
-  function micIdleNode(n){return !n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&!/^(?:Starting|Finishing|Transcribing|Cancel|Discard|Stop)\b/i.test(n.label)&&(n.state==='idle'||!n.state&&(/^Dictate(?:\s*\(|$)/i.test(n.label)||chatSurface()==='gemini'&&/^Use microphone(?:\s*\(|$)/i.test(n.label)));}
+  // m=vLefie [4486400,4492900), [5111000,5119500): distinct native components and state classes.
+  function geminiMicOwned(b){return !!b.closest('speech-dictation-mic-button,[data-node-type="speech_dictation_mic_button"],.speech_dictation_mic_button');}
+  function geminiTranscriptionWaiting(){const scope=document.querySelector('input-area-v2');return !!scope&&[...scope.querySelectorAll('gem-icon-button.transcription-waiting,button.transcription-waiting')].some(n=>!n.closest('[hidden],[aria-hidden=true],[inert]')&&(n.getClientRects().length||document.hidden));}
+  function geminiMicStopLabel(label){return /^Stop dictation(?:\s*\(|$)/i.test(label);}
+  function micIdleNode(n){if(chatSurface()==='gemini')return !!n.owned&&!n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&/^Dictate(?:\s*\(|$)/i.test(n.label)&&!geminiMicListening()&&!geminiTranscriptionWaiting();return !n.disabled&&n.busy!=='true'&&n.pressed!=='true'&&!/^(?:Starting|Finishing|Transcribing|Cancel|Discard|Stop)\b/i.test(n.label)&&(n.state==='idle'||!n.state&&/^Dictate(?:\s*\(|$)/i.test(n.label));}
   function micStartControl(){const a=micNodes().filter(micIdleNode);return a.length===1?a[0].b:null;}
   function micStopCandidates(){
     const scope=micScope();if(!scope)return [];
-    const gemListening=chatSurface()==='gemini'&&geminiMicListening();
+    const gem=chatSurface()==='gemini',gemListening=gem&&geminiMicListening(),waiting=gem&&geminiTranscriptionWaiting();
     return [...scope.querySelectorAll('button')].filter(b=>{
       const label=b.getAttribute('aria-label')||b.title||'',state=b.getAttribute('data-dictation-button');
-      if(gemListening&&geminiMicStopLabel(label))return true;
+      if(gem)return !waiting&&geminiMicOwned(b)&&(geminiMicStopLabel(label)||gemListening&&/^Dictate(?:\s*\(|$)/i.test(label));
       return /^(?:Stop (?:dictation|recording)|Finish (?:dictation|recording)|Transcribe(?: audio)?|Confirm dictation|Submit dictation|Done dictating)(?:\s*\(|$)/i.test(label)||state==='recording'&&/stop|finish|dictat/i.test(label)||b.getAttribute('aria-pressed')==='true'&&/^Dictate(?:\s*\(|$)/i.test(label);
-    }).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),busy:b.getAttribute('aria-busy')==='true',disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,exact:b.matches('[data-dictation-recording-controls] button[data-dictation-button="dictating"][aria-label="Stop dictation"]')}));
+    }).map(b=>({b,label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),busy:b.getAttribute('aria-busy')==='true',disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,exact:gem?geminiMicOwned(b)&&geminiMicStopLabel(b.getAttribute('aria-label')||b.title||''):b.matches('[data-dictation-recording-controls] button[data-dictation-button="dictating"][aria-label="Stop dictation"]')}));
   }
   function micStopControl(){
     const a=micStopCandidates().filter(n=>!n.disabled&&!n.hidden&&!n.busy&&(n.rects||document.hidden&&n.exact));
@@ -1848,7 +1851,7 @@
   // and a waveform even when its editor is empty. Send may coexist with
   // recording on both providers and must never be used as Stop.
   function micSnapshot(){
-    const nodes=micNodes(),scope=micScope(),editor=chatEditor(),gemListening=chatSurface()==='gemini'&&geminiMicListening();
+    const nodes=micNodes(),scope=micScope(),editor=chatEditor(),gem=chatSurface()==='gemini',gemListening=gem&&geminiMicListening(),gemWaiting=gem&&geminiTranscriptionWaiting();
     const visible=sel=>!!scope&&[...scope.querySelectorAll(sel)].some(n=>n.getClientRects().length&&!n.closest('[hidden],[aria-hidden=true]:not(canvas)'));
     const evidence={
       dictating: nodes.some(n=>n.state==='dictating'||n.state==='recording'),
@@ -1856,14 +1859,14 @@
       listening:visible('[contenteditable=true][data-placeholder="Listening"]'),
       waveform:visible('canvas[data-mode=waveform],canvas[data-test-id=butterfly-wave-canvas]'),
       liveTranscription:nodes.some(n=>n.label==='Hide live transcription'&&n.pressed==='true'),
-      nativeStop:nodes.some(n=>/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label)||gemListening&&geminiMicStopLabel(n.label))
+      nativeStop:nodes.some(n=>gem?n.owned&&(geminiMicStopLabel(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label)):/^(?:Stop|Finish|Cancel|Discard) (?:dictation|recording)/i.test(n.label)||n.pressed==='true'&&/^Dictate/i.test(n.label))
     };
-    const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')||gemListening&&geminiMicStopLabel(b.getAttribute('aria-label')||b.title||'')).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length})):[]; 
+    const controls=scope?[...scope.querySelectorAll('button')].filter(b=>b.hasAttribute('data-dictation-button')||/dictat|record|microphone|transcrib/i.test(b.getAttribute('aria-label')||b.title||'')||gem&&geminiMicOwned(b)).slice(0,20).map(b=>({node:micNodeID(b),label:b.getAttribute('aria-label')||b.title||'',state:b.getAttribute('data-dictation-button'),pressed:b.getAttribute('aria-pressed'),busy:b.getAttribute('aria-busy'),disabled:b.matches(':disabled,[aria-disabled=true]'),hidden:!!b.closest('[hidden],[aria-hidden=true],[inert]'),rects:b.getClientRects().length,...(gem?{owned:geminiMicOwned(b)}:{})})):[]; 
     // Exact native state attributes remain informative when background layout
     // returns no rectangles. Hidden/inert controls never authorize clicks.
     const phaseNodes=document.hidden?controls.filter(n=>!n.hidden&&(n.rects||n.state||/^Finishing dictation$/i.test(n.label))):nodes;
-    const nativePhase=micPhaseOf(phaseNodes,evidence,!!scope),recording=['starting','recording','finalizing'].includes(nativePhase);
-    return {nativePhase,scope:scope?micNodeID(scope):null,start:!!micStartControl(),stop:!!micStopControl(),cancel:!!micCancelControl(),recording,evidence,controls,editor:!!editor,characters:editorText(editor).length,visibility:document.visibilityState,activation:navigator.userActivation?.isActive??null,session:audioSessionInfo()};
+    const nativePhase=gemWaiting?'finalizing':micPhaseOf(phaseNodes,evidence,!!scope),recording=['starting','recording','finalizing'].includes(nativePhase);
+    return {nativePhase,scope:scope?micNodeID(scope):null,start:!!micStartControl(),stop:!!micStopControl(),cancel:!!micCancelControl(),recording,evidence,controls,...(gem?{transcriptionWaiting:gemWaiting}:{}),editor:!!editor,characters:editorText(editor).length,visibility:document.visibilityState,activation:navigator.userActivation?.isActive??null,session:audioSessionInfo()};
   }
   function updateMicCapture(run,k,e){
     if(!['recorder.event.start','recorder.event.dataavailable','recorder.event.stop'].includes(k)||!e.sources?.some(x=>/^(native|borrowed):/.test(x)))return;
@@ -1963,7 +1966,7 @@
   function sampleMicPreview(run){
     if(dictationRun!==run||chatURL(location.href)!==run.target)return;
     const scope=micScope();
-    if(scope!==run.previewScope){run.previewObserver?.disconnect();run.previewScope=scope;if(scope)run.previewObserver.observe(scope,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-pressed','data-dictation-button','data-placeholder']});}
+    if(scope!==run.previewScope){run.previewObserver?.disconnect();run.previewScope=scope;if(scope)run.previewObserver.observe(scope,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-pressed','data-dictation-button','data-placeholder','class']});}
     const snap=micSnapshot();
     if(run.warmup){wakeMicLane();return;}
     if(snap.nativePhase!=='recording'){if(run.observed||run.stopAt||snap.nativePhase==='starting'||snap.nativePhase==='finalizing')wakeMicLane();return;}
@@ -2609,13 +2612,13 @@
   // completion footer is unknown, not proof of an indefinitely busy model.
   function geminiGeneration(){
     const turn=geminiLatestTurn(),response=turn?.querySelector('model-response'),message=response?.querySelector('message-content');
-    const listening=geminiMicListening();
-    const controls=[...document.querySelectorAll('input-area-v2 button')].filter(b=>!b.closest('[hidden],[aria-hidden=true],[inert]')&&b.getClientRects().length).map(b=>({label:b.getAttribute('aria-label')||b.title||'',testid:b.getAttribute('data-test-id')||'',disabled:b.disabled||b.getAttribute('aria-disabled')==='true'}));
-    const stop=controls.some(b=>!b.disabled&&(/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.label)||!listening&&geminiMicStopLabel(b.label)));
+    const listening=geminiMicListening(),transcriptionWaiting=geminiTranscriptionWaiting();
+    const controls=[...document.querySelectorAll('input-area-v2 button')].filter(b=>!b.closest('[hidden],[aria-hidden=true],[inert]')&&b.getClientRects().length).map(b=>({label:b.getAttribute('aria-label')||b.title||'',testid:b.getAttribute('data-test-id')||'',disabled:b.disabled||b.getAttribute('aria-disabled')==='true',mic:geminiMicOwned(b),stopClass:!!b.closest('button.stop,gem-icon-button.stop'),submitClass:!!b.closest('button.submit,gem-icon-button.submit')}));
+    const stop=controls.some(b=>!b.mic&&(b.stopClass||!b.disabled&&/^(?:Stop (?:model response|response|generating|generation)|Cancel response)(?:\s*\(|$)/i.test(b.label)));
     const busy=!!(response?.matches('[aria-busy="true"],[data-streaming="true"]')||message?.matches('[aria-busy="true"],[data-streaming="true"]'));
     const footer=response?.querySelector('.response-footer, response-footer');
-    const idleControl=controls.some(b=>/^Send message$/i.test(b.label)||!b.disabled&&/^(?:Use microphone|Dictate)(?:\s*\(|$)/i.test(b.label));
-    return {active:stop||busy,stop,busy,idleControl,controls,hasUser:!!turn,hasMessage:!!message,footer:footer?.getAttribute('class')||null,footerComplete:!!response?.querySelector('.response-footer.complete'),listening};
+    const idleControl=!transcriptionWaiting&&controls.some(b=>!b.mic&&!b.stopClass&&(b.submitClass||/^Send message$/i.test(b.label)));
+    return {active:stop||busy,stop,busy,idleControl,controls,hasUser:!!turn,hasMessage:!!message,footer:footer?.getAttribute('class')||null,footerComplete:!!response?.querySelector('.response-footer.complete'),listening,transcriptionWaiting};
   }
   function geminiComplete(n){
     const response=n?.closest('model-response');if(!response)return false;
@@ -2932,7 +2935,7 @@
   const micObserver=new MutationObserver(()=>{if(!chatURL(location.href))return;if(micObserveTimer)return;micObserveTimer=setTimeout(()=>{micObserveTimer=null;sampleNativeMic('mutation');},100);});
   let micObserveTimer=null;
   let observedMicScope=null;
-  function bindMicObserver(){const scope=chatURL(location.href)?micScope():null;if(scope===observedMicScope)return;micObserver.disconnect();observedMicScope=scope;if(scope)micObserver.observe(scope,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-pressed','data-dictation-button','aria-busy']});}
+  function bindMicObserver(){const scope=chatURL(location.href)?micScope():null;if(scope===observedMicScope)return;micObserver.disconnect();observedMicScope=scope;if(scope)micObserver.observe(scope,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-pressed','data-dictation-button','aria-busy','class']});}
   bindMicObserver();
   refreshVisible();
   let lastChatURL=chatURL(location.href);const routeTimer=setInterval(()=>{if(document.hidden)return;const here=chatURL(location.href);if(here!==lastChatURL){const from=lastChatURL;lastChatURL=here;stageEvent('route.change',{from});if(here&&!isGemini(here))ensureMicLab();bindMicObserver();refreshVisible();}},1200);
