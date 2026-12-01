@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - DevTools and Ask
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.4.35
+// @version      0.4.36
 // @description  LLM-directed investigation: run bounded JSON plans, collect evidence and export outcomes.
 // @match        https://*/*
 // @match        http://*/*
@@ -17,7 +17,7 @@
 (() => {
   'use strict';
   if (window.top !== window || document.getElementById('ai-pill-os')) return;
-  const VERSION = '0.4.35', MAX = 100, MAX_REPORT = 100000;
+  const VERSION = '0.4.36', MAX = 100, MAX_REPORT = 100000;
   let host, root, status, preview, includeText, planBox, pill;
   let picked = null, armed = false, recording = false, observer = null;
   let events = [], dropped = 0, started = 0, erudaReady = false;
@@ -7718,6 +7718,62 @@ return module.exports;
     b.title=b.getAttribute('aria-label');b.classList.toggle('active-record',recording);
     const open=byId('open');if(!armed)open.textContent=(recording?'● AI':'AI')+' v'+VERSION;
   }
+  // Drag the launcher or a panel title without changing ordinary tap behavior.
+  function bindPillDrag(open, titles) {
+    const key='ai-pill-position-v1', margin=6;
+    let preferred=null, drag=null, suppressUntil=0;
+    try {
+      const p=JSON.parse(localStorage.getItem(key)||'null');
+      if(p&&Number.isFinite(p.right)&&Number.isFinite(p.bottom))preferred=p;
+    } catch {}
+    const bounds=()=>({right:Math.max(margin,innerWidth-host.offsetWidth-margin),bottom:Math.max(margin,innerHeight-host.offsetHeight-margin)});
+    const clamp=(n,max)=>Math.min(max,Math.max(margin,n));
+    const place=()=>{
+      if(!preferred)return;
+      const b=bounds();
+      host.style.right=clamp(preferred.right,b.right)+'px';
+      host.style.bottom=clamp(preferred.bottom,b.bottom)+'px';
+    };
+    const finish=e=>{
+      if(!drag||e.pointerId!==drag.id)return;
+      const moved=drag.moved;drag=null;
+      if(moved){
+        suppressUntil=performance.now()+450;
+        try{localStorage.setItem(key,JSON.stringify(preferred));}catch{}
+      }
+    };
+    for(const handle of [open,...titles]){
+      if(!handle)continue;
+      handle.style.touchAction='none';
+      handle.style.userSelect='none';
+      handle.style.webkitUserSelect='none';
+      handle.style.cursor='grab';
+      handle.title='Drag to move AI Pill';
+      handle.addEventListener('pointerdown',e=>{
+        if(!e.isTrusted||!e.isPrimary||e.button!==0||drag)return;
+        suppressUntil=0;
+        const rect=host.getBoundingClientRect();
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY,right:innerWidth-rect.right,bottom:innerHeight-rect.bottom,moved:false};
+        try{handle.setPointerCapture(e.pointerId);}catch{drag=null;}
+      });
+      handle.addEventListener('pointermove',e=>{
+        if(!drag||e.pointerId!==drag.id)return;
+        const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+        if(!drag.moved&&Math.hypot(dx,dy)<7)return;
+        drag.moved=true;e.preventDefault();e.stopPropagation();
+        const b=bounds();
+        preferred={right:clamp(drag.right-dx,b.right),bottom:clamp(drag.bottom-dy,b.bottom)};
+        place();
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,finish);
+    }
+    open.addEventListener('click',e=>{
+      if(suppressUntil>performance.now()&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();suppressUntil=0;}
+    },true);
+    window.addEventListener('resize',place,{passive:true});
+    if(typeof ResizeObserver==='function')new ResizeObserver(place).observe(host);
+    place();
+  }
   function mount() {
     if(document.getElementById('ai-pill-os'))return;
     host=document.createElement('div');host.id='ai-pill-os';host.setAttribute('data-console-journal','true');
@@ -7763,6 +7819,7 @@ return module.exports;
     document.documentElement.append(host);
     const $=id=>root.getElementById(id);
     pill=$('panel');status=$('status');preview=$('preview');includeText=$('text');planBox=$('plan');
+    bindPillDrag($('open'),[$('panel').querySelector('h3'),$('source-panel').querySelector('h3')]);
     const toggle=open=>{pill.hidden=!open;$('open').hidden=open;};
     syncRecord();syncEvidence();
     $('open').onclick=()=>{if(htmlDeadline){stopTimedHTML();setStatus('Timed capture cancelled; arm it and wait for HTML captured before reopening.');}if(popupCapture){observePopup();stopPopupCapture();setStatus(lastPopup?'Popup retained. Tap More → Copy popup.':'No new popup captured.');}toggle(true);};$('close').onclick=()=>{armed=false;toggle(false)};
