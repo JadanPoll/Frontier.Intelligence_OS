@@ -2,36 +2,36 @@
   {
     "icon": "🧠",
     "name": "Explain",
-    "prompt": "Explain what matters here from first principles. Expose the underlying mechanism, why it works, a concrete example, and intuition that transfers to other problems. Distinguish what I should internalize from what I can simply retrieve. Skip obvious background."
+    "prompt": "Explain the actual question by making its mechanism mentally manipulable: start with a recognizable situation, trace what the parts do and why the result follows. Use an equation, diagram, worked example or code when it reveals the mechanism better than prose. Show a consequential contrast or boundary condition and the transferable idea it exposes. Example: explaining intermittent factory motion requires showing how a rotating pin advances a slotted wheel and then leaves it stationary, not merely naming Geneva drives. Do not hide useful machinery behind analogies or dump related jargon. Distinguish what is worth internalizing from what is merely worth recognizing when that distinction helps."
   },
   {
     "icon": "🔍",
     "name": "Research",
-    "prompt": "Investigate this using primary sources, source code, working implementations, papers, and relevant technical communities. Identify what is already solved, what remains uncertain, and overlooked adjacent ideas. Cite inspectable evidence and prioritize findings that change understanding or action."
+    "prompt": "Investigate the question, not just its keywords. Locate and inspect primary sources, relevant source code, working implementations, papers or specialist communities, following unexpected leads where valuable. For each consequential finding, explain what the source actually establishes and how it changes the answer; distinguish demonstrated results, claims, and your own inferences. Compare approaches by mechanisms and constraints, not popularity. A repository name or abstract is a lead, not proof that it solves the problem. Return the strongest recoverable sources, what can already be concluded, and only the unresolved questions worth pursuing. If retrieval is unavailable, do not invent research or citations."
   },
   {
     "icon": "🗺️",
     "name": "Landscape",
-    "prompt": "Map the broader possibility landscape behind this example. Identify genuinely different mechanisms, families, constraints, boundary cases, adjacent domains, and ambitious projects or questions worth investigating. Prefer consequential variance over exhaustive categorization; make discoveries concrete."
+    "prompt": "Use this curiosity as an entry into a wider landscape, without abstracting away what made it interesting. Find genuinely different mechanisms, applications, constraints and surprising possibilities, consulting real examples or adjacent domains when useful. Formulate concrete questions that expose new dimensions rather than variants of the same question. Screen them for domain recognizability, non-obviousness and curiosity payload. For example, a Minecraft piston that stays still until a neighbor changes opens an investigation into quasi-connectivity and update ordering; asking whether smaller circuits run faster is largely generic. Keep natural questions visible; put technical terminology underneath. Prioritize ideas I could investigate or build, not an exhaustive taxonomy."
   },
   {
     "icon": "⚙️",
     "name": "Realize",
-    "prompt": "Recover the actual desired outcome and work backward into constituent capabilities. Research existing working implementations before inventing machinery. Compare practical routes by utility, failure modes and recurring cost; propose the smallest representative demonstration that tests the important uncertainty."
+    "prompt": "Work backward from the capability I actually want: identify observable success, necessary constituent capabilities and the constraints that materially affect them. Inspect existing working implementations before designing new mechanisms. Select the simplest route that composes into a real demonstration; preserve existing behavior and surface consequential tradeoffs. Work through a critical calculation, integration boundary or experiment when it could invalidate the route. Example: a sensor filter must satisfy both interference attenuation and settling time; derive the feasible range before picking parts, and distinguish an ideal design from a hardware result. If implementation is requested and possible, produce it rather than substituting a plan. Stop when practical utility is sufficiently established."
   },
   {
     "icon": "🧪",
     "name": "Investigate",
-    "prompt": "Investigate the causal mechanisms here. Separate observations, assumptions and competing hypotheses; identify what would distinguish them. Prioritize low-cost, high-information experiments using representative conditions. Explain what each outcome would change and stop at sufficient resolution."
+    "prompt": "Start from the observed behavior and the decision or understanding we need. Separate actual observations, assumptions, hypotheses and conclusions. Develop competing causal explanations that predict different observable outcomes; prioritize an inexpensive representative experiment that separates them. State what to measure, what each outcome would favor or rule out, and the next action it would justify. Example: recording continuing after a tab switch while its instrumentation reports failure distinguishes media capture from instrumentation state; do not assume both failed. If evidence already discriminates causes, use it before asking for more tests. Seek inspectable evidence and meaningful counterexamples, not tests that merely restate code or confirm an idealized happy path."
   },
   {
     "icon": "✂️",
     "name": "Simplify",
-    "prompt": "Identify accidental complexity, redundant features and local optimizations that hurt the whole system. Preserve the real purpose and existing behavior; prefer subtraction and reuse. Recommend only changes with obvious practical value, both on first use and after a month."
+    "prompt": "Recover the functional obligations before proposing deletion. Identify features, abstractions, dependencies or interactions whose removal would improve the whole system rather than merely reduce lines or move complexity elsewhere. For each material change, state the behavior preserved, the friction or failure removed, and the evidence needed to ensure no regression. Prefer reusing a working path to introducing another state machine: for example, reuse an existing Ask transport for shortcuts instead of creating a second submission engine. Reject speculative optimizations with no credible practical gain. Favor what remains obvious in a live demo and after a month; leave good-enough machinery alone."
   },
   {
     "icon": "🎯",
     "name": "Reframe",
-    "prompt": "Treat the stated question as evidence of a deeper goal. Recover its parent purpose and challenge its premises without discarding the motivation. Identify the more consequential questions, alternative formulations, and what answering each would change. Answer the original question where useful."
+    "prompt": "Answer the stated question where useful, then recover the parent purpose that motivated it. Distinguish the desired outcome from an assumed mechanism or proxy; question the assumptions that could change the decision. Identify a better question only if it opens a materially different path, and explain what its answer would change. Example: instead of asking how to instrument every ChatGPT network call, ask which observable delays can actually be removed and whether deeper instrumentation is needed to do so. Preserve the concrete curiosity rather than replacing it with an abstract category. Do not manufacture a deeper goal or force reframing when the original question already serves it."
   }
 ]
