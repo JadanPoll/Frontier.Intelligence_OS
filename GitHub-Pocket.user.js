@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.35
+// @version      0.4.36
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.35', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.36', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -1202,12 +1202,12 @@
         if(!target||a<0)continue;
         const key=unitKey(target);refs.push({key,line:ln(i),owner:instance});cue(target+' → '+instance,ln(i),key,owner,{rank:9});addScope(instance,'Instance',ln(i),ln(b),'data',key);
         for(let j=i;j<=b;j++)instanceTokens.add(j);
-        for(const [p,q] of split(a,b,',')){
+        for(const [[p,q],position] of split(a,b,',').map((pair,i)=>[pair,i])){
           let formal='',from=p,to=q;
           if(vhdl&&id(tokens[p])&&n(p+1)==='=>'){formal=tokens[p].v;from=p+2;}
           if(!vhdl&&n(p)==='.'&&id(tokens[p+1])&&pairs.has(p+2)){formal=tokens[p+1].v;from=p+3;to=pairs.get(p+2);}
-          if(!formal)continue;
-          for(let j=from;j<to;j++)if(id(tokens[j])&&!keyword.has(n(j))){if(!known.has(n(j))&&!(n(j+1)==='('&&!vhdl))register(j,'','connection',true);if(!known.has(n(j)))continue;boundTokens.add(j);bindings.push({unit:key,formal:norm(formal),actual:localKey(tokens[j].v),name:tokens[j].v,line:ln(j),instance,owner:unit});cue(instance+'.'+formal+' ↔ '+tokens[j].v,ln(j),localKey(tokens[j].v),owner,{rank:7});}
+          if(!formal&&!vhdl)continue;
+          for(let j=from;j<to;j++)if(id(tokens[j])&&!keyword.has(n(j))){if(!known.has(n(j))&&!(n(j+1)==='('&&!vhdl))register(j,'','connection',true);if(!known.has(n(j)))continue;boundTokens.add(j);bindings.push({unit:key,formal:norm(formal),position:formal?null:position,actual:localKey(tokens[j].v),name:tokens[j].v,line:ln(j),instance,owner:unit});cue(instance+'.'+(formal||'port '+(position+1))+' ↔ '+tokens[j].v,ln(j),localKey(tokens[j].v),owner,{rank:7});}
         }
         i=b;
       }
@@ -1253,7 +1253,7 @@
     const processKinds=new Set();for(const u of scopes.filter(x=>x.process)){if(processKinds.has(u.label))continue;processKinds.add(u.label);add(u.name,u.label,u.start,[u.start],null,15);if(processKinds.size>=3)break;}
     const selected=overview.sort((a,b)=>b.weight-a.weight||a.line-b.line).slice(0,18).sort((a,b)=>a.line-b.line);
     scopes.sort((a,b)=>a.start-b.start||a.end-b.end);blocks.sort((a,b)=>a.start-b.start||a.end-b.end);
-    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:22,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
+    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:23,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
   }
   function rtlRelations(index,path,key){
     const file=index.get(path),out=[],seen=new Set(),add=(p,line,label,direction)=>{const k=[p,line,direction,label].join('|');if(!seen.has(k)){seen.add(k);out.push({path:p,line,label,direction});}};
@@ -1261,19 +1261,22 @@
     if(!key.startsWith('signal:')){for(const [p,x] of index){if(x.domain!=='rtl')continue;for(const d of x.defs||[])if(d.key===key)add(p,d.line,d.name,'definition');for(const d of x.refs||[])if(d.key===key)add(p,d.line,d.owner,'use');}return out;}
     const signal=file.signals?.find(x=>x.key===key);if(!signal)return out;
     const portMatches=(unit,name)=>{const out=[];for(const [p,x] of index){if(x.domain!=='rtl')continue;for(const t of x.ports||[])if(t.unit===unit&&t.n===name)out.push({path:p,...t});for(const h of x.includes||[])if(h.unit===unit){const candidates=[h.path,p.split('/').slice(0,-1).concat(h.path).join('/')],inc=candidates.map(q=>[q,index.get(q)]).find(([,y])=>y?.ports?.some(t=>t.n===name));if(inc)for(const t of inc[1].ports.filter(t=>t.n===name))out.push({path:inc[0],...t,unit});}}return out;};
+    const positional=b=>{if(b.position==null)return [];const candidates=[];for(const [p,x] of index){if(!x.vhdl)continue;const ports=(x.ports||[]).filter(t=>t.unit===b.unit);if(ports[b.position])candidates.push({path:p,...ports[b.position]});}return candidates;};
+    const matchBinding=b=>b.formal?portMatches(b.unit,b.formal):positional(b);
     const ownNames=new Set([key]),units=new Set([signal.unit]);
     for(const [p,x] of index)for(const h of x.includes||[])if([h.path,p.split('/').slice(0,-1).concat(h.path).join('/')].includes(path))units.add(h.unit);
     for(const unit of units)for(const t of portMatches(unit,file.vhdl?signal.name.toLowerCase():signal.name)){add(t.path,t.line,t.mode+' '+t.name,'definition');ownNames.add(t.key);}
+    for(const [p,x] of index)for(const t of x.signals||[])if(units.has(t.unit)&&t.name===signal.name&&t.implicit&&portMatches(t.unit,t.name).some(d=>ownNames.has(d.key)))ownNames.add(t.key);
     for(const [p,x] of index){if(x.domain!=='rtl')continue;for(const d of x.defs||[])if(ownNames.has(d.key))add(p,d.line,d.name,'definition');for(const d of x.refs||[])if(ownNames.has(d.key))add(p,d.line,d.owner,d.direction||'read');
       for(const b of x.bindings||[]){
-        if(ownNames.has(b.actual)){const matches=portMatches(b.unit,b.formal),modes=[...new Set(matches.map(t=>t.mode))],mode=modes.length===1?modes[0]:'';const direction=['output','out','buffer'].includes(mode)?'driver':['input','in'].includes(mode)?'read':'connection';add(p,b.line,b.instance+'.'+b.formal,direction);for(const t of matches)add(t.path,t.line,b.instance+'.'+t.name,'connection');}
-        if(units.has(b.unit)&&b.formal===(file.vhdl?signal.name.toLowerCase():signal.name))add(p,b.line,b.instance+'.'+b.formal+' ↔ '+b.name,'connection');
+        if(ownNames.has(b.actual)){const matches=matchBinding(b),modes=[...new Set(matches.map(t=>t.mode))],mode=modes.length===1?modes[0]:'';const direction=['output','out','buffer'].includes(mode)?'driver':['input','in'].includes(mode)?'read':'connection';add(p,b.line,b.instance+'.'+(b.formal||matches[0]?.name||'port '+(b.position+1)),direction);for(const t of matches)add(t.path,t.line,b.instance+'.'+t.name,'connection');}
+        if(units.has(b.unit)&&(b.formal===(file.vhdl?signal.name.toLowerCase():signal.name)||!b.formal&&positional(b).some(t=>ownNames.has(t.key))))add(p,b.line,b.instance+'.'+(b.formal||signal.name)+' ↔ '+b.name,'connection');
       }
     }return out;
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return expertDomain(path)==='rtl'?22:expertDomain(path)?19:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return expertDomain(path)==='rtl'?23:expertDomain(path)?19:/\.cc$/i.test(path)?20:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1678,7 +1681,7 @@
    const lo=lastVisible[0][0],hi=lastVisible.at(-1)[1],near=Math.max(4,Math.ceil(lastVisible.reduce((n,x)=>n+x[1]-x[0]+1,0)/3));
    rail.setPosition(lo,hi-lo+1);
    const view=read.getBoundingClientRect(),focal=sourceFocalLine(layout,view.top-pre.getBoundingClientRect().top+read.clientHeight*SOURCE_FOCAL_FRACTION);
-   const u=domain==='rtl'?beaconScope(functions.filter(x=>x.container),lastVisible,focal):beaconScope(functions,lastVisible,focal);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+(domain?'':'()'):'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+(domain?'':'()')+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
+   const u=domain==='rtl'?beaconScope(functions.filter(x=>x.container),lastVisible,focal):beaconScope(functions,lastVisible,focal);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?(domain==='rtl'&&u.label==='architecture'?u.entity+' · '+u.name:u.name+(domain?'':'()')):'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?(domain==='rtl'&&u.label==='architecture'?u.entity+' · '+u.name:u.name+(domain?'':'()'))+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';b.dataset.scope=String(!!u&&u.name===t.raw);b.dataset.related=String(!!u&&!inView&&(u.refs||[]).some(([name])=>name===t.raw));}
    if(domain==='rtl'){
      refToggle.disabled=false;refToggle.setAttribute('aria-pressed',String(refLens));
