@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.2
+// @version      0.2.3
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,11 +18,11 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.2', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.3', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
-  let atlasMode=false,pathAtlas=null,scanRun=null,scanSummary=null,termFilter=null,roleFilter='',extFilter='',facetCache=null;
+  let atlasMode=false,pathAtlas=null,scanRun=null,scanSummary=null,termFilter=null,roleFilter='',extFilter='',facetCache=null,scanView=false,folderSummaries=null;
   const host=document.createElement('div');host.id='github-pocket-atlas';
   const root=host.attachShadow({mode:'open'});
   const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
@@ -67,10 +67,10 @@
   const menu=el('details',undefined,'overflow-menu'),menuLabel=el('summary','⋯'),menuContent=el('div',undefined,'menu-content');menuLabel.title='More actions';menuLabel.setAttribute('aria-label','More actions');menu.append(menuLabel,menuContent);const menuAction=(label,fn)=>button(label,()=>{menu.open=false;return fn();});menuContent.append(rec,menuAction('Copy AI context',copyContext),menuAction('Paste AI focus',applyFocus),menuAction('Copy diagnostics',showReport));rec.addEventListener('change',()=>{menu.open=false;});const close=button('×',closePanel,'Close; return to GitHub');close.className='icon-btn';close.setAttribute('aria-label','Close viewer');top.append(repoInput,openBtn,refresh,menu,close);const statusRow=el('div',undefined,'status-row');statusRow.append(status,el('span','v'+V,'version'));
   repoInput.onkeydown=e=>{if(e.key==='Enter')openRepo(repoInput.value);};
   const body=el('div',undefined,'body'),nav=el('section',undefined,'nav'),reader=el('section',undefined,'reader');
-  const navBar=el('div',undefined,'bar'), up=button('↑',()=>setDir(termFilter||filter||roleFilter||extFilter?dir:dir.split('/').slice(0,-1).join('/')),'Parent directory or clear search');
+  const navBar=el('div',undefined,'bar'), up=button('↑',()=>setDir(termFilter||filter||roleFilter||extFilter||scanView?dir:dir.split('/').slice(0,-1).join('/')),'Parent directory or clear search');
   const search=el('input');search.className='grow';search.placeholder='Find a file';search.autocapitalize='off';search.spellcheck=false;
-  search.oninput=()=>{termFilter=null;filter=search.value.trim();renderNav();};
-  up.className='icon-btn';up.setAttribute('aria-label','Parent directory');navBar.append(up,search);
+  search.oninput=()=>{scanView=false;termFilter=null;filter=search.value.trim();renderNav();};
+  up.className='icon-btn';up.setAttribute('aria-label','Parent directory');const scanBtn=button('⌗ Scan',scanAtlas,'Scan current folder recursively');scanBtn.setAttribute('aria-label','Scan current folder recursively');navBar.append(up,search,scanBtn);
   const navPath=el('div','','small bar'), rows=el('div',undefined,'scroll');const facets=el('div',undefined,'facets');facets.hidden=true;nav.append(navBar,facets,navPath,rows);
   const readerBar=el('div',undefined,'bar'), title=el('div','Select a file','grow path');
   const native=el('a','↗','native-icon');native.title='Open on GitHub';native.setAttribute('aria-label','Open on GitHub');native.target='_blank';native.rel='noopener noreferrer';native.hidden=true;
@@ -150,12 +150,12 @@
   }
   function install(s,isCache,input){
     const same=snapshot?.repo===s.repo&&snapshot?.commit===s.commit; snapshot=s;cached=isCache;repoInput.value=s.repo+(repoSpec(input).ref?'@'+s.ref:'');remember(s,repoInput.value);
-    if(!same){current=null;dir='';filter='';search.value='';focus.clear();sourceIndex.clear();pathAtlas=null;facetCache=null;termFilter=null;roleFilter='';extFilter='';atlasMode=false;scanSummary=null;raw=false;}
+    if(!same){current=null;dir='';filter='';search.value='';focus.clear();sourceIndex.clear();pathAtlas=null;facetCache=null;termFilter=null;roleFilter='';extFilter='';scanView=false;folderSummaries=null;atlasMode=false;scanSummary=null;raw=false;}
     renderNav();renderReader();
     say(`${s.repo} · ${s.ref} · ${s.commit.slice(0,8)} · ${s.entries.length} entries · ${isCache?'cached, not checked for updates':'revision checked'}${s.truncated?' · INCOMPLETE tree':''}`);
     if(same&&current?.loading){openFile(current.entry);}else if(!same){const readme=s.entries.find(x=>x.type==='blob'&&/^readme(\.md|\.markdown|\.txt)?$/i.test(x.path));if(readme)openFile(readme);}
   }
-  function setDir(d){dir=d;termFilter=null;roleFilter='';extFilter='';filter='';search.value='';renderNav();rows.scrollTop=0;}
+  function setDir(d){dir=d;scanView=false;termFilter=null;roleFilter='';extFilter='';filter='';search.value='';renderNav();rows.scrollTop=0;}
   function children(){const prefix=dir?dir+'/':'';const out=new Map();for(const x of snapshot.entries){if(!x.path.startsWith(prefix)||x.path===dir)continue;const rest=x.path.slice(prefix.length),name=rest.split('/')[0];if(!name)continue;const p=prefix+name;const existing=out.get(p);if(existing){existing.count++;if(x.path===p)Object.assign(existing,x);continue;}out.set(p,{...(rest.includes('/')?{path:p,type:'tree',sha:null}:x),count:1});}return [...out.values()].sort((a,b)=>Number(b.type==='tree')-Number(a.type==='tree')||a.path.localeCompare(b.path));}
   function focused(p){for(const f of focus)if(f===p||f.startsWith(p+'/'))return true;return false;}
   function fileKind(path){
@@ -182,6 +182,14 @@
   return entries.filter(e=>e.type==='blob'&&e.path.startsWith(prefix)&&(!role||fileKind(e.path)===role)&&(!ext||fileExt(e.path)===ext)&&terms.every(t=>e.path.toLowerCase().includes(t))&&(!term||(term.kind==='path'?pathWords(e.path).includes(term.term):index.get(e.path)?.terms?.some(t=>t.term===term.term))));
 }
   function discoveryEntries(entries){const own=entries.filter(e=>e.type==='blob'&&fileKind(e.path)==='code');return own.length?own:entries;}
+  function folderPreview(path){
+ if(!folderSummaries){folderSummaries=new Map();for(const e of discoveryEntries(snapshot.entries)){if(e.type!=='blob')continue;const parts=e.path.split('/');const base=parts.pop(),terms=pathWords(base).filter(t=>t.length>3);let p='';for(const part of parts){p=p?p+'/'+part:part;let m=folderSummaries.get(p);if(!m)folderSummaries.set(p,m=new Map());for(const t of terms)m.set(t,(m.get(t)||0)+1);}}}
+ const prefix=path+'/',counts=new Map();let n=0;
+ for(const [p,x] of sourceIndex)if(p.startsWith(prefix)&&x.sourceScanned){n++;for(const t of fileGlossary(x,4)){const k=t.label||t.raw;counts.set(k,(counts.get(k)||0)+1);}}
+ const best=[...(n?counts:folderSummaries.get(path)||new Map())].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3).map(x=>x[0]);
+ return [n?n+' indexed':'Names',...best].join(' · ');
+}
+  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>=300&&e.size<=750000&&/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(e.path)&&!/\.min\.[jt]s$/i.test(e.path);}
   function paintFacets(){
   const prior=facets.scrollLeft;facets.replaceChildren();facets.hidden=!snapshot;if(!snapshot)return;
   const key=filter||termFilter?'':dir;
@@ -192,7 +200,7 @@
   }
   const {counts,exts}=facetCache;
   const toggle=(label,title,ink,tint,active,fn)=>{const b=button(label,()=>{fn();renderNav();rows.scrollTop=0;},title);b.setAttribute('aria-label',title);b.setAttribute('aria-pressed',String(active));b.style.setProperty('--ink',ink);b.style.setProperty('--tint',tint);facets.append(b);};
-  if(roleFilter||extFilter||termFilter||filter)toggle('×','Clear all filters','#586675','#f1f3f5',false,()=>{roleFilter='';extFilter='';termFilter=null;filter='';search.value='';});
+  if(roleFilter||extFilter||termFilter||filter||scanView)toggle('×','Clear all filters','#586675','#f1f3f5',false,()=>{roleFilter='';extFilter='';termFilter=null;scanView=false;filter='';search.value='';});
   const roles=el('select');roles.className='role-picker';roles.setAttribute('aria-label','Filter file roles');roles.title='Filter code, tests, docs, dependencies and other files';roles.append(new Option('All files',''));
   for(const k of ['code','tests','docs','deps','tools','config','other'])if(counts[k]||roleFilter===k){const v=ROLES[k];roles.append(new Option(v[0]+' '+v[1],k));}
   roles.value=roleFilter;if(roleFilter){const v=ROLES[roleFilter];roles.style.color=v[2];roles.style.background=v[3];}
@@ -205,11 +213,13 @@
   facets.scrollLeft=prior;
 }
   function renderNav(){
-  const previousScroll=rows.scrollTop;rows.replaceChildren();up.disabled=!dir&&!termFilter&&!filter&&!roleFilter&&!extFilter;paintFacets();
+  const previousScroll=rows.scrollTop;rows.replaceChildren();up.disabled=!dir&&!termFilter&&!filter&&!roleFilter&&!extFilter&&!scanView;paintFacets();scanBtn.disabled=!snapshot||busy&&!scanRun;scanBtn.textContent=scanRun?'■ Stop':'⌗ Scan';scanBtn.title=scanRun?'Stop after current requests':'Scan recursively; show indexed files';scanBtn.setAttribute('aria-label',scanBtn.title);
   if(!snapshot){navPath.textContent='No repository';return;}
-  const filtered=!!(termFilter||filter||roleFilter||extFilter);
-  const items=filtered?selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex):children();
-  navPath.textContent=(termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
+  const filtered=!!(termFilter||filter||roleFilter||extFilter||scanView);
+  let items=filtered?selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex):children();
+  const eligibleCount=items.filter(e=>e.type==='blob'&&isScannable(e)).length;
+  if(scanView)items=items.filter(e=>sourceIndex.get(e.path)?.sourceScanned).sort((a,b)=>Number(!!sourceIndex.get(b.path).regions.length)-Number(!!sourceIndex.get(a.path).regions.length)||a.path.localeCompare(b.path));
+  navPath.textContent=(scanView?'Indexed · '+(dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+(scanView?' / '+eligibleCount+' scannable':'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
   const container=el('div');
   for(const x of items.slice(0,MAX_ROWS)){
     const name=x.path.split('/').pop(),role=x.type==='tree'?folderKind(x.path):fileKind(x.path),v=ROLES[role],ext=fileExt(x.path),lang=LANG[ext];
@@ -219,7 +229,8 @@
     tag.style.setProperty('--ink',x.type==='blob'&&lang?lang[1]:v[2]);tag.style.setProperty('--tint',x.type==='blob'&&lang?lang[2]:v[3]);tag.title=x.type==='tree'?v[1]:v[1]+' · '+ext;
     const ix=sourceIndex.get(x.path),summary=el('span',undefined,'file-summary');summary.append(el('span',(x.type==='blob'&&lang?name.slice(0,-ext.length-1)||name:name)+(x.type==='tree'?' · '+Math.max(0,(x.count||1)-1):''),'file-label'));
     if(filtered&&x.path.includes('/'))summary.append(el('span',x.path.split('/').slice(0,-1).join('/'),'file-words path-hint'));
-    if(ix?.sourceScanned&&ix.terms.length)summary.append(el('span',fileGlossary(ix,3).map(t=>t.raw).join(' · '),'file-words'));
+    if(ix?.sourceScanned&&ix.terms.length)summary.append(el('span',fileGlossary(ix,3).map(t=>t.label||t.raw).join(' · '),'file-words'));
+    if(x.type==='tree'){const preview=folderPreview(x.path);if(preview)summary.append(el('span',preview,'file-words'));}
     b.replaceChildren(tag,summary);if(ix?.heat?.length)b.append(heatStrip(ix));container.append(b);
   }rows.append(container);rows.scrollTop=previousScroll;
 }
@@ -283,48 +294,47 @@
   const h=el('span',undefined,'file-heat');h.title='Relative vocabulary hotspots; not execution coverage';
   for(const level of ix.heat){const i=el('i');i.dataset.level=String(level);h.append(i);}return h;
 }
-  function selectTerm(kind,term){termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
-  function scanCandidates(entries,scope,index,maxFiles=12,maxBytes=500000){
+  function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
+  function scanCandidates(entries,scope,index,maxFiles=24,maxBytes=2000000){
   const prefix=scope?scope+'/':'',groups=new Map();
-  for(const e of entries){if(e.type!=='blob'||!e.path.startsWith(prefix)||index.has(e.path)||e.mode==='120000'||!Number.isFinite(e.size)||e.size<300||e.size>100000||!/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(e.path)||/\.min\.[jt]s$/i.test(e.path))continue;
+  for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||index.has(e.path))continue;
     const rest=e.path.slice(prefix.length).split('/'),group=rest.length>2?rest.slice(0,2).join('/'):rest.length>1?rest[0]:'(root)';
     if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
   }
-  const queues=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])).map(([g,es])=>({g,es:es.sort((a,b)=>((/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(a.path)?1:0)-(/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(b.path)?1:0))||Math.abs(a.size-10000)-Math.abs(b.size-10000)||a.path.localeCompare(b.path))}));
+  const queues=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])).map(([g,es])=>({g,es:es.sort((a,b)=>((/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(a.path)?1:0)-(/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(b.path)?1:0))||Math.abs(a.size-30000)-Math.abs(b.size-30000)||a.path.localeCompare(b.path))}));
   const result=[];let bytes=0;
   for(let round=0;result.length<maxFiles;round++){let any=false;for(const q of queues){const e=q.es[round];if(!e)continue;any=true;if(bytes+e.size>maxBytes)continue;result.push(e);bytes+=e.size;if(result.length===maxFiles)break;}if(!any)break;}
   return {files:result,bytes,eligible:[...groups.values()].reduce((n,a)=>n+a.length,0)};
 }
   async function scanAtlas(){
-  if(scanRun){scanRun.cancel=true;say('Stopping after current request…');return;}
-  if(!snapshot||busy)return;
-  const snap=snapshot,scope=termFilter||filter?'':dir,selected=selectEntries(snap.entries,scope,roleFilter,extFilter,termFilter,filter,sourceIndex),plan=scanCandidates(roleFilter?selected:discoveryEntries(selected),scope,sourceIndex);
-  if(!plan.files.length){say('No additional eligible files in this scope.');return;}
-  const run={cancel:false};scanRun=run;
-  const t=performance.now(),result={scope:scope||'/',planned:plan.files.length,eligible:plan.eligible,estimatedBytes:plan.bytes,done:0,failed:[],cacheHits:0,elapsedMs:0};
-  scanSummary=result;renderReader();
-  try{
-    for(const e of plan.files){
-      if(run.cancel||snapshot!==snap)break;
-      say('Scanning '+(result.done+result.failed.length+1)+'/'+plan.files.length+' · '+e.path);
-      try{
-        const key=snap.repo.toLowerCase()+'/'+e.sha;let obj=await cacheGet('blobs',key);
-        if(run.cancel||snapshot!==snap)break;
-        if(obj)result.cacheHits++;else{
-          const text=await request(RAW+pathURL(snap.repo)+'/'+snap.commit+'/'+pathURL(e.path));
-          if(run.cancel||snapshot!==snap)break;
-          if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Unsupported source');
-          obj={key,text,saved:Date.now()};void cachePut('blobs',obj);
-        }
-        sourceIndex.set(e.path,indexFile(e,obj.text));result.done++;
-      }catch(err){result.failed.push({path:e.path,message:String(err?.message||err)});if(/HTTP (403|429)/.test(String(err?.message||err)))break;}
-      if(snapshot===snap){renderNav();if(atlasMode)renderReader();}
+ if(scanRun){scanRun.cancel=true;say('Stopping after active requests…');return;}
+ if(!snapshot||busy)return;
+ const snap=snapshot,scope=termFilter||filter?'':dir,selected=selectEntries(snap.entries,scope,roleFilter,extFilter,termFilter,filter,sourceIndex),plan=scanCandidates(roleFilter?selected:discoveryEntries(selected),scope,sourceIndex);
+ scanView=true;renderNav();rows.scrollTop=0;
+ if(!plan.files.length){say('No additional eligible files in this scope. Showing indexed files.');return;}
+ const run={cancel:false};scanRun=run;
+ const t=performance.now(),result={scope:scope||'/',planned:plan.files.length,eligible:plan.eligible,estimatedBytes:plan.bytes,done:0,failed:[],cacheHits:0,elapsedMs:0};
+ scanSummary=result;renderNav();if(atlasMode)renderReader();
+ let next=0;
+ async function worker(){
+  while(!run.cancel&&snapshot===snap&&next<plan.files.length){
+   const e=plan.files[next++];
+   try{
+    const key=snap.repo.toLowerCase()+'/'+e.sha;let obj=await cacheGet('blobs',key);
+    if(run.cancel||snapshot!==snap)return;
+    if(obj)result.cacheHits++;else{
+     const text=await request(RAW+pathURL(snap.repo)+'/'+snap.commit+'/'+pathURL(e.path));
+     if(run.cancel||snapshot!==snap)return;
+     if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Unsupported source');
+     obj={key,text,saved:Date.now()};void cachePut('blobs',obj);
     }
-  }finally{
-    result.elapsedMs=Math.round(performance.now()-t);result.cancelled=run.cancel;scanRun=null;
-    log('atlas-scan',result);
-    if(snapshot===snap){say('Scan '+(run.cancel?'stopped':'finished')+' · '+result.done+'/'+result.planned+' indexed · '+result.failed.length+' failed');if(atlasMode)renderReader();}
+    sourceIndex.set(e.path,indexFile(e,obj.text));result.done++;
+   }catch(err){result.failed.push({path:e.path,message:String(err?.message||err)});if(/HTTP (403|429)/.test(String(err?.message||err)))run.cancel=true;}
+   if(snapshot===snap){say('Scanning '+(result.done+result.failed.length)+'/'+result.planned+' · '+result.done+' indexed');renderNav();}
   }
+ }
+ try{await Promise.all([worker(),worker(),worker()]);}
+ finally{result.elapsedMs=Math.round(performance.now()-t);result.cancelled=run.cancel;scanRun=null;log('atlas-scan',result);if(snapshot===snap){say('Scan '+(run.cancel?'stopped':'finished')+' · '+result.done+'/'+result.planned+' indexed · '+result.failed.length+' failed');renderNav();if(atlasMode)renderReader();}}
 }
   function fileGlossary(ix,limit=8){
   const out=[],seen=new Set(),generic=new Set(['detailed','property','config','manager','output','input','process','update','append','extend','format','logger','logging','import','copy','create','remove','delete','check','handle','current','default','return','execute','enabled','disabled','status','optional','list','dict','method','result','request','response','count','total','actual','expected','value','values']);
@@ -340,11 +350,11 @@
 }
   function renderAtlas(){
   title.textContent='Repository landscape';const pa=getPathAtlas(),sg=sourceGlossary(sourceIndex),doc=el('div',undefined,'content');
-  const head=el('div',undefined,'atlas-head');head.append(el('strong','Landscape'),el('span',pa.totalFiles+' files · '+sg.scanned+' indexed','small'),button(scanRun?'Stop scan':'Scan '+(dir?'folder':'repository')+' sample',scanAtlas,'Explicit sample: up to 12 source files, 500 KB estimated'));doc.append(head);
+  const head=el('div',undefined,'atlas-head');head.append(el('strong','Landscape'),el('span',pa.totalFiles+' files · '+sg.scanned+' indexed','small'));doc.append(head);
   if(scanSummary)doc.append(el('p','Last scan '+scanSummary.scope+' · '+scanSummary.done+'/'+scanSummary.planned+' indexed · '+scanSummary.failed.length+' failed','small'));
   doc.append(el('h3','Path glossary'),el('p','Names across '+pa.files+' '+pa.scope+' files. Tap a term to find files.','small'));
   const p=el('div',undefined,'atlas-terms');for(const x of pa.rows.slice(0,48))p.append(button(x.term+' · '+x.files,()=>selectTerm('path',x.term),x.examples.join('\n')));doc.append(p);
-  doc.append(el('h3','Source glossary'),el('p',sg.scanned?'Top retained identifiers from scanned source, not the whole repository.':'Open source files or run a sample scan to populate this glossary.','small'));
+  doc.append(el('h3','Source glossary'),el('p',sg.scanned?'Top retained identifiers from scanned source, not the whole repository.':'Tap Scan beside file search, or open source files.','small'));
   const q=el('div',undefined,'atlas-terms');for(const x of sg.rows.slice(0,48))q.append(button(x.raw+' · '+x.files,()=>selectTerm('source',x.term),x.examples.map(([p,l])=>p+':'+l).join('\n')));doc.append(q);
   doc.append(el('h3','Scanned files'));
   for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);const heat=el('div',undefined,'atlas-heat');for(let i=0;i<x.heat.length;i++){const line=Math.floor(i*x.lines/x.heat.length)+1,limit=Math.ceil((i+1)*x.lines/x.heat.length);const region=x.regions.find(r=>r.end>=line&&r.start<=limit);const jump=region?region.start:line;const cell=button('',()=>openFile(e,{line:jump,range:region?[region.start,region.end]:null}), 'Open '+p+' at L'+jump+(region?' · '+region.clues.join(', '):''));cell.dataset.level=String(x.heat[i]);cell.setAttribute('aria-label','Open line '+jump);heat.append(cell);}card.append(heat);const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.raw,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), (t.exact?'Lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
