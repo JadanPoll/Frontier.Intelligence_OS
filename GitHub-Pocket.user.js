@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.8
+// @version      0.2.9
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.8', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.9', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -292,12 +292,12 @@
  if(p.length===1&&(generic.has(p[0])||p[0].length<3&&!/^(kv|io|lr|gc)$/.test(p[0])))return '';
  if(p.every(x=>generic.has(x)||/^\d+$/.test(x))||p.length>6||/^(?:u?int\d+|ctx\d+)$/.test(p.join(''))||p.join(' ').length>48)return '';return p.join(' ');}
  function add(raw,i,boost){const k=label(raw);if(!k)return;const band=Math.min(bands-1,Math.floor(i/width));let t=terms.get(k);if(!t){t={term:k,label:k,raw,line:i+1,count:0,quality:0,bandWeights:Array(bands).fill(0),anchors:[]};terms.set(k,t);}t.count++;if(boost>t.bandWeights[band]){t.bandWeights[band]=boost;t.anchors[band]={raw,line:i+1};}if(boost>t.quality){t.raw=raw;t.line=i+1;t.quality=boost;}}
- for(let i=0;i<n;i++){if(flags[i].test)continue;const c=code[i],line=lines[i],base=flags[i].scaffold?.25:1;
- const h=line.match(/^\s*(?:#|\/\/)\s*([A-Za-z][A-Za-z0-9 -]{3,35})\s*$/);if(h&&!/^(?:if|ifdef|ifndef|include|define|endif|else|pragma|undef|todo|fixme|the|a|an|this|these|we|you|for|if|when|otherwise|note|return|use|now)\b/i.test(h[1])&&h[1].split(/\s+/).length<=4)add(h[1],i,3.5);
+ let parens=0;for(let i=0;i<n;i++){const c=code[i],depth=parens;parens=Math.max(0,parens+(c.match(/\(/g)||[]).length-(c.match(/\)/g)||[]).length);if(flags[i].test)continue;const line=lines[i],base=flags[i].scaffold?.25:1;
+ const h=line.match(/^\s*(?:#|\/\/)\s*([A-Za-z][A-Za-z0-9 -]{3,35})\s*$/);if(h&&!/^(?:if|ifdef|ifndef|include|define|endif|else|pragma|undef|todo|fixme|the|a|an|this|these|we|you|for|if|when|otherwise|note|return|use|now)\b/i.test(h[1])&&h[1].split(/\s+/).length<=4)add(h[1],i,4.1);
  for(const m of c.matchAll(/[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*/g)){const raw=m[0];if(raw.length>100)continue;const before=c.slice(0,m.index),after=c.slice(m.index+raw.length),decl=/(?:\bdef|\bclass|\bstruct|\bfn|\bfunc|\bfunction|\binterface)\s+$/.test(before),call=/^\s*\(/.test(after),assign=/^\s*(?::[^=]+)?=(?!=)/.test(after),parts=raw.split('.'),last=parts.at(-1),compound=/[_$]|[a-z][A-Z]/.test(last);
  if(parts.length>1&&call&&!generic.has(last.toLowerCase())&&!/^(?:is_|has_|get_)(?:available|supported|enabled|size|length)/.test(last))add(parts.slice(-2).join('.'),i,base*3.6);
  if(parts.length>2&&call&&parts.at(-2).length>3)add(parts.at(-2),i,base*3.3);
- if(decl)add(last,i,4.4);else if(call)add(last,i,base*(compound?3.9:3.3));else if(assign)add(last,i,base*(compound?3.8:2.3));else add(last,i,base*(compound?1.4:.55));
+ if(decl)add(last,i,4.4);else if(call)add(last,i,base*(compound?3.9:3.3));else if(assign){const localDepth=depth+(before.match(/\(/g)||[]).length-(before.match(/\)/g)||[]).length;add(last,i,base*(localDepth>0?1.6:compound?3.8:2.3));}else add(last,i,base*(compound?1.4:.55));
  }}
  const out=[],seen=new Set(),covered=Array(bands).fill(0),budget=Math.min(18,Math.max(14,Math.ceil(n/9)));
  const redundant=t=>out.some(x=>{const p=t.label.split(' '),q=x.label.split(' '),same=p.filter(w=>q.includes(w)).length;return same===Math.min(p.length,q.length)&&Math.max(p.length,q.length)<=Math.min(p.length,q.length)+1||same>=2&&same/Math.max(p.length,q.length)>=.75;});
