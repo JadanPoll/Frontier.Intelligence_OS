@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.2
+// @version      0.1.3
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.1.2', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.1.3', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', map=false, raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -166,17 +166,46 @@
       b.className=(map&&!filter?'tile':'row')+(current?.entry.path===x.path?' active':'')+(focused(x.path)?' focus':'');container.append(b);
     }rows.append(container);
   }
-  function sourceCandidate(text){
-    const lines=text.split('\n'),motifs=[
-      ['Cache','lookup/insert/eviction',/\b(cache|memo|lru)\w*\b/i,/\b(evict|miss|hit|insert|invalidate|expiry)\w*\b/i],
-      ['Scheduler','queue + dispatch',/\b(queue|priority|pending)\w*\b/i,/\b(schedule|dispatch|dequeue|preempt)\w*\b/i],
-      ['Recovery','failure + retry',/\b(error|catch|exception|fail)\w*\b/i,/\b(retry|backoff|recover|fallback)\w*\b/i],
-      ['Lifecycle','acquire + release',/\b(acquire|allocate|register|open)\w*\b/i,/\b(release|free|dispose|unregister|close)\w*\b/i],
-      ['Synchronization','lock + wait/signal',/\b(lock|mutex|semaphore|atomic)\w*\b/i,/\b(wait|signal|unlock|barrier)\w*\b/i],
-      ['State transition','state + transition',/\b(state|phase)\w*\b/i,/\b(transition|setstate|switch|nextstate)\w*\b/i]
-    ];
-    return motifs.flatMap(([label,reason,a,b])=>{let lastA=-100,lastB=-100;for(let i=0;i<lines.length;i++){if(a.test(lines[i]))lastA=i;if(b.test(lines[i]))lastB=i;if(Math.abs(lastA-lastB)<=50&&lastA>=0&&lastB>=0)return [{label,reason,lines:[lastA+1,lastB+1],witness:[lines[lastA].trim().slice(0,160),lines[lastB].trim().slice(0,160)]}];}return [];});
+  function sourceCandidate(text,path){
+  if(!/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(path||''))return [];
+  const lines=text.split('\n'), code=[], python=/\.py$/i.test(path);
+  // Cheap conservative lexical mask, not an AST. Preserve line identities.
+  // Skip multiline comments/strings and quoted text; template interpolation
+  // and unusual literal syntaxes may be missed rather than guessed.
+  let state='';
+  for(const line of lines){
+    let out='';
+    for(let i=0;i<line.length;i++){
+      const c=line[i],n=line[i+1],tri=line.slice(i,i+3);
+      if(state==='/*'){if(c==='*'&&n==='/'){state='';i++;}continue;}
+      if(state==='"""'||state==="'''"){if(tri===state){state='';i+=2;}continue;}
+      if(state){if(c==='\\'){i++;continue;}if(c===state)state='';continue;}
+      if(c==='/'&&n==='*'){state='/*';out+=' ';i++;continue;}
+      if(c==='/'&&n==='/'&&!python||python&&c==='#')break;
+      if(python&&(tri==='"""'||tri==="'''")){state=tri;i+=2;out+=' ';continue;}
+      if(c==='"'||c==="'"||c==='`'){state=c;out+=' ';continue;}
+      out+=c;
+    }
+    if(state==="'"||state==='"')state='';
+    code.push(out);
   }
+  const motifs=[
+    ['Cache','lookup + update',/\b(?:cache(?:Get|Lookup|Read|Has)|\w*cache\w*\s*\.\s*(?:get|has|lookup))\s*\(/i,/\b(?:cache(?:Put|Set|Write|Evict|Delete|Invalidate)|\w*cache\w*\s*\.\s*(?:put|set|delete|evict|invalidate))\s*\(/i],
+    ['Scheduling','queue + dispatch',/\b(?:enqueue\w*|dequeue\w*|\w*queue\w*\s*\.\s*(?:push|shift|pop|put|get))\s*\(/i,/\b(?:dispatch\w*|schedule\w*|preempt\w*|runNext\w*|dequeue\w*)\s*\(/i],
+    ['Recovery','error handling + explicit retry/recovery',/\b(?:catch\s*[\({]|except\b|onerror\b)/i,/\b(?:retry\w*|recover\w*|backoff\w*|fallback\w*)\s*\(/i],
+    ['Lifecycle','acquire + release',/\b(?:acquire\w*|allocate\w*|reserve\w*|register\w*)\s*\(/i,/\b(?:release\w*|deallocate\w*|unregister\w*|dispose\w*|free\w*)\s*\(/i],
+    ['Synchronization','lock + coordination',/\b(?:lock\w*|mutex\w*|semaphore\w*|atomic\w*)\s*\(/i,/\b(?:wait\w*|signal\w*|unlock\w*|barrier\w*|notify\w*)\s*\(/i]
+  ];
+  return motifs.flatMap(([label,reason,a,b])=>{
+    let lastA=-100,lastB=-100,best=null;
+    for(let i=0;i<code.length;i++){
+      if(a.test(code[i]))lastA=i;if(b.test(code[i]))lastB=i;
+      const d=Math.abs(lastA-lastB);
+      if(lastA>=0&&lastB>=0&&d<=20&&lastA!==lastB&&(!best||d<best.d))best={a:lastA,b:lastB,d};
+    }
+    return best?[{label,reason,lines:[best.a+1,best.b+1],witness:[lines[best.a].trim().slice(0,180),lines[best.b].trim().slice(0,180)]}]:[];
+  });
+}
   function relatedPaths(entry,text){
     const parent=entry.path.split('/').slice(0,-1), candidates=new Map(),paths=new Set(snapshot.entries.filter(x=>x.type==='blob').map(x=>x.path));
     function add(spec,line){if(!spec||/^(?:https?:|#|\/)/i.test(spec))return;let parts=spec.startsWith('.')?parent.slice():[];for(const p of spec.split('/')){if(p==='.'||!p)continue;if(p==='..'){if(!parts.length)return;parts.pop();}else parts.push(p);}let p=parts.join('/');for(const q of [p,p+'.py',p+'.js',p+'.ts',p+'.tsx',p+'/__init__.py',p+'/index.js',p+'/index.ts'])if(paths.has(q)&&q!==entry.path&&!candidates.has(q)){candidates.set(q,line);break;}}
@@ -191,7 +220,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const mechanisms=sourceCandidate(obj.text),links=relatedPaths(entry,obj.text);
+      const mechanisms=sourceCandidate(obj.text,entry.path),links=relatedPaths(entry,obj.text);
       current={entry,text:obj.text,mechanisms,links,source};sourceIndex.set(entry.path,{mechanisms,links});renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length});
     }catch(e){if(g===generation&&f===fileGeneration){current={entry,error:String(e.message||e)};renderReader();log('file-error',{path:entry.path,message:current.error});}}
