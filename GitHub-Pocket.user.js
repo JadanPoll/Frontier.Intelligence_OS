@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.18
+// @version      0.4.19
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.18', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.19', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -107,7 +107,7 @@
     catch(e){storageWarning='unavailable';log('cache-error',{message:String(e)});resolve(null);}
   });
   const memory={repos:new Map(),blobs:new Map(),indexes:new Map()};
-  const cacheStats={memoryHits:0,diskHits:0,blobShared:0,blobNetwork:0,refHits:0,refRestored:0,refNetwork:0,refSuperseded:0};
+  const cacheStats={memoryHits:0,diskHits:0,blobShared:0,blobNetwork:0,refHits:0,refRestored:0,refNetwork:0,refSuperseded:0,repoShared:0,treeReused:0,readerPreserved:0};
   function rememberCache(store,record){const m=memory[store],max=store==='repos'?12:store==='indexes'?18:60;m.delete(record.key);m.set(record.key,record);while(m.size>max)m.delete(m.keys().next().value);return record;}
   async function cacheGet(store,key){if(memory[store].has(key)){cacheStats.memoryHits++;return rememberCache(store,memory[store].get(key));}const db=await dbPromise;if(!db)return null;return new Promise(resolve=>{try{const r=db.transaction(store).objectStore(store).get(key);r.onsuccess=()=>{if(r.result)cacheStats.diskHits++;resolve(r.result?rememberCache(store,r.result):null);};r.onerror=()=>{log('cache-read-error',{store});resolve(null);};}catch(e){log('cache-read-error',{store,message:String(e)});resolve(null);}});}
   async function cachePut(store,record){
@@ -129,7 +129,13 @@
     if(result.status<200||result.status>=300)throw Error('HTTP '+result.status+(result.rate==='0'?' · GitHub API rate limit exhausted':'')+(result.status===404?' · public repository/ref/file not found':''));
     return String(result.text);
   }
-  async function json(url){return JSON.parse(await request(url));}
+  const jsonJobs=new Map();
+  function json(url){
+    if(jsonJobs.has(url)){cacheStats.repoShared++;return jsonJobs.get(url);}
+    const job=request(url).then(JSON.parse);jsonJobs.set(url,job);
+    job.then(()=>jsonJobs.delete(url),()=>jsonJobs.delete(url));return job;
+  }
+  function reusableTree(old,repo,tree){return validSnapshot(old)&&old.repo.toLowerCase()===repo.toLowerCase()&&old.tree===tree&&!old.truncated;}
   const blobJobs=new Map();
   function loadBlob(s,e){
     const key=s.repo.toLowerCase()+'/'+e.sha;
@@ -334,21 +340,27 @@
       const commit=await json(base+'/commits/'+encodeURIComponent(ref));if(g!==generation)return;
       if(!shaRe.test(commit.sha)||!shaRe.test(commit.commit?.tree?.sha))throw Error('Commit response lacked revision/tree identity.');
       if(validSnapshot(old)&&old.commit===commit.sha&&!old.truncated){const s={...old,saved:Date.now()};install(s,false,input);void cachePut('repos',s);log('repo-open',{repo:s.repo,source:'unchanged',elapsedMs:Math.round(performance.now()-t),entries:s.entries.length});return;}
-      const tree=await json(base+'/git/trees/'+commit.commit.tree.sha+'?recursive=1');if(g!==generation)return;
-      if(!Array.isArray(tree.tree))throw Error('Tree response lacked entries.');
-      const entries=tree.tree.filter(x=>typeof x.path==='string'&&shaRe.test(x.sha)&&['tree','blob','commit'].includes(x.type)).map(x=>({path:x.path,type:x.type,sha:x.sha,size:x.size??null,mode:x.mode||''}));
-      const s={key:spec.key,repo:spec.repo,ref,commit:commit.sha,tree:commit.commit.tree.sha,entries,truncated:!!tree.truncated||entries.length!==tree.tree.length,saved:Date.now()};
-      install(s,false,input);void cachePut('repos',s);
-      log('repo-open',{repo:s.repo,source:'network',elapsedMs:Math.round(performance.now()-t),entries:entries.length,truncated:s.truncated});
+      const prior=[snapshot,old].find(x=>reusableTree(x,spec.repo,commit.commit.tree.sha));
+      let entries,truncated;
+      if(prior){entries=prior.entries;truncated=false;cacheStats.treeReused++;}
+      else{
+        const tree=await json(base+'/git/trees/'+commit.commit.tree.sha+'?recursive=1');if(g!==generation)return;
+        if(!Array.isArray(tree.tree))throw Error('Tree response lacked entries.');
+        entries=tree.tree.filter(x=>typeof x.path==='string'&&shaRe.test(x.sha)&&['tree','blob','commit'].includes(x.type)).map(x=>({path:x.path,type:x.type,sha:x.sha,size:x.size??null,mode:x.mode||''}));
+        truncated=!!tree.truncated||entries.length!==tree.tree.length;
+      }
+      const s={key:spec.key,repo:spec.repo,ref,commit:commit.sha,tree:commit.commit.tree.sha,entries,truncated,saved:Date.now()};
+      install(s,false,input,prior);void cachePut('repos',s);
+      log('repo-open',{repo:s.repo,source:prior?'tree-cache':'network',elapsedMs:Math.round(performance.now()-t),entries:entries.length,truncated});
     }catch(e){if(g===generation){if(snapshot){say('Open failed; still showing '+snapshot.repo+' · '+String(e.message||e));if(current?.loading)openFile(current.entry);}else fail('Open',e);log('open-failed',{repo:spec.repo,message:String(e.message||e)});}}
     finally{if(g===generation){busy=false;openBtn.disabled=false;scanBtn.disabled=!snapshot;}}
   }
   function indexKey(s){return s.repo.toLowerCase()+'@'+s.commit+'@orientation-3';}
-  async function restoreIndex(s){
-    const key=indexKey(s),record=await cacheGet('indexes',key);if(snapshot!==s)return;
+  async function restoreIndex(s,prior){
+    const key=indexKey(s),record=await cacheGet('indexes',key),previous=prior&&reusableTree(prior,s.repo,s.tree)&&prior.commit!==s.commit?await cacheGet('indexes',indexKey(prior)):null;if(snapshot!==s)return;
     const paths=new Map(s.entries.filter(e=>e.type==='blob').map(e=>[e.path,e.sha]));
-    let count=0;for(const row of record?.files||[]){if(paths.get(row.path)!==row.sha||!row.index?.sourceScanned||sourceIndex.has(row.path))continue;sourceIndex.set(row.path,row.index);refEpoch++;count++;}
-    if(count){log('index-restored',{count,commit:s.commit});renderNav();if(atlasMode)renderReader();}
+    let count=0,reused=0;for(const row of [...(record?.files||[]),...(previous?.files||[])]){if(paths.get(row.path)!==row.sha||!row.index?.sourceScanned||sourceIndex.has(row.path))continue;sourceIndex.set(row.path,row.index);refEpoch++;count++;if(previous?.files?.includes(row))reused++;}
+    if(count){log('index-restored',{count,reused,commit:s.commit});renderNav();if(atlasMode)renderReader();if(reused)void persistIndex(s);}
   }
   async function persistIndex(s){
     if(snapshot!==s)return;const paths=new Map(s.entries.filter(e=>e.type==='blob').map(e=>[e.path,e.sha]));
@@ -358,10 +370,10 @@
     const merged=new Map((old?.files||[]).filter(x=>paths.get(x.path)===x.sha).map(x=>[x.path,x]));for(const f of files)merged.set(f.path,f);
     await cachePut('indexes',{key,saved:Date.now(),files:[...merged.values()].slice(-1200)});
   }
-  function install(s,isCache,input){
-    const same=snapshot?.repo===s.repo&&snapshot?.commit===s.commit; snapshot=s;cached=isCache;repoInput.value=s.repo+(repoSpec(input).ref?'@'+s.ref:'');remember(s,repoInput.value);
+  function install(s,isCache,input,prior=null){
+    const same=snapshot?.repo.toLowerCase()===s.repo.toLowerCase()&&snapshot?.commit===s.commit,unchanged=same&&!snapshot.truncated&&!s.truncated&&snapshot.tree===s.tree; snapshot=s;cached=isCache;repoInput.value=s.repo+(repoSpec(input).ref?'@'+s.ref:'');remember(s,repoInput.value);
     if(!same){current=null;dir='';filter='';search.value='';focus.clear();sourceIndex.clear();refEpoch++;refLens=false;refPaint=null;refRefresh=null;pathAtlas=null;facetCache=null;termFilter=null;roleFilter='';extFilter='';scanView=false;folderSummaries=null;atlasMode=false;scanSummary=null;raw=false;}
-    renderNav();renderReader();if(!same)void restoreIndex(s);
+    renderNav();if(!unchanged||current?.loading)renderReader();else cacheStats.readerPreserved++;if(!same)void restoreIndex(s,prior);
     say(`${s.repo} · ${s.ref} · ${s.commit.slice(0,8)} · ${s.entries.length} entries · ${isCache?'cached, not checked for updates':'revision checked'}${s.truncated?' · INCOMPLETE tree':''}`);
     if(same&&current?.loading){openFile(current.entry);}else if(!same){const readme=s.entries.find(x=>x.type==='blob'&&/^readme(\.md|\.markdown|\.txt)?$/i.test(x.path));if(readme)openFile(readme);}
   }
