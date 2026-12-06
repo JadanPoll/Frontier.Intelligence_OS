@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.20
+// @version      0.4.21
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.20', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.21', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -254,7 +254,7 @@
       const uri=typeof p.uri==='string'?p.uri.match(/#L(\d+)(?:-L?\d+)?$/):null;
       if(uri&&has(Number(uri[1])))return Number(uri[1]);
       const n=p.ident?.start?.line??p.ident?.start?.line_number;
-      if(Number.isInteger(n)&&has(n+1))return n+1;
+      if(Number.isInteger(n)&&has(n+1)){const col=p.ident?.start?.character??p.ident?.start?.utf16_col;if(!Number.isInteger(col)||lines[n].slice(col,col+name.length)===name)return n+1;}
       if(Number.isInteger(p.firstLine)&&has(p.firstLine))return p.firstLine;
     }
     const hits=[];for(let i=1;i<=lines.length;i++)if(has(i)){hits.push(i);if(hits.length>1)return null;}return hits[0]||null;
@@ -325,7 +325,7 @@
       say('Probing GitHub cross-file references…');nativeProbe.crossReferences=await probeCrossReferences(s,f);
     }finally{
       nativeProbe.elapsedMs=Math.round(performance.now()-t);nativeProbe.resourcesAfter=nativeResourcePaths();const arrays=nativeProbe.attempts.flatMap(a=>a.shapes||[]).filter(x=>/\.symbols$/i.test(x.path)&&x.type==='array');nativeProbe.symbolCounts=arrays.map(x=>x.count);
-      probeRunning=false;probeBtn.disabled=false;probeBtn.textContent='Probe symbols';log('native-symbol-probe',{counts:nativeProbe.symbolCounts,ms:nativeProbe.elapsedMs});say(arrays.length?'GitHub symbol arrays: '+nativeProbe.symbolCounts.join(', ')+' · local functions '+(nativeProbe.localFunctions??'?'):'No native symbol array found · see report');showReport();
+      probeRunning=false;probeBtn.disabled=false;probeBtn.textContent='Probe symbols';log('native-symbol-probe',{counts:nativeProbe.symbolCounts,durationMs:nativeProbe.elapsedMs});say(arrays.length?'GitHub symbol arrays: '+nativeProbe.symbolCounts.join(', ')+' · local functions '+(nativeProbe.localFunctions??'?'):'No native symbol array found · see report');showReport();
     }
   }
   function validSnapshot(s){return s&&shaRe.test(s.commit)&&Array.isArray(s.entries)&&s.entries.every(x=>typeof x.path==='string'&&shaRe.test(x.sha));}
@@ -453,7 +453,7 @@
   if(!snapshot){navPath.textContent='No repository';return;}
   const filtered=!!(termFilter||filter||roleFilter||extFilter||scanView);
   let items=filtered?selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex):children();
-  const scoped=selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex),eligibleCount=(roleFilter?scoped:discoveryEntries(scoped)).filter(isScannable).length,visibleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned).length,staleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned&&sourceIndex.get(e.path)?.structureVersion!==16&&isScannable(e)).length;
+  const scoped=selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex),eligibleCount=(roleFilter?scoped:discoveryEntries(scoped)).filter(isScannable).length,visibleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned).length,staleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned&&sourceIndex.get(e.path)?.structureVersion!==17&&isScannable(e)).length;
   if(scanView)items=items.filter(e=>sourceIndex.get(e.path)?.sourceScanned).sort((a,b)=>Number(!!sourceIndex.get(b.path).regions.length)-Number(!!sourceIndex.get(a.path).regions.length)||a.path.localeCompare(b.path));
   navPath.textContent=(scanView?'Scan results · '+(filter||termFilter?'/':dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+' · '+visibleIndexed+' indexed'+(eligibleCount?' / '+eligibleCount+' eligible':'')+(staleIndexed?' · '+staleIndexed+' older index'+(staleIndexed===1?'':'es'):'')+(scanRun?' · scanning…':'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
   const container=el('div');
@@ -903,6 +903,17 @@
     for(const u of [...functions].sort((a,b)=>(b.end-b.start)-(a.end-a.start)))for(let i=u.start-1;i<u.end;i++)owners[i]=u;
     const member=/\b[A-Za-z_$][\w$]*(?:\s*(?:->|\.)\s*[A-Za-z_$][\w$]*)+/g,norm=x=>x.replace(/\s+/g,'');
     function closeAt(t,start,open,close){let d=0;for(let k=start;k<t.length;k++){if(t[k]===open)d++;else if(t[k]===close&&!--d)return k;}return -1;}
+    // Pair braces once. A guard region is only claimed for an explicit multiline body.
+    const braces=new Map(),stack=[];
+    for(let i=0;i<code.length;i++){if(/^\s*#/.test(code[i]))continue;for(let j=0;j<code[i].length;j++){const ch=code[i][j];if(ch==='{')stack.push([i,j]);else if(ch==='}'&&stack.length){const [row,col]=stack.pop();braces.set(row+':'+col,i);}}}
+    function guardBody(row,end,owner){
+      let i=row,tail=code[i].slice(end+1),col=-1;
+      if(!tail.trim()){do{i++;}while(i<owner.end&&!code[i].trim());if(i>=owner.end)return null;tail=code[i];}
+      if(!/^\s*\{\s*$/.test(tail))return null;
+      col=i===row?end+1+tail.indexOf('{'):tail.indexOf('{');
+      const close=braces.get(i+':'+col);
+      return close!=null&&close>i+1&&close<owner.end?[i+2,close]:null;
+    }
     for(const u of functions){
       const body=code.slice(u.start-1,u.end).join('\n'),a=body.indexOf('{'),b=body.lastIndexOf('}');
       if(!py&&a>=0&&b>a&&!/^\s*#/m.test(body)){
@@ -928,7 +939,7 @@
       if(!u)continue;
       for(const m of t.matchAll(member)){
         const raw=norm(m[0]),tail=t.slice(m.index+m[0].length),before=t.slice(0,m.index);
-        if(/^\s*\(/.test(tail))continue;
+        if(/^\s*\(/.test(tail)){fields.push([raw,line,'invoke',u.name,null]);continue;}
         const assign=tail.match(/^\s*(?:\[[^\]\n]*\]\s*)*(=(?!=|>)|(?:<<|>>|[+\-*/%&|^])=|\+\+|--)/),write=!!assign||/(?:\+\+|--)\s*$/.test(before);
         const value=assign?.[1]==='='?tail.slice(assign[0].length).match(/^\s*&?([A-Za-z_$][\w$]*|-?\d+)\s*(?:;|,|$)/)?.[1]:null;
         fields.push([raw,line,write?'write':'read',u.name,value||null]);
@@ -940,14 +951,26 @@
       }
       for(const m of t.matchAll(/\b(?:if|switch|while)\s*\(/g)){
         const start=m.index+m[0].lastIndexOf('('),end=closeAt(t,start,'(',')');
-        if(end>=0){const condition=t.slice(start+1,end).trim();if(condition)guards.push({line,owner:u.name,condition:condition.slice(0,160)});}
+        if(end>=0){const condition=t.slice(start+1,end).trim();if(condition)guards.push({line,owner:u.name,condition:condition.slice(0,160),body:guardBody(i,end,u)});}
       }
     }
     return {fields,tables,dispatch,bindings,guards};
   }
-  function associationNeighbors(index,path,cue){
+  function associationNeighbors(index,path,cue,sourceCues=[]){
     const out=[],seen=new Set(),add=(p,line,label,kind,term,detail)=>{const k=p+'|'+line+'|'+kind+'|'+label;if(seen.has(k))return;seen.add(k);out.push({path:p,line,label,kind,term,detail});};
     const name=cue.raw.split(/\.|->|::/).at(-1);
+    if(cue.kind==='guard'){
+      const a=index.get(path)?.associations,g=a?.guards.find(x=>x.line===cue.line&&x.condition===cue.raw);
+      if(g){
+        for(const c of sourceCues){
+          if(c.kind==='call'&&c.hits.includes(g.line))add(path,g.line,'? '+c.raw+'()','predicate',c.raw,'Call on guard line; possible predicate');
+          if(!g.body)continue;
+          const hits=(c.kind==='field'?c.writes:c.kind==='call'||c.kind==='dispatch'?c.hits:[]).filter(l=>l>=g.body[0]&&l<=g.body[1]);
+          if(hits.length)add(path,hits[0],(c.kind==='field'?'← ':c.kind==='dispatch'?'↪ ':'→ ')+c.raw+(c.kind==='call'?'()':''),'effect',c.raw,'Inside explicit guard body; further conditions may apply');
+        }
+      }
+      return out.sort((a,b)=>a.line-b.line);
+    }
     for(const [p,ix] of index){
       const a=ix.associations;
       if(cue.kind==='call'){
@@ -961,7 +984,7 @@
         for(const [raw,line,mode,owner,value] of a.fields)if(raw===cue.raw){
           const k=mode+'|'+owner+'|'+(value||'');if(!groups.has(k))groups.set(k,[line,mode,owner,value]);
         }
-        for(const [line,mode,owner,value] of groups.values())add(p,line,(mode==='write'?'← ':'→ ')+owner+(value?' · '+value:''),mode,cue.raw,'Exact member spelling, not resolved object identity');
+        for(const [line,mode,owner,value] of groups.values())add(p,line,(mode==='write'?'← ':mode==='invoke'?'↪ ':'→ ')+owner+(value?' · '+value:''),mode,cue.raw,'Exact member spelling, not resolved object identity');
         for(const d of a.dispatch)if(d.selector===cue.raw){
           add(p,d.line,'→ '+d.table,'dispatch',d.table,'Member selects indirect invocation');
           for(const table of a.tables.filter(x=>x.name===d.table))for(const e of table.entries)add(p,e.line,e.key+' → '+e.target,'binding',e.target,'Declared candidate dispatch target');
@@ -973,7 +996,7 @@
         for(const d of a.dispatch)if(d.table===cue.raw)add(p,d.line,'→ '+d.owner,'dispatch',d.table,'Indirect invocation');
       }
     }
-    const rank={definition:0,dispatch:1,binding:2,write:3,read:4};
+    const rank={definition:0,dispatch:1,binding:2,write:3,invoke:4,read:5};
     return out.sort((a,b)=>Number(a.path!==path)-Number(b.path!==path)||(rank[a.kind]??9)-(rank[b.kind]??9)||a.line-b.line||a.path.localeCompare(b.path));
   }
   function structuralCueMap(text,path,functions){
@@ -1014,7 +1037,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],blocks=sourceBlocks(masked,entry.path,structure,functions),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:16,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],blocks=sourceBlocks(masked,entry.path,structure,functions),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:17,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -1049,7 +1072,7 @@
   function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
   function scanCandidates(entries,scope,index,maxFiles=24,maxBytes=2000000){
  const prefix=scope?scope+'/':'',levels=new Map();let eligible=0;
- for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||(index.get(e.path)?.sourceScanned&&index.get(e.path)?.structureVersion===16))continue;eligible++;
+ for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||(index.get(e.path)?.sourceScanned&&index.get(e.path)?.structureVersion===17))continue;eligible++;
   const parts=e.path.slice(prefix.length).split('/'),depth=parts.length-1,group=parts.slice(0,-1).join('/');
   if(!levels.has(depth))levels.set(depth,new Map());const groups=levels.get(depth);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
  }
@@ -1077,7 +1100,7 @@
    try{
     const {obj,source}=await loadBlob(snap,e);if(run.cancel||snapshot!==snap)return;
     if(source==='cache')result.cacheHits++;
-    if(sourceIndex.get(e.path)?.structureVersion!==16){sourceIndex.set(e.path,indexFile(e,obj.text));refEpoch++;}result.done++;
+    if(sourceIndex.get(e.path)?.structureVersion!==17){sourceIndex.set(e.path,indexFile(e,obj.text));refEpoch++;}result.done++;
    }catch(err){result.failed.push({path:e.path,message:String(err?.message||err)});if(/HTTP (403|429)/.test(String(err?.message||err)))run.cancel=true;}
    run.active.delete(e.path);if(snapshot===snap){say('Scanning '+(result.done+result.failed.length)+'/'+result.planned+' · '+result.done+' indexed');renderNav();}
   }
@@ -1241,7 +1264,7 @@
     if(entry.mode==='120000'){current={entry,error:'Symlink; use native GitHub to inspect its target.'};renderReader();return;}
     try{const {obj,source}=await loadBlob(s,entry);
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===16?previous:indexFile(entry,obj.text);if(ix!==previous){sourceIndex.set(entry.path,ix);refEpoch++;if(ix.sourceScanned)void persistIndex(s);}
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===17?previous:indexFile(entry,obj.text);if(ix!==previous){sourceIndex.set(entry.path,ix);refEpoch++;if(ix.sourceScanned)void persistIndex(s);}
       if(jump?.nativeReference){const line=nativeReferenceLine(obj.text,jump.term,jump.nativeReference);log('native-ref-jump',{path:entry.path,term:jump.term,verifiedLine:line});jump=line?{line,term:jump.term}:null;}
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump&&/\.(md|markdown)$/i.test(entry.path))raw=true;if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
@@ -1294,6 +1317,7 @@
  const landmarks=allGlossary.filter(isLandmark),glossary=landmarks.length?landmarks:allGlossary,cueMap=structuralCueMap(f.text,f.entry.path,functions);
  const associations=f.associations||structuralAssociations(maskedSource(f.text,f.entry.path),f.entry.path,functions);
  const ownerByName=new Map(functions.map(u=>[u.name,u]));
+ const assignments=new Map(associations.fields.filter(x=>x[2]==='write'&&x[4]).map(x=>[x[0]+'|'+x[1],x[4]]));
  for(const d of associations.dispatch){const u=ownerByName.get(d.owner);if(u&&d.line>=u.start&&d.line<=u.end)cueMap.get(u.start)?.push({kind:'dispatch',raw:d.table,hits:[d.line],writes:[]});}
  for(const g of associations.guards){const u=ownerByName.get(g.owner);if(u&&g.line>=u.start&&g.line<=u.end)cueMap.get(u.start)?.push({kind:'guard',raw:g.condition,hits:[g.line],writes:[]});}
  const boundaries=new Set([0,lines.length]),nodes=new Map(),chunks=[],termButtons=[],legendButtons=[],keys=f.focusKinds||(f.focusKinds=[]);
@@ -1314,7 +1338,7 @@
  const overlaps=(a,b,r)=>a<=r[1]&&b>=r[0];
  let ranges=focusRanges(f,keys),gaps=[],layout=[],scheduled=false,lastVisible=[];
  const group=el('div',undefined,'overview-words beacon-map'),local=el('div',undefined,'local-beacons');let localSignature='';
- let activeScope=null,refSignature='',selectedCue=null,selectedRemote=null;
+ let activeScope=null,refSignature='',selectedCue=null,selectedRemote=null,effectEpoch=-1,effectCandidates=new Map();
  const scope=button('File scope',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');
  scope.className='beacon-scope';scope.disabled=true;
  const footerScope=button('',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');footerScope.className='footer-scope';footerScope.hidden=true;
@@ -1350,8 +1374,15 @@
    const u=beaconScope(functions,lastVisible);if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+'()':'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+'()'+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';b.dataset.scope=String(!!u&&u.name===t.raw);b.dataset.related=String(!!u&&!inView&&(u.refs||[]).some(([name])=>name===t.raw));}
    refreshRefs();
-   const structural=!!u&&cueMap.has(u.start),locals=!refLens&&discoveryVisible?(structural?visibleStructuralCues(cueMap.get(u.start),lastVisible):localBeacons(f.localBeacons||[],lastVisible,13).filter(t=>t.raw!==u?.name).slice(0,12)):[],signature=(structural?'struct:':'lex:')+locals.map(t=>t.label+':'+t.active+':'+t.line).join('|');
-   if(!refLens&&!selectedCue&&signature!==localSignature){localSignature=signature;local.replaceChildren();for(const t of locals){const b=button(t.label,()=>{if(structural&&['call','field','dispatch'].includes(t.kind)){selectedCue=t;selectedRemote=t.kind==='call'?definitionProbeURL(snapshot,f,t):null;refSignature='';refreshRefs();measure();}else jumpTo(t.line,t.raw);},(structural?'Structural syntax candidate · tap call/member/dispatch to explore':'Local lexical witness')+' · L'+t.line);b.dataset.inView=t.active?'yes':'near';if(structural)b.dataset.cue=t.kind;local.append(b);}if(structural&&!locals.length)local.append(el('span','No calls, member accesses or case labels in view','ref-label'));}if(!refLens&&!selectedCue)local.hidden=!discoveryVisible||!hasLocal;
+   if(effectEpoch!==refEpoch){
+     effectCandidates=new Map();for(const [p,ix] of sourceIndex)for(const d of ix.functions||[]){let list=effectCandidates.get(d.name);if(!list)effectCandidates.set(d.name,list=[]);list.push({path:p,effect:d.effect});}effectEpoch=refEpoch;
+   }
+   const structural=!!u&&cueMap.has(u.start),locals=!refLens&&discoveryVisible?(structural?visibleStructuralCues(cueMap.get(u.start),lastVisible):localBeacons(f.localBeacons||[],lastVisible,13).filter(t=>t.raw!==u?.name).slice(0,12)):[],signature=(structural?'struct:':'lex:')+locals.map(t=>{
+     if(t.kind==='field'&&assignments.has(t.raw+'|'+t.line))t.label=t.raw+' ← '+assignments.get(t.raw+'|'+t.line);
+     if(t.kind==='call'){const ds=effectCandidates.get(t.raw.split(/\.|->|::/).at(-1))||[],here=ds.filter(d=>d.path===f.entry.path),pick=here.length===1?here[0]:!here.length&&ds.length===1?ds[0]:null;if(pick?.effect)t.label+=' · '+(pick.path===f.entry.path?'':'? ')+pick.effect;}
+     return t.label+':'+t.active+':'+t.line;
+   }).join('|');
+   if(!refLens&&!selectedCue&&signature!==localSignature){localSignature=signature;local.replaceChildren();for(const t of locals){const b=button(t.label,()=>{if(structural&&['call','field','dispatch','guard'].includes(t.kind)){selectedCue=t;selectedRemote=t.kind==='call'?definitionProbeURL(snapshot,f,t):null;refSignature='';refreshRefs();measure();}else jumpTo(t.line,t.raw);},(structural?'Structural syntax candidate · tap call/member/dispatch to explore':'Local lexical witness')+' · L'+t.line);b.dataset.inView=t.active?'yes':'near';if(structural)b.dataset.cue=t.kind;local.append(b);}if(structural&&!locals.length)local.append(el('span','No calls, member accesses or case labels in view','ref-label'));}if(!refLens&&!selectedCue)local.hidden=!discoveryVisible||!hasLocal;
    for(const {b,rs} of legendButtons)b.dataset.inView=String(rs.some(r=>lastVisible.some(x=>overlaps(r.start,r.end,x))));
  }
  function refreshRefs(){
@@ -1382,7 +1413,7 @@
  function paintAssociation(){
    const t=selectedCue;if(!t)return;
    const sigBase='association|'+refEpoch+'|'+t.kind+'|'+t.raw+'|'+t.line;
-   if(!t.neighbors||t.neighborEpoch!==refEpoch){t.neighbors=associationNeighbors(sourceIndex,f.entry.path,t);t.neighborEpoch=refEpoch;}
+   if(!t.neighbors||t.neighborEpoch!==refEpoch){const owner=functions.find(u=>u.start<=t.line&&u.end>=t.line);t.neighbors=associationNeighbors(sourceIndex,f.entry.path,t,cueMap.get(owner?.start)||[]);t.neighborEpoch=refEpoch;}
    const candidates=t.neighbors,localDef=candidates.filter(x=>x.kind==='definition'&&x.path===f.entry.path);
    const remote=selectedRemote&&localDef.length!==1?nativeRefState(snapshot,f,t,()=>{if(current===f&&selectedCue===t&&shown&&local.isConnected){refSignature='';paintAssociation();}},selectedRemote):{status:'local'};
    const sig=sigBase+'|'+remote.status;if(sig===refSignature)return;refSignature=sig;
@@ -1393,9 +1424,15 @@
    local.append(button('‹ '+t.raw,()=>{reset();update();measure();},'Return to local cues'));
    local.append(button('L'+t.line,()=>jumpTo(t.line,t.raw),'Original evidence'));
    const jump=n=>{reset();if(n.path===f.entry.path){jumpTo(n.line,n.term);return;}const e=snapshot.entries.find(x=>x.path===n.path&&x.type==='blob');if(e)openFile(e,{line:n.line,term:n.term});};
-   for(const n of candidates.slice(0,14))local.append(button(n.label,()=>jump(n),n.detail+' · '+n.path+':'+n.line));
+   for(const n of candidates.slice(0,14)){
+     // A declared table/binding target with a unique same-file body can be followed
+     // directly; keep the initializer available as a separate source witness.
+     const defs=n.kind==='binding'?(sourceIndex.get(n.path)?.functions||[]).filter(u=>u.name===n.term):[];
+     const b=button(n.label,()=>jump(defs.length===1?{...n,line:defs[0].start}:n),n.detail+' · '+n.path+':'+n.line+(defs.length===1?' · tap for definition':''));
+     local.append(b);if(defs.length===1)local.append(button('L'+n.line,()=>jump(n),'Binding witness · '+n.path+':'+n.line));
+   }
    for(const n of remote.groups||[]){if(candidates.some(x=>x.kind==='definition'&&x.path===n.path))continue;local.append(button('↓ '+n.path.split('/').pop(),()=>{const e=snapshot.entries.find(x=>x.path===n.path&&x.type==='blob');if(e)openFile(e,{line:1,term:selectedRemote.name,nativeReference:n.positions});},'GitHub definition candidate · '+remote.backend+' · '+n.path));if(local.children.length>24)break;}
-   const n=candidates.length,coverage=t.kind==='field'?' · exact spelling / indexed files':t.kind==='dispatch'?' · declared candidates / current file':' · name candidates';
+   const n=candidates.length,coverage=t.kind==='field'?' · exact spelling / indexed files':t.kind==='dispatch'?' · declared candidates / current file':t.kind==='guard'?' · braced body / syntactic evidence':' · name candidates';
    local.append(el('span',n+' local'+coverage+(remote.status==='loading'?' · GitHub…':remote.status==='ready'?' · '+remote.groups.length+' GitHub files':remote.status==='error'?' · GitHub unavailable':''),'ref-label'));
  }
  refRefresh=refreshRefs;
