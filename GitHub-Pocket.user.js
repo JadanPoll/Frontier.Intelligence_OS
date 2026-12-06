@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.34
+// @version      0.4.35
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.34', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.35', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -63,7 +63,7 @@
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
   .related button{font-size:12px;min-height:32px;max-width:100%;overflow-wrap:anywhere}
   .report{position:absolute;inset:10% 5%;display:flex;flex-direction:column;gap:7px;background:#fff;border:1px solid #aab5c1;border-radius:10px;padding:10px;box-shadow:0 8px 50px #0003;z-index:2}
-  .folder-actions{display:flex;flex:0 0 auto;align-items:center;gap:2px;padding-right:4px}.folder-actions button{width:32px;min-width:32px;min-height:34px;padding:0;border:0;background:transparent;font-size:18px;color:#687482;line-height:1}.folder-actions button:focus-visible{outline:2px solid #2563a5}.folder-path-label{flex:1;min-width:0;overflow-wrap:anywhere}.folder-actions button.saved-mark{border-radius:5px}.saved-list{overflow:auto;flex:1;min-height:0}.saved-row{display:flex;gap:5px;align-items:center;border-bottom:1px solid #edf0f3;padding:6px 0}.saved-row .saved-open{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.saved-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#586675}.saved-mark{color:#a66c00!important;background:#fff5d9!important}.context-options{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.context-options input{width:7em}.report textarea{flex:1;min-height:0;font:12px monospace;white-space:pre}
+  .local-beacons select{max-width:150px;height:25px;padding:1px 4px;font-size:13px;flex:0 0 auto}.folder-actions{display:flex;flex:0 0 auto;align-items:center;gap:2px;padding-right:4px}.folder-actions button{width:32px;min-width:32px;min-height:34px;padding:0;border:0;background:transparent;font-size:18px;color:#687482;line-height:1}.folder-actions button:focus-visible{outline:2px solid #2563a5}.folder-path-label{flex:1;min-width:0;overflow-wrap:anywhere}.folder-actions button.saved-mark{border-radius:5px}.saved-list{overflow:auto;flex:1;min-height:0}.saved-row{display:flex;gap:5px;align-items:center;border-bottom:1px solid #edf0f3;padding:6px 0}.saved-row .saved-open{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.saved-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#586675}.saved-mark{color:#a66c00!important;background:#fff5d9!important}.context-options{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.context-options input{width:7em}.report textarea{flex:1;min-height:0;font:12px monospace;white-space:pre}
   @media(max-width:650px){.body{grid-template-columns:1fr;grid-template-rows:minmax(100px,35%) minmax(0,1fr)}.bar{gap:4px}button{padding:7px}.content{padding:10px}}
   `;
   root.append(css);
@@ -1132,6 +1132,7 @@
     const vhdl=/\.vhdl?$/i.test(path),lines=text.split('\n'),scopes=[],blocks=[],defs=[],refs=[],cues=[],ports=[],bindings=[],signals=[],includes=[];
     const norm=n=>vhdl?n.toLowerCase():n,unitKey=n=>(vhdl?'vhdl:':'rtl:')+norm(n);
     const clean=(vhdl?text.replace(/"(?:[^"]|"")*"|'[^'\n]'|--[^\n]*/g,m=>m.replace(/[^\n]/g,' ')):text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"/g,m=>m.replace(/[^\n]/g,' '))).split('\n');
+    if(!vhdl){let continuation=false;for(let i=0;i<clean.length;i++){const directive=continuation||/^\s*\x60(?:define|undef|ifdef|ifndef|elsif|else|endif|include|timescale|default_nettype|resetall|celldefine|endcelldefine|pragma|line)\b/.test(clean[i]);continuation=directive&&/\\\s*$/.test(clean[i]);if(directive)clean[i]=' ';else clean[i]=clean[i].replace(/\x60[A-Za-z_]\w*/g,'0');}}
     const source=clean.join('\n'),tokens=[];let line=1,at=0;
     const tokenRe=vhdl?/[A-Za-z_]\w*|<=|:=|=>|\/=|>=|\d+|[^\s]/g:/\d*'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+|'[01xXzZ]|[A-Za-z_$][\w$]*|<=|>=|==|!=|&&|\|\||\d+|[^\s]/g;
     for(const m of source.matchAll(tokenRe)){for(let j=at;j<m.index;j++)if(source[j]==='\n')line++;at=m.index+m[0].length;tokens.push({v:m[0],n:norm(m[0]),line});}
@@ -1160,7 +1161,8 @@
         if(vhdl&&n(i)==='end'&&(n(i+1)===u.kind||n(i+1)===norm(u.name)||n(i+1)===norm(u.entity))){stop=semi(i,limit);if(stop>=limit)stop=i;break;}
       }
       const start=ln(u.i),end=ln(stop),owner=u.entity||u.name,unit=unitKey(owner),localKey=name=>'signal:'+path+':'+norm(owner)+':'+norm(name),known=new Map(),declarationTokens=new Set(),instanceTokens=new Set(),writeTokens=new Set(),boundTokens=new Set();
-      const register=(i,mode,category='signal',implicit=false)=>{const t=tokens[i];if(!id(t)||keyword.has(t.n))return;const key=localKey(t.v),old=known.get(t.n);if(!old||old.implicit&&!implicit)known.set(t.n,{name:t.v,key,line:t.line,mode,category,implicit});if(!implicit){declarationTokens.add(i);if(mode)ports.push({unit,name:t.v,n:t.n,mode,line:t.line,key});defs.push({key,name:t.v,line:t.line,direction:'definition'});}};
+      if(vhdl&&u.kind==='architecture')for(const t of signals)if(t.unit===unit&&t.mode)known.set(norm(t.name),{name:t.name,key:t.key,line:t.line,mode:t.mode,category:t.category,implicit:false,inherited:true});
+      const register=(i,mode,category='signal',implicit=false)=>{const t=tokens[i];if(!id(t)||keyword.has(t.n))return;const key=localKey(t.v),old=known.get(t.n);if(!old||old.implicit&&!implicit||mode&&!old.mode)known.set(t.n,{name:t.v,key,line:t.line,mode,category,implicit});if(!implicit){declarationTokens.add(i);if(mode)ports.push({unit,name:t.v,n:t.n,mode,line:t.line,key});defs.push({key,name:t.v,line:t.line,direction:'definition'});}};
       if(u.kind!=='fragment'){addScope(u.name,u.kind,start,end,'type',unit,{container:true,entity:u.entity});if(u.kind!=='architecture')defs.push({key:unit,name:u.name,line:start});cue(u.kind+' '+u.name,start,unit,owner,{rank:10});}
       if(vhdl){
         for(let i=u.i;i<=stop;i++){
@@ -1198,7 +1200,7 @@
           let j=i+1;if(n(j)==='#'&&pairs.has(j+1))j=pairs.get(j+1)+1;if(id(tokens[j])&&!keyword.has(n(j))&&pairs.has(j+1)&&n(pairs.get(j+1)+1)===';'){target=tokens[i].v;instance=tokens[j].v;a=j+2;b=pairs.get(j+1);}
         }
         if(!target||a<0)continue;
-        const key=unitKey(target);refs.push({key,line:ln(i),owner:instance});cue(target+' → '+instance,ln(i),key,owner,{rank:9});addScope(instance,'Instance',ln(i),ln(b),'data');
+        const key=unitKey(target);refs.push({key,line:ln(i),owner:instance});cue(target+' → '+instance,ln(i),key,owner,{rank:9});addScope(instance,'Instance',ln(i),ln(b),'data',key);
         for(let j=i;j<=b;j++)instanceTokens.add(j);
         for(const [p,q] of split(a,b,',')){
           let formal='',from=p,to=q;
@@ -1218,7 +1220,7 @@
         if([')',']'].includes(n(a))){let j=a-1;while(j>=Math.max(u.i,a-150)&&pairs.get(j)!==a)j--;if(j>=u.i)a=j-1;}
         if(n(a)==='}'&&!vhdl){let j=a-1;while(j>=Math.max(u.i,a-150)&&pairs.get(j)!==a)j--;if(j>=u.i){for(const [p,q] of split(j+1,a,','))if(id(tokens[p])){if(!known.has(n(p)))register(p,'','assignment',true);writeTokens.add(p);}blocks.push({kind:'data',start:ln(j),end:ln(semi(i,stop+1))});}continue;}
         // Reject comparisons in if/case/loop condition parentheses.
-        let conditional=false;for(let j=Math.max(u.i,i-160);j<i;j++)if(pairs.get(j)>i&&['if','elsif','while','for','case','casex','casez','assert'].includes(n(j-1))){conditional=true;break;}if(conditional||!id(tokens[a])||keyword.has(n(a)))continue;
+        let conditional=false;for(let j=Math.max(u.i,i-160);j<i;j++)if(pairs.get(j)>i&&['if','elsif','while','for','case','casex','casez','assert'].includes(n(j-1))){conditional=true;break;}if(vhdl)for(let j=i-1;j>=Math.max(u.i,i-200);j--){if([';','then','loop','begin','=>'].includes(n(j)))break;if(['if','elsif','while','when','assert'].includes(n(j))){conditional=true;break;}}if(conditional||!id(tokens[a])||keyword.has(n(a)))continue;
         if(vhdl&&n(a-1)==='.')a-=2; // record-field write refers to its declared base
         if(!id(tokens[a])||keyword.has(n(a)))continue;
         if(!known.has(n(a)))register(a,'','assignment',true);
@@ -1233,22 +1235,25 @@
       }
       for(const t of known.values()){
         const ownRefs=refs.filter(x=>x.key===t.key);
-        signals.push({...t,unit,owner,count:counts.get(t.key)||0,occurrences:[...new Set([t.line,...ownRefs.map(x=>x.line)])]});
-        if(!t.implicit)cue((t.mode||t.category)+' '+t.name,t.line,t.key,owner,{rank:4});
+        const existing=signals.find(x=>x.key===t.key);const record={...t,unit,owner,count:(existing?.count||0)+(counts.get(t.key)||0),occurrences:[...new Set([t.line,...ownRefs.map(x=>x.line)])]};if(existing)Object.assign(existing,record);else signals.push(record);
+        if(!t.implicit&&!t.inherited)cue((t.mode||t.category)+' '+t.name,t.line,t.key,owner,{rank:4});
         for(const x of ownRefs)if(x.direction==='read')cue(t.name,x.line,t.key,owner,{rank:2});
       }
       if(!vhdl)for(let i=start-1;i<end;i++){const m=lines[i]?.match(/^\s*\x60include\s+"([^"]+)"/);if(m)includes.push({path:m[1],unit,owner,line:i+1});}
     }
     // File-wide fingerprints favor named design units, instantiated components, and recurrent nontrivial signals.
     const overview=[],seen=new Set();const add=(raw,label,line,occurrences,key,weight)=>{if(seen.has(key||raw))return;seen.add(key||raw);overview.push({raw,label,line,occurrences,key,term:raw.toLowerCase(),kind:'identifier',evidence:'object',exact:true,count:occurrences.length,weight});};
-    for(const u of scopes.filter(x=>x.container))add(u.name,u.name,u.start,[u.start],u.key,100);
-    for(const u of scopes.filter(x=>x.label==='Instance'))add(u.name,u.name,u.start,[u.start],'instance:'+u.start,30);
-    const score=t=>Math.min(t.count,30)+(t.implicit?0:5)+(t.mode?2:0)-(/^(?:clk|clock|rst|reset|resetn)$/i.test(t.name)?10:0);
-    for(const t of signals.filter(x=>x.count>1||x.mode).sort((a,b)=>score(b)-score(a)).slice(0,12))add(t.name,t.name,t.line,t.occurrences,t.key,20+score(t));
-    for(const u of scopes.filter(x=>x.process).slice(0,5))add(u.name,u.label,u.start,[u.start],'process:'+u.start,15);
+    const containers=scopes.filter(x=>x.container);
+    for(const u of containers)add(u.name,u.name,u.start,[u.start],u.key,100);
+    const instances=scopes.filter(x=>x.label==='Instance'),instanceLimit=Math.min(5,Math.max(2,Math.floor((18-containers.length)/3)));
+    for(const u of instances.filter((x,i)=>i===0||instances[i-1].key!==x.key).slice(0,instanceLimit))add(u.name,u.name,u.start,[u.start],null,45);
+    const score=t=>Math.min(t.count,24)+(t.implicit?0:7)+(t.mode?5:0)+(/(?:valid|ready|req|ack|state|enable|stall|busy|done|reset|rst|addr|data|ctrl)(?:_|$)/i.test(t.name)?6:0)-(/^(?:i|j|k|x|y|z|tmp|temp|clk|clock)$/i.test(t.name)?12:0);
+    const ranked=signals.filter(x=>x.count>1||x.mode).sort((a,b)=>score(b)-score(a));
+    const groups=new Map();for(const t of ranked){const stem=t.name.toLowerCase().split('_')[0],count=groups.get(stem)||0;if(count>=3)continue;groups.set(stem,count+1);add(t.name,t.name,t.line,t.occurrences,t.key,35+score(t));if(overview.length>=Math.max(15,containers.length+instanceLimit))break;}
+    const processKinds=new Set();for(const u of scopes.filter(x=>x.process)){if(processKinds.has(u.label))continue;processKinds.add(u.label);add(u.name,u.label,u.start,[u.start],null,15);if(processKinds.size>=3)break;}
     const selected=overview.sort((a,b)=>b.weight-a.weight||a.line-b.line).slice(0,18).sort((a,b)=>a.line-b.line);
     scopes.sort((a,b)=>a.start-b.start||a.end-b.end);blocks.sort((a,b)=>a.start-b.start||a.end-b.end);
-    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:21,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
+    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:22,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
   }
   function rtlRelations(index,path,key){
     const file=index.get(path),out=[],seen=new Set(),add=(p,line,label,direction)=>{const k=[p,line,direction,label].join('|');if(!seen.has(k)){seen.add(k);out.push({path:p,line,label,direction});}};
@@ -1256,18 +1261,19 @@
     if(!key.startsWith('signal:')){for(const [p,x] of index){if(x.domain!=='rtl')continue;for(const d of x.defs||[])if(d.key===key)add(p,d.line,d.name,'definition');for(const d of x.refs||[])if(d.key===key)add(p,d.line,d.owner,'use');}return out;}
     const signal=file.signals?.find(x=>x.key===key);if(!signal)return out;
     const portMatches=(unit,name)=>{const out=[];for(const [p,x] of index){if(x.domain!=='rtl')continue;for(const t of x.ports||[])if(t.unit===unit&&t.n===name)out.push({path:p,...t});for(const h of x.includes||[])if(h.unit===unit){const candidates=[h.path,p.split('/').slice(0,-1).concat(h.path).join('/')],inc=candidates.map(q=>[q,index.get(q)]).find(([,y])=>y?.ports?.some(t=>t.n===name));if(inc)for(const t of inc[1].ports.filter(t=>t.n===name))out.push({path:inc[0],...t,unit});}}return out;};
-    const ownNames=new Set([key]);
-    for(const t of portMatches(signal.unit,file.vhdl?signal.name.toLowerCase():signal.name)){add(t.path,t.line,t.mode+' '+t.name,'definition');ownNames.add(t.key);}
+    const ownNames=new Set([key]),units=new Set([signal.unit]);
+    for(const [p,x] of index)for(const h of x.includes||[])if([h.path,p.split('/').slice(0,-1).concat(h.path).join('/')].includes(path))units.add(h.unit);
+    for(const unit of units)for(const t of portMatches(unit,file.vhdl?signal.name.toLowerCase():signal.name)){add(t.path,t.line,t.mode+' '+t.name,'definition');ownNames.add(t.key);}
     for(const [p,x] of index){if(x.domain!=='rtl')continue;for(const d of x.defs||[])if(ownNames.has(d.key))add(p,d.line,d.name,'definition');for(const d of x.refs||[])if(ownNames.has(d.key))add(p,d.line,d.owner,d.direction||'read');
       for(const b of x.bindings||[]){
         if(ownNames.has(b.actual)){const matches=portMatches(b.unit,b.formal),modes=[...new Set(matches.map(t=>t.mode))],mode=modes.length===1?modes[0]:'';const direction=['output','out','buffer'].includes(mode)?'driver':['input','in'].includes(mode)?'read':'connection';add(p,b.line,b.instance+'.'+b.formal,direction);for(const t of matches)add(t.path,t.line,b.instance+'.'+t.name,'connection');}
-        if(b.unit===signal.unit&&b.formal===(file.vhdl?signal.name.toLowerCase():signal.name))add(p,b.line,b.instance+'.'+b.formal+' ↔ '+b.name,'connection');
+        if(units.has(b.unit)&&b.formal===(file.vhdl?signal.name.toLowerCase():signal.name))add(p,b.line,b.instance+'.'+b.formal+' ↔ '+b.name,'connection');
       }
     }return out;
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return expertDomain(path)==='rtl'?21:expertDomain(path)?19:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return expertDomain(path)==='rtl'?22:expertDomain(path)?19:/\.cc$/i.test(path)?20:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1686,7 +1692,8 @@
        const search=name=>window.open('https://github.com/search?type=code&q='+encodeURIComponent('repo:'+snapshot.repo+' "'+name+'"'),'_blank','noopener,noreferrer');
        if(refLens&&active?.key){
          const related=rtlRelations(sourceIndex,f.entry.path,active.key),signal=active.key.startsWith('signal:');
-         local.append(el('span',signal?'Signal · '+(active.raw||active.name||active.label):'Design unit · '+active.name,'ref-label'));
+         const picker=el('select');picker.setAttribute('aria-label','Inspect signal in current design unit');picker.title='Choose any indexed signal in this design unit';picker.append(new Option('Signal…',''));for(const t of (f.signals||[]).filter(t=>!u||t.unit===u.key).sort((a,b)=>a.name.localeCompare(b.name)))picker.append(new Option(t.name,t.key));picker.value=signal?active.key:'';picker.onchange=()=>{const t=f.signals.find(x=>x.key===picker.value);rtlSelected=t||null;localSignature='';update();};local.append(picker);
+         local.append(el('span',signal?'Signal · '+(active.raw||active.name||active.key.split(':').at(-1)):'Design unit · '+(active.name||active.raw||active.key.split(':').at(-1)),'ref-label'));
          for(const [kind,label,prefix] of [['definition','Declaration','↗ '],['driver','Drivers','↑ '],['read','Reads','↓ '],['use','Instances','↑ '],['connection','Connections','↔ ']]){
            const hits=related.filter(d=>d.direction===kind);if(!hits.length)continue;local.append(el('span',label+' '+hits.length,'ref-label'));
            for(const d of hits.slice(0,8)){const b=button(prefix+(d.path===f.entry.path?'L'+d.line:d.path.split('/').pop()+':'+d.line)+' · '+d.label,()=>jump(d.path,d.line,d.label),'Static witness · '+d.path+':'+d.line);b.dataset.direction=kind==='driver'||kind==='use'?'up':kind==='read'?'down':'native';local.append(b);}
