@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.17
+// @version      0.4.18
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.17', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.18', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -99,17 +99,19 @@
     return {repo:m[1].replace(/\.git$/,''),ref:m[2]||'',key:m[1].replace(/\.git$/,'').toLowerCase()+'@'+(m[2]||'')};
   }
   function nativeRepo(){const m=location.pathname.match(/^\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)(?:\/|$)/);const meta=document.querySelector('meta[name="current-repo-nwo"]')?.content;return m&&meta&&meta.toLowerCase()===m[1].toLowerCase()?meta:'';}
-  function openPanel(){if(shown)return;shown=true;panel.hidden=false;launcher.hidden=true;if(!snapshot&&!busy){const p=nativeRepo();if(p){repoInput.value=p;openRepo(p);}else if(!repoInput.value&&recent.length){repoInput.value=recent[0].input;openRepo(repoInput.value);}}}
-  function closePanel(){shown=false;menu.open=false;panel.hidden=true;launcher.hidden=false;}
+  function openPanel(){if(shown)return;shown=true;panel.hidden=false;launcher.hidden=true;refRefresh?.();if(!snapshot&&!busy){const p=nativeRepo();if(p){repoInput.value=p;openRepo(p);}else if(!repoInput.value&&recent.length){repoInput.value=recent[0].input;openRepo(repoInput.value);}}}
+  function closePanel(){shown=false;cancelNativeRef();menu.open=false;panel.hidden=true;launcher.hidden=false;}
   window.addEventListener('keydown',e=>{if(shown&&e.key==='Escape')closePanel();});
   const dbPromise=new Promise(resolve=>{
     try{const req=indexedDB.open('github-pocket-v1',2);req.onupgradeneeded=()=>{const db=req.result;for(const n of ['repos','blobs','indexes'])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:'key'});};req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};req.onerror=()=>{storageWarning='unavailable';log('cache-error',{message:String(req.error)});resolve(null);};req.onblocked=()=>{storageWarning='blocked';resolve(null);};}
     catch(e){storageWarning='unavailable';log('cache-error',{message:String(e)});resolve(null);}
   });
   const memory={repos:new Map(),blobs:new Map(),indexes:new Map()};
-  async function cacheGet(store,key){if(memory[store].has(key))return memory[store].get(key);const db=await dbPromise;if(!db)return null;return new Promise(resolve=>{try{const r=db.transaction(store).objectStore(store).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>{log('cache-read-error',{store});resolve(null);};}catch(e){log('cache-read-error',{store,message:String(e)});resolve(null);}});}
+  const cacheStats={memoryHits:0,diskHits:0,blobShared:0,blobNetwork:0,refHits:0,refRestored:0,refNetwork:0,refSuperseded:0};
+  function rememberCache(store,record){const m=memory[store],max=store==='repos'?12:store==='indexes'?18:60;m.delete(record.key);m.set(record.key,record);while(m.size>max)m.delete(m.keys().next().value);return record;}
+  async function cacheGet(store,key){if(memory[store].has(key)){cacheStats.memoryHits++;return rememberCache(store,memory[store].get(key));}const db=await dbPromise;if(!db)return null;return new Promise(resolve=>{try{const r=db.transaction(store).objectStore(store).get(key);r.onsuccess=()=>{if(r.result)cacheStats.diskHits++;resolve(r.result?rememberCache(store,r.result):null);};r.onerror=()=>{log('cache-read-error',{store});resolve(null);};}catch(e){log('cache-read-error',{store,message:String(e)});resolve(null);}});}
   async function cachePut(store,record){
-    const max=store==='repos'?12:store==='indexes'?18:60,m=memory[store];m.set(record.key,record);while(m.size>max)m.delete(m.keys().next().value);
+    const max=store==='repos'?12:store==='indexes'?18:240;rememberCache(store,record);
     const db=await dbPromise;if(!db)return;
     try{await new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite'),os=tx.objectStore(store);os.put(record);const r=os.getAllKeys();r.onsuccess=()=>{if(r.result.length<=max)return;const old=os.openCursor();const list=[];old.onsuccess=()=>{const c=old.result;if(c){list.push([c.primaryKey,c.value.saved||0]);c.continue();}else{list.sort((a,b)=>a[1]-b[1]);for(const [k] of list.slice(0,Math.max(0,list.length-max)))os.delete(k);}};};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('cache aborted'));});}
     catch(e){storageWarning='write failed; memory only';log('cache-write-error',{store,message:String(e)});}
@@ -128,6 +130,17 @@
     return String(result.text);
   }
   async function json(url){return JSON.parse(await request(url));}
+  const blobJobs=new Map();
+  function loadBlob(s,e){
+    const key=s.repo.toLowerCase()+'/'+e.sha;
+    if(blobJobs.has(key)){cacheStats.blobShared++;return blobJobs.get(key);}
+    const job=(async()=>{
+      const old=await cacheGet('blobs',key);if(old)return {obj:old,source:'cache'};
+      cacheStats.blobNetwork++;const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(e.path));
+      if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');
+      const obj={key,text,saved:Date.now()};void cachePut('blobs',obj);return {obj,source:'network'};
+    })();blobJobs.set(key,job);job.then(()=>blobJobs.delete(key),()=>blobJobs.delete(key));return job;
+  }
   const pathURL=p=>p.split('/').map(encodeURIComponent).join('/');
   // Explicit experiment, not a supported API contract or a resolved graph.
   function nativeSymbolShape(root){
@@ -205,8 +218,14 @@
     }catch(e){result.error=String(e.message||e);return result;}
     finally{clearTimeout(timer);result.ms=Math.round(performance.now()-started);}
   }
-  const nativeRefCache=new Map();let nativeRefJob=null;
-  function cancelNativeRef(){if(nativeRefJob){clearTimeout(nativeRefJob.timer);nativeRefJob.ctl.abort();nativeRefJob=null;}}
+  const nativeRefCache=new Map();let nativeRefJob=null,nativeRefPending=null,nativeRefWake=null,nativeRefBackoff=0;
+  const nativeRefViewer=document.querySelector('meta[name="user-login"]')?.content||'',nativeRefStorage='github-pocket-native-refs-v1:'+nativeRefViewer;
+  function rememberNativeRef(key,result,persist=true){
+    nativeRefCache.delete(key);nativeRefCache.set(key,result);while(nativeRefCache.size>128)nativeRefCache.delete(nativeRefCache.keys().next().value);
+    if(persist&&nativeRefViewer&&result.status==='ready')try{sessionStorage.setItem(nativeRefStorage,JSON.stringify([...nativeRefCache].filter(([,v])=>v.status==='ready'&&v.expires>Date.now())));}catch(e){log('native-ref-cache-write-error',{message:String(e)});}
+  }
+  if(nativeRefViewer)try{const rows=JSON.parse(sessionStorage.getItem(nativeRefStorage)||'[]');if(Array.isArray(rows))for(const [key,v] of rows.slice(-128))if(typeof key==='string'&&key.startsWith('https://github.com/')&&v?.status==='ready'&&Array.isArray(v.groups)&&v.expires>Date.now()){rememberNativeRef(key,v,false);cacheStats.refRestored++;}}catch(e){log('native-ref-cache-read-error',{message:String(e)});}
+  function cancelNativeRef(){if(nativeRefPending){clearTimeout(nativeRefPending.timer);nativeRefPending=null;cacheStats.refSuperseded++;}nativeRefWake=null;}
   function nativeRefGroups(rows,s,path){
     const known=new Set(s.entries.filter(x=>x.type==='blob').map(x=>x.path)),groups=new Map();
     for(const x of rows){
@@ -228,29 +247,41 @@
     }
     const hits=[];for(let i=1;i<=lines.length;i++)if(has(i)){hits.push(i);if(hits.length>1)return null;}return hits[0]||null;
   }
+  let nativeRefFocus=null;
   function nativeRefState(s,f,u,notify){
-    const request=u&&s&&shown?referenceProbeURL(s,f,u):null;
-    if(!request){cancelNativeRef();return {status:'unsupported'};}
+    if(!u||!s||!shown){cancelNativeRef();return {status:'unsupported'};}
+    if(nativeRefFocus?.s!==s||nativeRefFocus.f!==f||nativeRefFocus.u!==u)nativeRefFocus={s,f,u,request:referenceProbeURL(s,f,u)};
+    const request=nativeRefFocus.request;if(!request){cancelNativeRef();return {status:'unsupported'};}
     const key=request.url,cached=nativeRefCache.get(key);
-    if(cached){if(nativeRefJob&&nativeRefJob.key!==key)cancelNativeRef();return cached;}
-    if(nativeRefJob?.key===key)return {status:'loading'};
-    cancelNativeRef();
-    const ctl=new AbortController(),job={key,ctl,timer:null};nativeRefJob=job;
-    job.timer=setTimeout(async()=>{
+    if(cached&&cached.expires>Date.now()){cancelNativeRef();rememberNativeRef(key,cached,false);cacheStats.refHits++;return cached;}
+    if(cached)nativeRefCache.delete(key);
+    if(nativeRefBackoff>Date.now()){cancelNativeRef();return {status:'error',error:'GitHub rate limited; automatic lookups temporarily paused'};}
+    nativeRefWake=notify;
+    if(nativeRefJob?.key===key){if(nativeRefPending){clearTimeout(nativeRefPending.timer);nativeRefPending=null;}return {status:'loading'};}
+    if(nativeRefPending?.key===key)return {status:'loading'};
+    if(nativeRefPending){clearTimeout(nativeRefPending.timer);cacheStats.refSuperseded++;}
+    const pending={key,timer:null,run:null};nativeRefPending=pending;
+    pending.run=async()=>{
+      if(nativeRefPending!==pending||nativeRefJob)return;
+      nativeRefPending=null;const ctl=new AbortController(),job={key};nativeRefJob=job;
       const t=performance.now(),timeout=setTimeout(()=>ctl.abort(),12000);let result;
+      cacheStats.refNetwork++;
       try{
         const response=await fetch(key,{headers:{Accept:'application/json'},credentials:'same-origin',signal:ctl.signal});
-        if(!response.ok)throw Error('HTTP '+response.status);
+        if(!response.ok){if([403,429].includes(response.status))nativeRefBackoff=Date.now()+60000;throw Error('HTTP '+response.status);}
         if(new URL(response.url).origin!==location.origin)throw Error('Unexpected response origin');
         const data=await response.json();if(!Array.isArray(data.payload))throw Error('Unrecognized reference payload');
-        result={status:'ready',backend:data.backend||'unknown',groups:nativeRefGroups(data.payload.flat(1),s,f.entry.path)};
-      }catch(e){result={status:'error',error:String(e.message||e)};}
+        const groups=nativeRefGroups(data.payload.flat(1),s,f.entry.path),backend=data.backend||'unknown';
+        result={status:'ready',backend,groups,expires:Date.now()+(groups.length?(backend.startsWith('ALEPH_PRECISE')?86400000:1800000):300000)};
+      }catch(e){result={status:'error',error:String(e.message||e),expires:Date.now()+60000};}
       finally{clearTimeout(timeout);}
-      if(nativeRefJob!==job)return;nativeRefJob=null;
-      nativeRefCache.set(key,result);if(nativeRefCache.size>128)nativeRefCache.delete(nativeRefCache.keys().next().value);
+      nativeRefJob=null;rememberNativeRef(key,result);
       log('native-ref-lookup',{path:f.entry.path,name:u.name,status:result.status,backend:result.backend,files:result.groups?.length,unindexed:result.groups?.filter(x=>!sourceIndex.has(x.path)).length,error:result.error,ms:Math.round(performance.now()-t)});
-      notify();
-    },450);
+      const wake=nativeRefWake;if(wake)wake();
+      // A pending focus may have completed its debounce while the active request ran.
+      if(nativeRefPending?.due<=Date.now()&&!nativeRefJob)nativeRefPending.run();
+    };
+    pending.due=Date.now()+450;pending.timer=setTimeout(pending.run,450);
     return {status:'loading'};
   }
   let nativeProbe=null,probeRunning=false;
@@ -942,15 +973,9 @@
   while(!run.cancel&&snapshot===snap&&next<plan.files.length){
    const e=plan.files[next++];run.active.add(e.path);if(snapshot===snap)renderNav();
    try{
-    const key=snap.repo.toLowerCase()+'/'+e.sha;let obj=await cacheGet('blobs',key);
-    if(run.cancel||snapshot!==snap)return;
-    if(obj)result.cacheHits++;else{
-     const text=await request(RAW+pathURL(snap.repo)+'/'+snap.commit+'/'+pathURL(e.path));
-     if(run.cancel||snapshot!==snap)return;
-     if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Unsupported source');
-     obj={key,text,saved:Date.now()};void cachePut('blobs',obj);
-    }
-    sourceIndex.set(e.path,indexFile(e,obj.text));refEpoch++;result.done++;
+    const {obj,source}=await loadBlob(snap,e);if(run.cancel||snapshot!==snap)return;
+    if(source==='cache')result.cacheHits++;
+    if(sourceIndex.get(e.path)?.structureVersion!==15){sourceIndex.set(e.path,indexFile(e,obj.text));refEpoch++;}result.done++;
    }catch(err){result.failed.push({path:e.path,message:String(err?.message||err)});if(/HTTP (403|429)/.test(String(err?.message||err)))run.cancel=true;}
    run.active.delete(e.path);if(snapshot===snap){say('Scanning '+(result.done+result.failed.length)+'/'+result.planned+' · '+result.done+' indexed');renderNav();}
   }
@@ -1112,10 +1137,9 @@
     if(!snapshot)return;const s=snapshot,g=generation,f=++fileGeneration,t=performance.now();current={entry,text:null,loading:true};atlasMode=false;raw=false;renderNav();renderReader();
     if(entry.size!==null&&entry.size>FILE_LIMIT){current={entry,error:'File exceeds '+FILE_LIMIT+' bytes. Open native GitHub.'};renderReader();return;}
     if(entry.mode==='120000'){current={entry,error:'Symlink; use native GitHub to inspect its target.'};renderReader();return;}
-    try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
+    try{const {obj,source}=await loadBlob(s,entry);
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===15?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);refEpoch++;if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===15?previous:indexFile(entry,obj.text);if(ix!==previous){sourceIndex.set(entry.path,ix);refEpoch++;if(ix.sourceScanned)void persistIndex(s);}
       if(jump?.nativeReference){const line=nativeReferenceLine(obj.text,jump.term,jump.nativeReference);log('native-ref-jump',{path:entry.path,term:jump.term,verifiedLine:line});jump=line?{line,term:jump.term}:null;}
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump&&/\.(md|markdown)$/i.test(entry.path))raw=true;if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
@@ -1228,7 +1252,7 @@
    const u=activeScope;
    refToggle.disabled=!u&&!refLens;refToggle.setAttribute('aria-pressed',String(refLens));
    if(!refLens){cancelNativeRef();if(refSignature||refPaint){refSignature='';refPaint=null;localSignature='';local.replaceChildren();local.classList.remove('reference-beacons');paintRefRows();}return;}
-   const remote=nativeRefState(snapshot,f,u,()=>{if(current!==f||!refLens||!local.isConnected)return;refSignature='';refreshRefs();});
+   const remote=nativeRefState(snapshot,f,u,()=>{if(current!==f||!refLens||!shown||!local.isConnected)return;refSignature='';refreshRefs();});
    const sig=refEpoch+'|'+f.entry.path+'|'+(u?.start||0)+'|'+remote.status;if(sig===refSignature)return;refSignature=sig;
    if(refCacheEpoch!==refEpoch){refCache=referenceMap(sourceIndex);refCacheEpoch=refEpoch;}
    const v=u?functionNeighbors(refCache,f.entry.path,u):{upstream:[],downstream:[]};
@@ -1337,7 +1361,7 @@
     let paths;try{if(value.trim().startsWith('{')){const obj=JSON.parse(value);if(obj.commit!==snapshot.commit)throw Error('Focus revision does not match the displayed commit.');if(!Array.isArray(obj.focus))throw Error('Expected a focus array.');paths=obj.focus;}else paths=value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const known=new Set(snapshot.entries.map(x=>x.path));focus=new Set(paths.filter(x=>typeof x==='string'&&known.has(x)));renderNav();say('Focus · '+focus.size+' matched / '+paths.length+' supplied. Amber marks files and ancestors.');log('focus',{matched:focus.size,provided:paths.length});}catch(e){fail('Focus',e);}
   }
   function showReport(){
-    const overlay=el('div',undefined,'report'),box=el('textarea');box.readOnly=true;box.value=JSON.stringify({schema:'github-pocket.report.v1',version:V,at:new Date().toISOString(),repo:snapshot?{name:snapshot.repo,ref:snapshot.ref,commit:snapshot.commit,entries:snapshot.entries.length,truncated:snapshot.truncated,cached}:null,atlas:{indexedFiles:sourceIndex.size,scan:scanSummary},selected:current?.entry.path||null,nativeProbe,storageWarning,events},null,2);
+    const overlay=el('div',undefined,'report'),box=el('textarea');box.readOnly=true;box.value=JSON.stringify({schema:'github-pocket.report.v1',version:V,at:new Date().toISOString(),repo:snapshot?{name:snapshot.repo,ref:snapshot.ref,commit:snapshot.commit,entries:snapshot.entries.length,truncated:snapshot.truncated,cached}:null,atlas:{indexedFiles:sourceIndex.size,scan:scanSummary},selected:current?.entry.path||null,nativeProbe,cache:{...cacheStats,referenceEntries:nativeRefCache.size,referenceInFlight:!!nativeRefJob,referencePending:!!nativeRefPending},storageWarning,events},null,2);
     overlay.append(el('div','GitHub Pocket · diagnostic report'),box,button('Copy',async()=>{if(await copy(box.value))say('Report copied.');}),button('Close',()=>overlay.remove()));panel.append(overlay);
   }
   log('ready',{nativeRepo:nativeRepo()||null,gm:typeof GM!=='undefined'&&typeof GM.xmlHttpRequest==='function',version:V});
