@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.39
+// @version      0.4.40
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.39', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.40', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -1133,17 +1133,26 @@
   }
   // Recover the original predicate (including literals), independently of the
   // lossy lexical mask used by the existing C-family association index.
-  function conditionSource(lines,line,ordinal=0){
-    const source=lines.slice(line-1).join('\n'),first=lines[line-1]?.length||0;
-    const tokens=/(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|[A-Za-z_$][\w$]*|[^\s]/g;
-    const ts=[...source.matchAll(tokens)].filter(m=>!/^\/[/*]/.test(m[0])),starts=[];
-    for(let i=0;i<ts.length&&ts[i].index<first;i++)if(/^(?:if|switch|while)$/.test(ts[i][0])&&ts[i+1]?.[0]==='(')starts.push(i);
-    const start=starts[ordinal];if(start==null)return null;
-    let depth=0,end=-1;for(let j=start+1;j<ts.length;j++){if(ts[j][0]==='(')depth++;else if(ts[j][0]===')'&&--depth===0){end=j;break;}}
-    if(end<0)return null;
-    const a=ts[start+1].index+1,b=ts[end].index,condition=source.slice(a,b).trim(),endLine=line+(source.slice(0,b).match(/\n/g)||[]).length;
-    const following=source.slice(b+1).split('\n')[0].trim();
-    return {condition,endLine,following:following&&following!=='{'?following:''};
+  function conditionSource(lines,line,ordinal=0,source=lines.join('\n'),offset=null){
+    if(offset===null){offset=0;for(let i=0;i<line-1;i++)offset+=lines[i].length+1;}
+    const firstEnd=offset+(lines[line-1]?.length||0);
+    const re=/(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|[A-Za-z_$][\w$]*|[^\s]/g;
+    re.lastIndex=offset;let previous=null,depth=0,start=-1,m;
+    while((m=re.exec(source))){
+      const token=m[0];if(/^\/[/*]/.test(token))continue;
+      if(start<0){
+        if(previous&&previous.index<firstEnd&&/^(?:if|switch|while)$/.test(previous[0])&&token==='('){
+          if(ordinal--===0){start=re.lastIndex;depth=1;continue;}
+        }
+        if(m.index>=firstEnd)break;previous=m;continue;
+      }
+      if(token==='(')depth++;else if(token===')'&&--depth===0){
+        const condition=source.slice(start,m.index).trim(),endLine=line+(source.slice(offset,m.index).match(/\n/g)||[]).length;
+        const e=source.indexOf('\n',re.lastIndex),following=source.slice(re.lastIndex,e<0?source.length:e).trim();
+        return {condition,endLine,following:following&&following!=='{'?following:''};
+      }
+    }
+    return null;
   }
   function appendPredicate(local,condition,following=''){
     const p=el('div',undefined,'predicate-detail');p.append(el('div','◇ Condition','predicate-caption'),el('code',condition,'predicate-code'));
@@ -1302,7 +1311,7 @@
       const k=n(i);if(!['if','elsif','while','for','case','casex','casez'].includes(k)||n(i-1)==='end')continue;
       let from=i+1,to=-1;if(n(from)==='('&&pairs.has(from)){to=pairs.get(from);from++;}
       else if(vhdl){for(let j=from;j<Math.min(tokens.length,from+100);j++){if(['then','loop','generate','is'].includes(n(j))){to=j;break;}if(n(j)===';')break;}}
-      if(to<from||to<0)continue;const prev=tokens[from-1],last=tokens[to];if(!prev||!last)continue;const fullCondition=original.slice(prev.offset+prev.v.length,last.offset).trim(),label=fullCondition.replace(/\s+/g,' ');const following=original.slice(last.offset+last.v.length).split('\n')[0].trim();if(label)cue((['for','while'].includes(k)?'Loop · ':'Guard · ')+label,ln(i),'','',{rank:7,fullCondition,following:following==='begin'||following==='generate'?'':following});
+      if(to<from||to<0)continue;const prev=tokens[from-1],last=tokens[to];if(!prev||!last)continue;const fullCondition=original.slice(prev.offset+prev.v.length,last.offset).trim(),label=fullCondition.replace(/\s+/g,' ');const following=original.slice(last.offset+last.v.length).split('\n')[0].trim();if(label)cue((['for','while'].includes(k)?'Loop · ':'Guard · ')+label,ln(i),'','',{rank:7,fullCondition,following:/^(?:begin|generate|then|loop|is)$/i.test(following)?'':following.replace(/^then\s+/i,'')});
     }
     // File-wide fingerprints favor named design units, instantiated components, and recurrent nontrivial signals.
     const overview=[],seen=new Set();const add=(raw,label,line,occurrences,key,weight)=>{if(seen.has(key||raw))return;seen.add(key||raw);overview.push({raw,label,line,occurrences,key,term:raw.toLowerCase(),kind:'identifier',evidence:'object',exact:true,count:occurrences.length,weight});};
@@ -1316,7 +1325,7 @@
     const processKinds=new Set();for(const u of scopes.filter(x=>x.process)){if(processKinds.has(u.label))continue;processKinds.add(u.label);add(u.name,u.label,u.start,[u.start],null,15);if(processKinds.size>=3)break;}
     const selected=overview.sort((a,b)=>b.weight-a.weight||a.line-b.line).slice(0,18).sort((a,b)=>a.line-b.line);
     scopes.sort((a,b)=>a.start-b.start||a.end-b.end);blocks.sort((a,b)=>a.start-b.start||a.end-b.end);
-    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:26,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
+    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:28,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
   }
   function rtlRelations(index,path,key){
     const file=index.get(path),out=[],seen=new Set(),add=(p,line,label,direction)=>{const k=[p,line,direction,label].join('|');if(!seen.has(k)){seen.add(k);out.push({path:p,line,label,direction});}};
@@ -1339,7 +1348,7 @@
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return expertDomain(path)==='rtl'?26:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return expertDomain(path)==='rtl'?28:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1688,8 +1697,8 @@
  const ownerByName=new Map(functions.map(u=>[u.name,u]));
  const assignments=new Map(associations.fields.filter(x=>x[2]==='write'&&x[4]).map(x=>[x[0]+'|'+x[1],x[4]]));
  for(const d of associations.dispatch){const u=ownerByName.get(d.owner);if(u&&d.line>=u.start&&d.line<=u.end)cueMap.get(u.start)?.push({kind:'dispatch',raw:d.table,hits:[d.line],writes:[]});}
- const guardOrdinals=new Map();
- for(const g of associations.guards){const ordinal=guardOrdinals.get(g.line)||0;guardOrdinals.set(g.line,ordinal+1);const u=ownerByName.get(g.owner);if(u&&g.line>=u.start&&g.line<=u.end){const detail=conditionSource(lines,g.line,ordinal);cueMap.get(u.start)?.push({kind:'guard',raw:g.condition,fullCondition:detail?.condition||g.condition,following:detail?.following||'',hits:[g.line],writes:[]});}}
+ const guardOrdinals=new Map(),guardOffsets=[0];for(const line of lines)guardOffsets.push(guardOffsets.at(-1)+line.length+1);
+ for(const g of associations.guards){const ordinal=guardOrdinals.get(g.line)||0;guardOrdinals.set(g.line,ordinal+1);const u=ownerByName.get(g.owner);if(u&&g.line>=u.start&&g.line<=u.end){const detail=conditionSource(lines,g.line,ordinal,f.text,guardOffsets[g.line-1]);cueMap.get(u.start)?.push({kind:'guard',raw:g.condition,fullCondition:detail?.condition||g.condition,following:detail?.following||'',hits:[g.line],writes:[]});}}
  const boundaries=new Set([0,lines.length]),nodes=new Map(),chunks=[],termButtons=[],legendButtons=[],keys=f.focusKinds||(f.focusKinds=[]);
  if(f.focusFold===undefined)f.focusFold=true;
  const jumpLine=jump?Math.max(1,Math.min(lines.length,jump.line||1)):null;
