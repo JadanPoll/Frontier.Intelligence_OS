@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.14
+// @version      0.4.15
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.14', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.15', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -146,8 +146,28 @@
     }
     return found.slice(0,30);
   }
+  function compareNativeSymbols(root,file){
+    const group=root?.payload?.codeViewBlobRoute?.symbols;
+    if(!group||!Array.isArray(group.symbols))return null;
+    const lines=file?.text?.split('\n')||[],local=file?.functions||[];
+    const point=p=>p&&Number.isInteger(p.line_number)&&Number.isInteger(p.utf16_col)&&p.line_number>=0&&p.utf16_col>=0?[p.line_number,p.utf16_col]:null;
+    const match=(x,base)=>{
+      const a=point(x.ident_utf16?.start),b=point(x.ident_utf16?.end);
+      return a&&b&&a[0]===b[0]&&!!lines[a[0]-base]&&lines[a[0]-base].slice(a[1],b[1])===x.name;
+    };
+    const votes=[0,1].map(base=>group.symbols.filter(x=>match(x,base)).length);
+    const base=votes[0]===votes[1]?null:votes[0]>votes[1]?0:1;
+    const rows=group.symbols.slice(0,150).map(x=>{
+      const a=point(x.ident_utf16?.start),b=point(x.ident_utf16?.end),c=point(x.extent_utf16?.start),d=point(x.extent_utf16?.end),verified=base!==null&&match(x,base);
+      const start=base!==null&&c?c[0]+1-base:null,end=base!==null&&d?d[0]+1-base-(d[1]===0&&c&&d[0]>c[0]?1:0):null;
+      const same=verified&&x.kind==='function'&&start!==null&&end!==null?local.filter(u=>u.name===x.name&&u.start<=end&&u.end>=start):[];
+      return {name:x.name,qualified:x.fully_qualified_name,kind:x.kind,ident:[a,b],extent:[c,d],identifierVerified:verified,start,end,localMatches:same.map(u=>[u.name,u.start,u.end]),witness:verified&&a?lines[a[0]-base]?.trim().slice(0,160):undefined};
+    });
+    const matched=new Set(rows.flatMap(x=>x.localMatches.map(u=>u[0]+'|'+u[1])));
+    return {timedOut:group.timed_out,notAnalyzed:group.not_analyzed,total:group.symbols.length,reported:rows.length,lineBase:base,coordinateVotes:votes,verified:rows.filter(x=>x.identifierVerified).length,matchedLocalFunctions:matched.size,localOnly:local.filter(u=>!matched.has(u.name+'|'+u.start)).map(u=>[u.name,u.start,u.end]).slice(0,150),rows};
+  }
   function nativeResourcePaths(){
-    return performance.getEntriesByType('resource').flatMap(e=>{try{const u=new URL(e.name);if(u.origin!==location.origin||!/(?:symbol|code.?nav|reference|definition|blackbird|find.?usage)/i.test(u.pathname))return [];return [{path:u.pathname,queryKeys:[...u.searchParams.keys()],initiator:e.initiatorType,status:e.responseStatus||null,ms:Math.round(e.duration)}];}catch{return [];}}).slice(-30);
+    return performance.getEntriesByType('resource').flatMap(e=>{try{const u=new URL(e.name);if(u.origin!==location.origin||!(/(?:symbol|code.?nav|reference|definition|blackbird|find.?usage)/i.test(u.pathname)||['fetch','xmlhttprequest'].includes(e.initiatorType)))return [];return [{path:u.pathname,queryKeys:[...u.searchParams.keys()],initiator:e.initiatorType,status:e.responseStatus||null,ms:Math.round(e.duration)}];}catch{return [];}}).slice(-30);
   }
   let nativeProbe=null,probeRunning=false;
   async function probeNativeSymbols(){
@@ -170,13 +190,13 @@
           if(!res.ok)continue;
           if(new URL(res.url).origin!==location.origin){a.error='Unexpected response origin';continue;}
           const body=await res.text();a.characters=body.length;a.shapes=[];
-          try{a.shapes=nativeSymbolShape(JSON.parse(body));}
+          try{const payload=JSON.parse(body);a.shapes=nativeSymbolShape(payload);a.comparison=compareNativeSymbols(payload,f?.text!=null&&s&&url===githubURL(f.entry.path)?f:null);}
           catch{const doc=new DOMParser().parseFromString(body,'text/html');for(const tag of doc.querySelectorAll('script[type="application/json"][data-target*="embeddedData"]'))try{a.shapes.push(...nativeSymbolShape(JSON.parse(tag.textContent)));}catch{}}
           if(a.shapes.some(x=>/\.symbols$/i.test(x.path)&&x.count>0))break;
         }catch(e){a.error=String(e.message||e);}finally{clearTimeout(timer);a.ms=Math.round(performance.now()-start);}
       }
     }finally{
-      nativeProbe.elapsedMs=Math.round(performance.now()-t);const arrays=nativeProbe.attempts.flatMap(a=>a.shapes||[]).filter(x=>/\.symbols$/i.test(x.path)&&x.type==='array');nativeProbe.symbolCounts=arrays.map(x=>x.count);
+      nativeProbe.elapsedMs=Math.round(performance.now()-t);nativeProbe.resourcesAfter=nativeResourcePaths();const arrays=nativeProbe.attempts.flatMap(a=>a.shapes||[]).filter(x=>/\.symbols$/i.test(x.path)&&x.type==='array');nativeProbe.symbolCounts=arrays.map(x=>x.count);
       probeRunning=false;probeBtn.disabled=false;probeBtn.textContent='Probe symbols';log('native-symbol-probe',{counts:nativeProbe.symbolCounts,ms:nativeProbe.elapsedMs});say(arrays.length?'GitHub symbol arrays: '+nativeProbe.symbolCounts.join(', ')+' · local functions '+(nativeProbe.localFunctions??'?'):'No native symbol array found · see report');showReport();
     }
   }
