@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.26
+// @version      0.4.27
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.26', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.27', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -800,10 +800,13 @@
  }
  return roles.sort((a,b)=>a.start-b.start);
 }
-  function beaconScope(functions,visible){
+  function beaconScope(functions,visible,atEnd=false){
  if(!visible.length)return null;let offset=Math.floor(visible.reduce((n,[a,b])=>n+b-a+1,0)/3),focal=visible[0][0];for(const [a,b] of visible){if(offset<=b-a){focal=a+offset;break;}offset-=b-a+1;}
  const overlap=f=>visible.reduce((n,[a,b])=>n+Math.max(0,Math.min(b,f.end)-Math.max(a,f.start)+1),0);
- return functions.filter(f=>overlap(f)>0).sort((a,b)=>Number(b.start<=focal&&b.end>=focal)-Number(a.start<=focal&&a.end>=focal)||((a.start<=focal&&a.end>=focal&&b.start<=focal&&b.end>=focal)?(a.end-a.start)-(b.end-b.start):overlap(b)-overlap(a))||a.start-b.start)[0]||null;
+ const candidates=functions.filter(f=>overlap(f)>0);
+ // At the scroll boundary the final visible function may never reach the normal focal line.
+ if(atEnd)return candidates.sort((a,b)=>Math.min(b.end,visible.at(-1)[1])-Math.min(a.end,visible.at(-1)[1])||b.start-a.start)[0]||null;
+ return candidates.sort((a,b)=>Number(b.start<=focal&&b.end>=focal)-Number(a.start<=focal&&a.end>=focal)||((a.start<=focal&&a.end>=focal&&b.start<=focal&&b.end>=focal)?(a.end-a.start)-(b.end-b.start):overlap(b)-overlap(a))||a.start-b.start)[0]||null;
 }
   function localBeaconIndex(masked,overview){
  if(!masked)return [];
@@ -1448,7 +1451,8 @@
    if(!pre.isConnected)return;lastVisible=visible();if(!lastVisible.length)return;
    const lo=lastVisible[0][0],hi=lastVisible.at(-1)[1],near=Math.max(4,Math.ceil(lastVisible.reduce((n,x)=>n+x[1]-x[0]+1,0)/3));
    rail.setPosition(lo,hi-lo+1);
-   const u=beaconScope(functions,lastVisible);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+'()':'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+'()'+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
+   const maxScroll=read.scrollHeight-read.clientHeight,atEnd=maxScroll>2&&read.scrollTop>=maxScroll-2;
+   const u=beaconScope(functions,lastVisible,atEnd);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+'()':'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+'()'+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';b.dataset.scope=String(!!u&&u.name===t.raw);b.dataset.related=String(!!u&&!inView&&(u.refs||[]).some(([name])=>name===t.raw));}
    refreshRefs();
    if(!refLens&&!selectedCue&&discoveryVisible&&u&&(directionEpoch!==refEpoch||directionScope!==u)){
