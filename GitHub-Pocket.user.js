@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.3
+// @version      0.4.4
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.3', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.4', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -887,8 +887,8 @@
  const legend=el('div',undefined,'focus-legend'),legendList=el('div',undefined,'focus-list'),actions=el('div',undefined,'focus-actions');
  const available=[...(regions.length?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,['Comment','Define/import','Type','Function','Data'][i],blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[2].length);
  for(const [key,label,rs] of available){const b=button(label,()=>toggle(key),label+' · '+rs.length+' ranges · tap to filter; tap again to remove');b.className='focus-key';if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(keys.includes(key)));legendButtons.push({key,b,rs});legendList.append(b);}
- const count=el('span',undefined,'focus-count'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusFold=false;f.focusReveal=null;apply(true);},'Clear all source filters');
- fold.className='focus-action';clear.className='focus-action';actions.append(count,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
+ const count=el('span',undefined,'focus-count'),prev=button('‹',()=>step(-1),'Previous matching range'),next=button('›',()=>step(1),'Next matching range'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusFold=false;f.focusReveal=null;apply(true);},'Clear all source filters');
+ fold.className='focus-action';clear.className='focus-action';prev.className=next.className='focus-action';prev.setAttribute('aria-label','Previous matching range');next.setAttribute('aria-label','Next matching range');actions.append(count,prev,next,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
  function measure(){
    // Geometry is rebuilt only when visibility/layout changes. Scroll uses the
    // original line ranges rather than an assumed uniform document height.
@@ -909,6 +909,7 @@
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';}
    for(const {b,rs} of legendButtons)b.dataset.inView=String(rs.some(r=>lastVisible.some(x=>overlaps(r.start,r.end,x))));
  }
+ function step(direction){if(!ranges.length)return;const anchor=lastVisible[0]?.[0]||1;const inside=ranges.findIndex(r=>anchor>=r[0]&&anchor<=r[1]);let target;if(inside>=0)target=ranges[(inside+direction+ranges.length)%ranges.length];else target=direction>0?(ranges.find(r=>r[0]>anchor)||ranges[0]):([...ranges].reverse().find(r=>r[1]<anchor)||ranges.at(-1));jumpTo(target[0], 'Matching range', {start:target[0],end:target[1]});}
  function toggle(key){const i=keys.indexOf(key);if(i>=0)keys.splice(i,1);else keys.push(key);if(!keys.length)f.focusFold=false;f.focusReveal=null;apply(true);}
  function apply(move=false){
    const anchor=lastVisible[0]?.[0]||jumpLine||1;
@@ -921,7 +922,7 @@
    }
    pre.dataset.filtered=String(active);rail.setFilter(keys);
    for(const {key,b} of legendButtons)b.setAttribute('aria-pressed',String(keys.includes(key)));
-   actions.hidden=!active;fold.setAttribute('aria-pressed',String(folded));fold.textContent=folded?'Unfold':'Fold';count.textContent=ranges.length+' ranges · '+ranges.reduce((n,r)=>n+r[1]-r[0]+1,0)+'/'+lines.length+' lines';
+   actions.hidden=!active;prev.disabled=next.disabled=!ranges.length;fold.disabled=!ranges.length;fold.setAttribute('aria-pressed',String(folded));fold.textContent=folded?'Unfold':'Fold';count.textContent=ranges.length+' ranges · '+ranges.reduce((n,r)=>n+r[1]-r[0]+1,0)+'/'+lines.length+' lines';
    measure();
    if(move){
      let target=anchor;if(active&&!ranges.some(r=>anchor>=r[0]&&anchor<=r[1]))target=ranges.find(r=>r[0]>=anchor)?.[0]||ranges[0]?.[0]||anchor;
@@ -932,9 +933,9 @@
    f.jump={line,term};f.activeRegion=range||{start:Math.max(1,line-8),end:Math.min(lines.length,line+15)};
    if(f.focusFold&&keys.length&&!ranges.some(r=>line>=r[0]&&line<=r[1])){f.focusReveal=line;apply(false);}
    // Jump within existing chunks; avoid rebuilding the entire file per tap.
-   scrollTo(line);for(const [t,b] of termButtons)b.setAttribute('aria-pressed',String(t.line===line&&t.raw===term));update();say('Source · L'+line+(term?' · '+term:''));log('source-focus',{path:f.entry.path,line,term});
+   for(const x of chunks)if(x.node.classList.contains('source-jump'))x.node.classList.remove('source-jump');scrollTo(line);for(const [t,b] of termButtons)b.setAttribute('aria-pressed',String(t.line===line&&t.raw===term));update();say('Source · L'+line+(term?' · '+term:''));log('source-focus',{path:f.entry.path,line,term});
  }
- read.onscroll=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;update();});}};
+ let measuredWidth=read.clientWidth;read.onscroll=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;if(measuredWidth!==read.clientWidth){measuredWidth=read.clientWidth;measure();}update();});}};
  apply(false);
  requestAnimationFrame(()=>{if(current!==f||atlasMode||!pre.isConnected)return;measure();if(jumpLine){if(f.focusFold&&keys.length&&!ranges.some(r=>jumpLine>=r[0]&&jumpLine<=r[1])){f.focusReveal=jumpLine;apply(false);}scrollTo(jumpLine);say('Source · L'+jumpLine+(jump.term?' · '+jump.term:''));}update();});
 }
