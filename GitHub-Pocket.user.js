@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.3
+// @version      0.3.4
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.3', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.4', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -371,6 +371,9 @@
  const pool=units.filter(u=>!/^(__\w+__|forward|init|main)$/.test(u.name)&&u.role!=='short delegate'&&u.role!=='other');
  if(!pool.length)return base;
  // Retain high-coverage baseline and reserve room for units missing from it.
+ // The leading descriptive comment is often a better subject anchor than a rare identifier.
+ const lead=masked.lines.slice(0,Math.min(24,units[0].start-1));
+ for(let i=0;i<lead.length;i++){const raw=lead[i].trim(),m=raw.match(/^(?:\/\/|#|\*)\s*(.{12,100})$/);if(!m||/copyright|license|spdx|author|acknowledg|all rights|permission|redistribut|warranty|^include\b|^define\b|^!|^[-=]+$/i.test(m[1])||!/[a-zA-Z]{3}/.test(m[1])||m[1].split(/\s+/).length<4)continue;add({term:m[1].toLowerCase(),label:raw,raw,line:i+1,occurrences:[i+1],kind:'comment',exact:true});break;}
  const count=Math.min(10,base.length);
  for(let i=0;i<count;i++)add(base[Math.round(i*(base.length-1)/Math.max(1,count-1))]);
  const missing=pool.filter(u=>!chosen.some(t=>t.raw===u.name));
@@ -389,7 +392,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path);return {structureVersion:2,regions,mechanisms,links,terms,structure,overview:liftedOverview(orientationTerms(masked),structure,masked),lines,heat,sourceScanned:!!masked};
+  const structure=surfaceLift(masked,entry.path);return {structureVersion:3,regions,mechanisms,links,terms,structure,overview:liftedOverview(orientationTerms(masked),structure,masked),lines,heat,sourceScanned:!!masked};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -610,7 +613,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===2?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===3?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
@@ -638,12 +641,15 @@
   }
   function glossaryMarks(parent,lines,a,b,glossary){
  const hits=new Map();
- for(const t of glossary){for(const line of t.occurrences||[t.line]){if(line<=a||line>b)continue;let x=hits.get(line);if(!x)hits.set(line,x=[]);x.push(t);}}
+ for(const t of glossary)for(const line of t.occurrences||[t.line]){if(line<=a||line>b)continue;let x=hits.get(line);if(!x)hits.set(line,x=[]);x.push(t);}
+ let buf='';const flush=()=>{if(buf){parent.append(document.createTextNode(buf));buf='';}};
  for(let i=a;i<b;i++){
   const line=lines[i],terms=hits.get(i+1)||[],ranges=[];
   for(const t of terms){const raw=t.kind==='comment'?t.label:t.raw;if(!raw)continue;let j=0;while((j=line.indexOf(raw,j))!==-1){const end=j+raw.length,word=c=>/[A-Za-z0-9_$]/.test(c||'');if(t.kind==='comment'||(!word(line[j-1])&&!word(line[end])))ranges.push({start:j,end,t});j=end;}}
-  ranges.sort((x,y)=>x.start-y.start||y.end-x.end);let at=0;for(const r of ranges){if(r.start<at)continue;parent.append(document.createTextNode(line.slice(at,r.start)));const mark=el('span',line.slice(r.start,r.end),'source-term');mark.title=r.t.label;parent.append(mark);at=r.end;}parent.append(document.createTextNode(line.slice(at)+(i<b-1?'\n':line===''?'\u200b':'')));
- }
+  ranges.sort((x,y)=>x.start-y.start||y.end-x.end);let at=0;
+  for(const r of ranges){if(r.start<at)continue;buf+=line.slice(at,r.start);flush();const mark=el('span',line.slice(r.start,r.end),'source-term');mark.title=r.t.label;parent.append(mark);at=r.end;}
+  buf+=line.slice(at)+(i<b-1?'\n':line===''?'\u200b':'');
+ }flush();
 }
   function renderSource(){
  const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],lines=f.text.split('\n'),jump=f.jump,glossary=fileGlossary(f);
