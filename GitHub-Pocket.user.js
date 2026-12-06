@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.7
+// @version      0.1.8
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.1.7', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.1.8', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', map=false, raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -213,6 +213,7 @@
   function indexFile(entry,text){
   const masked=maskedSource(text,entry.path),regions=vocabularyRegions(masked),mechanisms=sourceCandidate(text,entry.path,masked),links=relatedPaths(entry,text),terms=sourceTerms(masked),lines=text.split('\n').length;
   const heat=masked?Array(12).fill(0):[];
+  if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
   return {regions,mechanisms,links,terms,lines,heat,sourceScanned:!!masked};
 }
@@ -273,11 +274,17 @@
   }
 }
   function fileGlossary(ix,limit=8){
-    const out=[],seen=new Set();const add=t=>{if(t&&!seen.has(t.term)){seen.add(t.term);out.push(t);}};
-    const byTerm=new Map((ix.terms||[]).map(t=>[t.term,t]));
-    for(const r of ix.regions||[]){for(const clue of r.clues.slice(0,2)){const k=clue.toLowerCase(),t=byTerm.get(k);add(t?{...t,exact:true}:{term:k,raw:clue,line:r.start,range:[r.start,r.end],exact:false});}}
-    for(const t of byTerm.values())add({...t,exact:true});return out.slice(0,limit);
-  }
+  const out=[],seen=new Set(),generic=new Set(['detailed','property','config','manager','output','input','process','update','append','extend','format','logger','logging','import','copy','create','remove','delete','check','handle','current','default','return','execute','enabled','disabled','status','optional','list','dict','method','result','request','response','count','total','actual','expected','value','values']);
+  const compound=t=>/[_$]/.test(t.replace(/^[_$]+|[_$]+$/g,''))||/[a-z0-9][A-Z]/.test(t);
+  const add=t=>{if(t&&!seen.has(t.term)&&!generic.has(t.term)){seen.add(t.term);out.push(t);}};
+  // Alternate local hotspots and file-wide repeated terms, preserving exact
+  // identifiers and source coordinates instead of inventing semantic labels.
+  const local=[];
+  for(const r of ix.regions||[]){const candidates=r.clues.filter(x=>!generic.has(x.toLowerCase())).sort((a,b)=>Number(compound(b))-Number(compound(a)));for(const clue of candidates.slice(0,2)){const k=clue.toLowerCase(),line=r.clueLines?.[k];local.push({term:k,raw:clue,line:line||r.start,range:[r.start,r.end],exact:!!line});}}
+  const global=(ix.terms||[]).filter(t=>!generic.has(t.term)).sort((a,b)=>Number(compound(b.raw))-Number(compound(a.raw)));
+  for(let i=0;i<Math.max(local.length,global.length)&&out.length<limit;i++){add(local[i]);if(out.length<limit)add(global[i]&&{...global[i],exact:true});}
+  return out.slice(0,limit);
+}
   function renderAtlas(){
   title.textContent='Repository atlas';const pa=getPathAtlas(),sg=sourceGlossary(sourceIndex),doc=el('div',undefined,'content');
   const head=el('div',undefined,'atlas-head');head.append(el('strong','Landscape'),el('span',pa.files+' paths · '+sg.scanned+' source files indexed','small'),button(scanRun?'Stop scan':'Scan '+(dir?'folder':'repository')+' sample',scanAtlas,'Explicit sample: up to 12 source files, 500 KB estimated'));doc.append(head);
@@ -287,7 +294,7 @@
   doc.append(el('h3','Source glossary'),el('p',sg.scanned?'Top retained identifiers from scanned source, not the whole repository.':'Open source files or run a sample scan to populate this glossary.','small'));
   const q=el('div',undefined,'atlas-terms');for(const x of sg.rows.slice(0,48))q.append(button(x.raw+' · '+x.files,()=>selectTerm('source',x.term),x.examples.map(([p,l])=>p+':'+l).join('\n')));doc.append(q);
   doc.append(el('h3','Scanned files'));
-  for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);const heat=el('div',undefined,'atlas-heat');for(let i=0;i<x.heat.length;i++){const line=Math.floor(i*x.lines/x.heat.length)+1,limit=Math.ceil((i+1)*x.lines/x.heat.length);const region=x.regions.find(r=>r.end>=line&&r.start<=limit);const jump=region?region.start:line;const cell=button('',()=>openFile(e,{line:jump,range:region?[region.start,region.end]:null}), 'Open '+p+' at L'+jump+(region?' · '+region.clues.join(', '):''));cell.dataset.level=String(x.heat[i]);cell.setAttribute('aria-label','Open line '+jump);heat.append(cell);}card.append(heat);const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.raw,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), (t.exact?'First lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
+  for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);const heat=el('div',undefined,'atlas-heat');for(let i=0;i<x.heat.length;i++){const line=Math.floor(i*x.lines/x.heat.length)+1,limit=Math.ceil((i+1)*x.lines/x.heat.length);const region=x.regions.find(r=>r.end>=line&&r.start<=limit);const jump=region?region.start:line;const cell=button('',()=>openFile(e,{line:jump,range:region?[region.start,region.end]:null}), 'Open '+p+' at L'+jump+(region?' · '+region.clues.join(', '):''));cell.dataset.level=String(x.heat[i]);cell.setAttribute('aria-label','Open line '+jump);heat.append(cell);}card.append(heat);const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.raw,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), (t.exact?'Lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
   read.append(doc);
 }
   function maskedSource(text,path){
