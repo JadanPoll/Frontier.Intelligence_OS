@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.2
+// @version      0.3.3
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.2', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.3', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -336,7 +336,7 @@
   for(let i=0;i<code.length;i++){
    const t=code[i];if(/^\s*#/.test(t))continue;
    if(depth===0&&!active){
-    if(!pending&&/^\s*[A-Za-z_][\w\s:*&<>]*\b[A-Za-z_]\w*\s*\(/.test(t)&&!/\b(?:if|while|switch|for|return)\s*\(/.test(t)&&!/\b(?:typedef|struct|enum|union)\s+\w+\s*\{/.test(t)){
+    if(!pending&&(/^\s*[A-Za-z_][\w\s:*&<>]*\b[A-Za-z_]\w*\s*\(/.test(t)||(/^\s*[A-Za-z_]\w*\s*\(/.test(t)&&i>0&&/^\s*(?:[A-Za-z_]\w*[\s*]+)*[A-Za-z_]\w*\s*\**\s*$/.test(code[i-1])&&!/^\s*(?:return|else|do)\b/.test(code[i-1])))&&!/\b(?:if|while|switch|for|return)\s*\(/.test(t)&&!/\b(?:typedef|struct|enum|union)\s+\w+\s*\{/.test(t)){
      const m=t.match(/([A-Za-z_]\w*)\s*\(/);if(m)pending={name:m[1],start:i+1,text:t};
     }else if(pending&&i+1!==pending.start)pending.text+=' '+t;
     if(pending&&(/;/.test(pending.text.split('{')[0])||i-pending.start>10||/^\s*$/.test(t)))pending=null;
@@ -366,19 +366,22 @@
 }
   function liftedOverview(base,units,masked){
  if(!masked||!units.length)return base;
- const n=masked.lines.length,limit=18,chosen=[],seen=new Set();
+ const limit=18,chosen=[],seen=new Set(),normalized=t=>(t.normalized||t.raw).toLowerCase().replace(/[_ .]+/g,' ');
  const add=t=>{if(!t||seen.has(t.raw)||chosen.length>=limit)return;seen.add(t.raw);chosen.push(t);};
- // Choose units by source order and spread; short delegates should not
- // monopolize the orientation. Preserve the exact symbol, never invent labels.
- const substantive=units.filter(u=>u.role!=='short delegate'&&u.role!=='other');
- const pool=substantive.length>=3?substantive:units;
- const cap=Math.min(8,pool.length), picks=[];
- for(let i=0;i<cap;i++)picks.push(pool[Math.floor(i*pool.length/cap)]);
- for(const u of picks){const raw=u.name,occurrences=[];const re=new RegExp('(^|[^\\w$])'+raw+'(?=[^\\w$]|$)');for(let i=0;i<masked.code.length;i++)if(re.test(masked.code[i]))occurrences.push(i+1);add({term:raw.toLowerCase().replace(/_/g,' '),label:raw,raw,line:u.start,occurrences,kind:'identifier',exact:true});}
- // Short explanatory comments provide intent, not just implementation nouns.
- for(const u of picks){const comments=[];for(let i=u.start;i<u.end;i++){const t=masked.lines[i].trim();if(/^\/\*\s*[A-Z][^*]{8,65}\*\/$/.test(t))comments.push({line:i+1,raw:t});}if(comments.length){const t=comments[0];add({...t,label:t.raw,term:t.raw,kind:'comment',occurrences:[t.line],exact:true});}if(chosen.length>=Math.min(11,limit))break;}
- // Remaining budget preserves data structures, operations, and non-function areas.
- for(const t of base){if(chosen.some(x=>x.raw===t.raw))continue;add(t);}
+ const pool=units.filter(u=>!/^(__\w+__|forward|init|main)$/.test(u.name)&&u.role!=='short delegate'&&u.role!=='other');
+ if(!pool.length)return base;
+ // Retain high-coverage baseline and reserve room for units missing from it.
+ const count=Math.min(10,base.length);
+ for(let i=0;i<count;i++)add(base[Math.round(i*(base.length-1)/Math.max(1,count-1))]);
+ const missing=pool.filter(u=>!chosen.some(t=>t.raw===u.name));
+ const cap=Math.min(8,missing.length,limit-chosen.length);
+ for(let j=0;j<cap;j++){
+  const u=missing[Math.round(j*(missing.length-1)/Math.max(1,cap-1))],raw=u.name,occurrences=[];
+  const re=new RegExp('(^|[^\\w$])'+raw+'(?=[^\\w$]|$)');for(let i=0;i<masked.code.length;i++)if(re.test(masked.code[i]))occurrences.push(i+1);
+  add({term:normalized({raw}),label:raw,raw,line:u.start,occurrences,kind:'identifier',exact:true});
+ }
+ // Use existing evidence for remaining slots, including object vocabulary.
+ for(const t of base)add(t);
  return chosen.sort((a,b)=>a.line-b.line);
 }
   function indexFile(entry,text){
@@ -386,7 +389,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path);return {regions,mechanisms,links,terms,structure,overview:liftedOverview(orientationTerms(masked),structure,masked),lines,heat,sourceScanned:!!masked};
+  const structure=surfaceLift(masked,entry.path);return {structureVersion:2,regions,mechanisms,links,terms,structure,overview:liftedOverview(orientationTerms(masked),structure,masked),lines,heat,sourceScanned:!!masked};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -607,7 +610,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous&&Array.isArray(previous.structure)?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===2?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
