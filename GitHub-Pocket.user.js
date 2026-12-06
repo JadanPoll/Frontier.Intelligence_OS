@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.7
+// @version      0.3.8
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.7', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.8', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -49,7 +49,10 @@
   .coverage{font-size:10px;color:#87919d;white-space:nowrap;line-height:1.2}.coverage[data-indexed='true']{color:#6a469c;font-weight:650}.nav-entry[data-indexed='1']{box-shadow:inset 3px 0 #b49bd9}.nav-entry{display:flex;align-items:center;border-bottom:1px solid #edf0f3}.nav-entry>.row{flex:1;min-width:0;border-bottom:0}.nav-entry:has(.row.active){background:#e9f2ff}.nav-entry:has(.row.focus){background:#fff5d9}.source-timeline{display:flex;align-items:center;min-height:30px;border:0;background:transparent;padding:5px 7px;touch-action:manipulation;cursor:crosshair}.source-timeline.compact{flex:0 0 82px;min-width:0;padding:6px 5px}.source-timeline.wide{width:100%;min-height:25px;padding:4px 0}.timeline-track{position:relative;display:block;width:100%;height:10px;background:#e9e7ee;border-radius:3px;overflow:hidden}.wide .timeline-track{height:15px}.timeline-mark{position:absolute;top:0;height:100%;min-width:2px;background:#dcd1ef}.timeline-mark[data-level="2"]{background:#b9a2df}.timeline-mark[data-level="3"]{background:#8e6cbf}.timeline-cursor{position:absolute;top:0;height:100%;border:1.5px solid #334155;background:#ffffff20;min-width:3px;pointer-events:none}.source-timeline:focus-visible{outline:2px solid #2563a5}.vocab-strip .source-timeline.wide{max-width:none!important;min-height:25px!important;padding:4px 0!important}.path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
   pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source-term{background:#d7c6ef;color:inherit;border-radius:2px;text-decoration:underline;text-decoration-color:#9979c7;text-underline-offset:2px}.source-jump{background:#f3e6be!important;box-shadow:inset 3px 0 #bb8b30!important}
-  .vocab-region{background:#f2eef9;box-shadow:inset 3px 0 #a696ce}.vocab-region[data-selected='1']{background:#e5dcf7;box-shadow:inset 4px 0 #7856af}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
+  .vocab-region{box-shadow:inset 3px 0 #a696ce}.vocab-region[data-selected='1']{box-shadow:inset 4px 0 #7856af}
+  [data-block="comment"]{--block-bg:#f1f3f1;--block-ink:#a1ada2}[data-block="directive"]{--block-bg:#fff7e6;--block-ink:#e0ba67}[data-block="type"]{--block-bg:#edf4fc;--block-ink:#91b4df}[data-block="function"]{--block-bg:#eff8f6;--block-ink:#86bfb5}
+  .source-chunk[data-block]{background:var(--block-bg)}.source-chunk[data-block-start="true"] .source-code{box-shadow:inset 0 1px #73849b15}.source-chunk[data-block] .source-gutter{background:var(--block-bg);box-shadow:inset 3px 0 var(--block-ink)}.source-chunk.vocab-region .source-gutter{box-shadow:inset 3px 0 #a696ce}.source-chunk.vocab-region[data-selected="1"] .source-gutter{box-shadow:inset 4px 0 #7856af}
+  .timeline-track.has-blocks{height:14px}.wide .timeline-track.has-blocks{height:20px}.has-blocks .timeline-mark[data-layer="lexical"]{top:0;height:34%;min-width:2px}.timeline-mark[data-layer="structure"]{top:34%;height:66%;min-width:0;background:var(--block-ink);box-shadow:inset -1px 0 #ffffff75}.timeline-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.timeline-row>.source-timeline.wide{flex:1 1 220px;width:auto;min-width:0}.timeline-legend{display:flex;gap:6px;flex-wrap:wrap;font-size:10px;color:#586675}.legend-item{white-space:nowrap}.legend-item:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--block-ink);margin-right:3px}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
   .related button{font-size:12px;min-height:32px;max-width:100%;overflow-wrap:anywhere}
@@ -413,12 +416,88 @@
  while(out.length&&chosen.length<18){let best=0,score=-1;for(let i=0;i<out.length;i++){const t=out[i],v=t.weight/(1+coverage[band(t)]*.35)/(1+(groups.get(t.group)||0)*.45);if(v>score){best=i;score=v;}}choose(best);}
  return chosen.sort((a,b)=>a.line-b.line).map(({weight,group,root,...t})=>t);
 }
+  function sourceBlocks(masked,path,units=[]){
+ if(!masked)return [];
+ const {lines,code}=masked,n=lines.length,py=/\.py$/i.test(path),c=/\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh)$/i.test(path);
+ const spans=[],special=Array(n).fill(''),add=(kind,start,end)=>{if(start>=0&&end>=start&&end<n)spans.push({kind,start,end});};
+ // Comments and preprocessor runs are lexical evidence, not semantic roles.
+ let comment=false,doc='',directive=false;
+ for(let i=0;i<n;i++){
+  const t=lines[i].trim(),m=code[i].trim();
+  if(directive){special[i]='directive';directive=/\\\s*$/.test(t);continue;}
+  if(comment){if(!m)special[i]='comment';if(t.includes('*/'))comment=false;continue;}
+  if(doc){if(!m)special[i]='comment';if(t.includes(doc))doc='';continue;}
+  if(!m&&/^\/\*/.test(t)&&!py){special[i]='comment';comment=!t.includes('*/');continue;}
+  if(!m&&(py&&/^#/.test(t)||!py&&/^\/\//.test(t))){special[i]='comment';continue;}
+  if(py&&!m&&/^(?:"""|''')/.test(t)){const q=t.slice(0,3);special[i]='comment';if(t.indexOf(q,3)<0)doc=q;continue;}
+  if(c&&/^#\s*\w+/.test(m)){special[i]='directive';directive=/\\\s*$/.test(t);continue;}
+  if(/^(?:import\b|from\s+\S+\s+import\b|using\s+namespace\b|(?:pub\s+)?use\s+[\w:{]|package\s+\w)/.test(m))special[i]='directive';
+ }
+ if(py){
+  for(let i=0;i<n;i++){
+   const m=code[i].match(/^(\s*)(?:async\s+)?(class|def)\s+[A-Za-z_]\w*/);if(!m)continue;
+   const indent=m[1].replace(/\t/g,'    ').length;let header=i,balance=0,closed=false;
+   for(;header<Math.min(n,i+40);header++){const t=code[header];balance+=(t.match(/[([{]/g)||[]).length-(t.match(/[)\]}]/g)||[]).length;if(balance===0&&/:\s*$/.test(t)){closed=true;break;}if(balance===0&&/:\s+\S/.test(t)&&!t.trim().endsWith(',')){closed=true;break;}}
+   if(!closed)continue;let end=header;
+   for(let j=header+1;j<n;j++){if(!code[j].trim())continue;const d=code[j].match(/^\s*/)[0].replace(/\t/g,'    ').length;if(d<=indent)break;end=j;}
+   let start=i;while(start>0&&new RegExp('^\\s*@').test(code[start-1])&&code[start-1].match(/^\s*/)[0].replace(/\t/g,'    ').length===indent)start--;
+   add(m[2]==='class'?'type':'function',start,end);
+  }
+ }else{
+  const stack=[],pairs=new Map(),opens=Array.from({length:n},()=>[]);
+  for(let i=0;i<n;i++){if(special[i]==='directive')continue;for(let j=0;j<code[i].length;j++){const ch=code[i][j];if(ch==='{'){const o={line:i,col:j};stack.push(o);opens[i].push(o);}else if(ch==='}'&&stack.length){const o=stack.pop();pairs.set(o,i);}}}
+  const typeHead=/^(?:(?:export|default|abstract|pub(?:\([^)]*\))?|public|private|protected|static|final|sealed|open|unsafe|typedef|partial|internal)\s+)*(?:class|struct|interface|enum(?:\s+class)?|trait|union|record)\s+[A-Za-z_$][\w$]*/;
+  function opening(i){
+   let head='';
+   for(let j=i;j<Math.min(n,i+20);j++){
+    if(special[j])continue;
+    const o=opens[j][0],part=o?code[j].slice(0,o.col):code[j];head+=' '+part.trim();
+    if(/;/.test(part))return null;
+    if(o)return pairs.has(o)?{end:pairs.get(o),head}:null;
+   }return null;
+  }
+  for(let i=0;i<n;i++){
+   const t=code[i].trim();if(!t||special[i])continue;
+   const type=typeHead.test(t)||/^type\s+\w+\s+(?:struct|interface)\b/.test(t)||/^impl(?:\s|<)/.test(t);
+   const explicit=/^(?:(?:export|default|async|pub(?:\([^)]*\))?|unsafe|const|extern|static|public|private|protected|final|override|virtual|inline)\s+)*(?:fn|func|function)\s+(?:\([^)]*\)\s*)?[A-Za-z_$][\w$]*/.test(t);
+   const cLike=/^(?:(?:[\w:<>*&~]+\s+)+)?(?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*\s*\(/.test(t)&&! /^(?:if|else|for|while|switch|catch|return|throw|assert|sizeof|match|with|do|new)\b/.test(t);
+   const arrow=/^(?:(?:export|default)\s+)*(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s+)?(?:\([^)]*\)|[\w$]+)\s*=>/.test(t);
+   if(!type&&!explicit&&!arrow&&!cLike)continue;
+   // Bare calls inside a body are not definitions: require a declaration-like header
+   // and a closing parameter list before the body brace.
+   const o=opening(i);if(!o)continue;
+   if(type){if(!/\)\s*$/.test(o.head))add('type',i,o.end);continue;}
+   if(!arrow&&!/\)/.test(o.head))continue;
+   if(!explicit&&!arrow){
+    const h=o.head.trim();
+    if(/^(?:return|throw|new)\b/.test(h)||/=>/.test(h)||/\b(?:if|for|while|switch)\s*\(/.test(h))continue;
+    if(!/\)\s*(?:const|noexcept|override|final|volatile|mutable|requires\s+[\w:<>]+|&|\s)*$/.test(h)&&!/\)\s*:\s*[\w:<>[\], &*]+$/.test(h))continue;
+    if(!c&&!/\b(?:public|private|protected|static|async|get|set)\b/.test(h)&&!/\)\s*:\s*[\w:<>[\], &*]+$/.test(h)&&!/^\w+\s*\(/.test(h))continue;
+   }
+   add('function',i,o.end);
+  }
+  // Reuse existing conservative C split-signature ranges as additional evidence.
+  for(const u of units)add('function',u.start-1,u.end-1);
+ }
+ // Outer ranges first, inner declarations override; comments and directives
+ // remain distinct even inside a function. Preserve neighboring block boundaries.
+ const owner=Array(n).fill(null);
+ spans.sort((a,b)=>(b.end-b.start)-(a.end-a.start)||a.start-b.start);
+ for(const span of spans)for(let i=span.start;i<=span.end;i++)owner[i]=span;
+ let last=null,blocks=[];
+ for(let i=0;i<n;i++){
+  const kind=special[i]||owner[i]?.kind||'',identity=special[i]?kind:owner[i];
+  if(kind&&last&&last.identity===identity&&last.end===i){last.end=i+1;continue;}
+  if(kind){last={kind,start:i+1,end:i+1,identity};blocks.push(last);}else last=null;
+ }
+ return blocks.map(({identity,...b})=>b);
+}
   function indexFile(entry,text){
   const masked=maskedSource(text,entry.path),regions=vocabularyRegions(masked),mechanisms=sourceCandidate(text,entry.path,masked),links=relatedPaths(entry,text),terms=sourceTerms(masked,regions),lines=text.split('\n').length;
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:6,regions,mechanisms,links,terms,structure,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:7,regions,mechanisms,links,terms,structure,blocks:sourceBlocks(masked,entry.path,structure),overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -430,15 +509,18 @@
   return {scanned,distinct:terms.size,rows:[...terms.values()].sort((a,b)=>rank(b)-rank(a)||a.term.localeCompare(b.term))};
 }
   function timeline(ix,onJump,kind='compact'){
- const n=Math.max(1,ix.lines||1),regions=ix.regions||[],bar=button('',()=>{},'Source timeline: tap a position to jump; purple marks discovery candidates');
- bar.className='source-timeline '+kind;bar.setAttribute('aria-label','Source timeline, '+n+' lines. Tap to jump; arrow keys move by one twelfth.');
- const track=el('span',undefined,'timeline-track');bar.append(track);
- for(const r of regions){const mark=el('span',undefined,'timeline-mark');mark.dataset.layer='lexical';mark.dataset.start=String(r.start);mark.dataset.level=String(r.rank===1?3:r.rank<=3?2:1);mark.style.left=(100*(r.start-1)/n)+'%';mark.style.width=(100*(r.end-r.start+1)/n)+'%';mark.title='L'+r.start+'–'+r.end+' · '+r.clues.join(', ');track.append(mark);}
+ const n=Math.max(1,ix.lines||1),regions=ix.regions||[],blocks=ix.blocks||[],bar=button('',()=>{},'Source timeline: upper purple = lexical hotspots; lower colors = structural blocks');
+ const labels={comment:'Comment',directive:'Define / import',type:'Type declaration',function:'Function'};
+ bar.className='source-timeline '+kind;bar.setAttribute('aria-label','Source timeline, '+n+' lines. Purple hotspots and structural blocks. Tap to jump; arrow keys navigate.');
+ const track=el('span',undefined,'timeline-track');if(blocks.length)track.classList.add('has-blocks');bar.append(track);
+ function mark(r,layer){const m=el('span',undefined,'timeline-mark');m.dataset.layer=layer;m.dataset.start=String(r.start);m.dataset.end=String(r.end);m.style.left=(100*(r.start-1)/n)+'%';m.style.width=(100*(r.end-r.start+1)/n)+'%';track.append(m);return m;}
+ for(const r of blocks){const m=mark(r,'structure');m.dataset.block=r.kind;m.title=labels[r.kind]+' · L'+r.start+'–'+r.end;}
+ for(const r of regions){const m=mark(r,'lexical');m.dataset.level=String(r.rank===1?3:r.rank<=3?2:1);m.title='L'+r.start+'–'+r.end+' · '+r.clues.join(', ');}
  const cursor=el('span',undefined,'timeline-cursor');cursor.hidden=true;track.append(cursor);
  let position=1;
  bar.setPosition=(line,visible=1)=>{position=Math.max(1,Math.min(n,line));cursor.hidden=false;cursor.style.left=(100*(position-1)/n)+'%';cursor.style.width=Math.min(100,Math.max(1,100*visible/n))+'%';};
- function choose(line){line=Math.max(1,Math.min(n,line));position=line;const r=regions.find(x=>line>=x.start&&line<=x.end);const jump={line:r?r.start:line,range:r?[r.start,r.end]:null,term:r?.clues[0]};onJump(jump);}
- bar.onclick=e=>{e.stopPropagation();const mark=e.target.closest?.('[data-layer="lexical"]');if(mark&&track.contains(mark)){choose(Number(mark.dataset.start));return;}if(e.detail===0&&!e.clientX){choose(position);return;}const rect=track.getBoundingClientRect();if(rect.width)choose(1+Math.floor((e.clientX-rect.left)/rect.width*n));};
+ function choose(line){position=Math.max(1,Math.min(n,line));onJump({line:position,range:null});}
+ bar.onclick=e=>{e.stopPropagation();const m=e.target.closest?.('[data-layer]');if(m&&track.contains(m)){const start=Number(m.dataset.start),end=Number(m.dataset.end);position=start;const r=regions.find(x=>x.start===start);onJump({line:start,range:[start,end],term:m.dataset.layer==='structure'?labels[m.dataset.block]:r?.clues[0]});return;}if(e.detail===0&&!e.clientX){choose(position);return;}const rect=track.getBoundingClientRect();if(rect.width)choose(1+Math.floor((e.clientX-rect.left)/rect.width*n));};
  bar.onkeydown=e=>{let line;if(e.key==='ArrowRight'||e.key==='ArrowLeft')line=position+(e.key==='ArrowRight'?1:-1)*Math.max(1,Math.round(n/12));else if(e.key==='Home')line=1;else if(e.key==='End')line=n;else return;e.preventDefault();e.stopPropagation();choose(line);};
  return bar;
 }
@@ -644,7 +726,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===6?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===7?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
@@ -683,14 +765,15 @@
  }flush();
 }
   function renderSource(){
- const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],lines=f.text.split('\n'),jump=f.jump,glossary=fileGlossary(f);
+ const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],lines=f.text.split('\n'),jump=f.jump,glossary=fileGlossary(f);
  const boundaries=new Set([0,lines.length]),nodes=new Map(),termButtons=[];
- for(const r of regions){boundaries.add(r.start-1);boundaries.add(r.end);}
+ for(const r of [...regions,...blocks]){boundaries.add(r.start-1);boundaries.add(r.end);}
  const jumpLine=jump?Math.max(1,Math.min(lines.length,jump.line||1)):null;
  if(jumpLine){boundaries.add(jumpLine-1);boundaries.add(jumpLine);}
  const sorted=[...boundaries].sort((a,b)=>a-b);
  for(let i=0;i<sorted.length-1;i++){
    const a=sorted[i],b=sorted[i+1],r=regions.find(r=>a>=r.start-1&&a<r.end),isJump=jumpLine===a+1,chunk=el('span',undefined,'source-chunk'+(r?' vocab-region':'')+(isJump?' source-jump':''));
+   const block=blocks.find(x=>a+1>=x.start&&a+1<=x.end);if(block){chunk.dataset.block=block.kind;chunk.dataset.blockStart=String(a+1===block.start);}
    const gutter=el('span',Array.from({length:b-a},(_,j)=>String(a+j+1)).join('\n'),'source-gutter');gutter.setAttribute('aria-hidden','true');
    const code=el('span',undefined,'source-code');glossaryMarks(code,lines,a,b,glossary);chunk.append(gutter,code);
    if(r&&f.activeRegion?.start===r.start)chunk.dataset.selected='1';nodes.set(a+1,chunk);pre.append(chunk);
@@ -701,7 +784,7 @@
  {
    vocabStrip.hidden=false;
    if(glossary.length){const group=el('div',undefined,'overview-words');for(const t of glossary){const b=button(t.label||t.raw,()=>jumpTo(t.line,t.raw),'L'+t.line+' · '+t.raw);b.setAttribute('aria-pressed',String(jumpLine===t.line&&jump?.term===t.raw));b.dataset.kind=t.kind||'identifier';termButtons.push([t,b]);group.append(b);}vocabStrip.append(group);}
-   const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');vocabStrip.append(rail);const update=()=>{if(!pre.isConnected)return;const first=nodes.values().next().value;if(!first)return;const lh=parseFloat(getComputedStyle(first).lineHeight)||18.6,view=read.getBoundingClientRect(),top=first.getBoundingClientRect().top;const lo=Math.max(1,Math.min(lines.length,Math.floor((view.top-top)/lh)+1)),hi=Math.max(lo,Math.min(lines.length,Math.ceil((view.bottom-top)/lh)));rail.setPosition(lo,hi-lo+1);const near=Math.max(4,Math.ceil((hi-lo+1)/3));for(const [t,b] of termButtons){const hits=t.occurrences||[t.line];const inView=hits.some(l=>l>=lo&&l<=hi),nearView=!inView&&hits.some(l=>l>=lo-near&&l<=hi+near);b.dataset.inView=inView?'yes':nearView?'near':'no';}};let scheduled=false;read.onscroll=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;update();});}};requestAnimationFrame(()=>{if(pre.isConnected)update();});
+   const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');const railRow=el('div',undefined,'timeline-row');railRow.append(rail);if(blocks.length){const legend=el('span',undefined,'timeline-legend');for(const [k,label] of [['comment','Comment'],['directive','Define/import'],['type','Type'],['function','Function']])if(blocks.some(b=>b.kind===k)){const item=el('span',label,'legend-item');item.dataset.block=k;legend.append(item);}railRow.append(legend);}vocabStrip.append(railRow);const update=()=>{if(!pre.isConnected)return;const first=nodes.values().next().value;if(!first)return;const lh=parseFloat(getComputedStyle(first).lineHeight)||18.6,view=read.getBoundingClientRect(),top=first.getBoundingClientRect().top;const lo=Math.max(1,Math.min(lines.length,Math.floor((view.top-top)/lh)+1)),hi=Math.max(lo,Math.min(lines.length,Math.ceil((view.bottom-top)/lh)));rail.setPosition(lo,hi-lo+1);const near=Math.max(4,Math.ceil((hi-lo+1)/3));for(const [t,b] of termButtons){const hits=t.occurrences||[t.line];const inView=hits.some(l=>l>=lo&&l<=hi),nearView=!inView&&hits.some(l=>l>=lo-near&&l<=hi+near);b.dataset.inView=inView?'yes':nearView?'near':'no';}};let scheduled=false;read.onscroll=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;update();});}};requestAnimationFrame(()=>{if(pre.isConnected)update();});
  }
  if(jumpLine)requestAnimationFrame(()=>{if(current!==f||atlasMode||!pre.isConnected)return;scrollTo(jumpLine);read.onscroll?.();say('Source · L'+jumpLine+(jump.term?' · '+jump.term:''));});
 }
