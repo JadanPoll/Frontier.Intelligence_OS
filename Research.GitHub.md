@@ -71,3 +71,37 @@ Live Pocket 0.4.16 test on pret/pokefirered at ce6406d8c2eaf46d543c8a2606de0c3cb
 - Measure time to first useful result separately from time to settled result.
 
 No additional userscript changes were made by this research review.
+
+## Second implementation pass — rendering, representation and interaction
+
+Evidence: AI Pill run 5384103f-22b0-470e-863b-5b231d941b3e, 2026-12-06, eight readSource operations, all returned requested spans. Same asset snapshot a8af4471-b38c-475c-88d5-aefbbaeb762a. Credit to GitHub's engineers; these notes describe publicly delivered frontend implementations, not an assertion of access to their server internals.
+
+| Verified mechanism | Source witness | Transferable insight |
+|---|---|---|
+| Worker RPC with lifetime ownership | BlobViewContent-B5EtOoih.js 19500–27000, class ea | Numeric request IDs, pending promise map, operation-type check, readiness barrier, cancellation, fatal failure rejects all pending jobs. Deduplicated reports distinguish intentional cancellation from worker failures. Useful for AI Pill cross-tab jobs; not a reason to rewrite transport that already works. |
+| Shared expensive result ownership | BlobViewContent 19500–27000, ea.image/retain/release | Cache by imageKey; share promise and track owners. Defer cancellation one microtask so immediate reacquisition can prevent needless abort. Explicit object URL revocation on disposal/failure. Settled images persist until disposal in this excerpt; do not infer bounded eviction. |
+| Native range highlighting | BlobViewContent 19500–27000 | CSS Highlight objects bucketed by foreground color, dynamically registered stylesheet rules, ranges projected from source lines into chunks, cleanup by ownership. Can highlight without per-token DOM spans. Browser support and selection need measurement. |
+| Orthogonal visual and interaction planes | BlobViewContent 163840–170340, 185500–193000 | Bitmap and CSS rendering options; native text/textarea, highlight and fold layers, plaintext fallback. CSS/Safari branch changes paint-layer selectability/inert behavior. Exact Safari failure cause not established. |
+| Exceptional residency | BlobViewContent 163840–170340 and 172000–179500, Wl/Zl | Virtual range includes focused and line-action-owner chunks even outside ordinary viewport range. Use stable source anchors and source-to-display mapping. Relevant to expanded Discord posts and open controls. |
+| Motion-aware window | BlobViewContent 163840–170340, Wl | Scroll event uses derived lead and after 120ms resets to settled window; 100ms scrolling indicator. Helper ws not fully captured; exact velocity policy unknown. Avoid changing view in ways that invalidate interaction. |
+| Separate placement from content | BlobViewContent 172000–179500, Zl | Virtualizer directDomUpdates enabled on a particular prepared, non-reverse-sticky virtual path, mode position; source chunks use fixed line-height estimates and position transforms. Direct DOM positioning does not imply React is entirely bypassed. |
+| Dual coordinates for folding | BlobViewContent 172000–179500, 185500–193000 | sourceToDisplay mapping and source line IDs remain stable when projected rows change. A projection must preserve mapping back to authoritative source. |
+| Materialization escape hatch | Breadcrumb-xSFiVXIj.js 51500–57500, Ar | Pass materializeAllLines into virtualizer. ResizeObserver + requestAnimationFrame coalesce width measurement. Horizontal scroll synchronization uses equality checks and feedback guards. Trigger for materialization not shown. |
+| Compact styling directives | index-Cr2WQyE-.js 562176–568676, Gd/GCe/KCe | Shared classes dictionary; lineOffsets indexes flat startsUtf16/endsUtf16/classIndexes arrays. Decode only requested line; cache decoded line arrays in WeakMap keyed by source representation. Analogous to compressed sparse row representation; no claim of binary typed arrays in payload. |
+| Preserve richer equivalent data | index 562176–568676, QCe | When old source has styling and new route payload lacks styling but raw lines are exactly identical, preserve old richer result; otherwise normal structural sharing. A partial refresh should not erase already-valid enrichment. |
+| Missing-path interval retrieval | index 562176–568676, mwe/cwe/dwe/fwe | Find first missing ancestor/path; POST read-style query to /{owner}/{repo}/_file_tree with branch/start/stop; dedupe outstanding range requests; merge directory records and parent entries. Undocumented endpoint, live availability not verified. Keep existing tree unless bottleneck measured. |
+| Search grammar and ranking | CommandPaletteDotcom-CxQRcJnW.js 158500–163500, Td/Ed/kd/Ad/Id/zd/Rd | Distinguish entity results from commands; word starts include camelCase boundaries; compact DP allows structured fuzzy matching with min run rules; stable ties by original index; group limits, retain selected result in capped group, optional :line suffix; / @ # prefixes route intent. |
+| Fast optimistic UI, ordered persistence | CommandPaletteDotcom 226500–232000, Np/Pp | Theme DOM updates immediately, writes serialized via promise chain, sequence counter suppresses stale response/failure affecting current selection. UI latest-wins and storage ordering are independent contracts. |
+| User-perceived telemetry | CommandPaletteDotcom 226500–232000, Vp | Distinct results-first-visible, results-settled, first-open and open-duration metrics; session ID protects measurement against superseded sessions. |
+| Validated contextual cache | CommandPaletteDotcom 226500–232000, Jp | Partition cache by endpoint, viewer, scope and provider/version; validate persisted destination shape; 24h contextual stale time, no refetch on focus/reconnect, no retry in shown configuration. Cache policy reflects domain volatility; don't copy arbitrary TTL. |
+
+### Practical implications
+
+- Discord: if a post or discussion must survive a scroll, first test preserving just its interaction owner rather than increasing global retention. Verify no remount/scroll jump during opening or expanding.
+- Pocket: CSS Highlight API could allow highlighting source witnesses without splitting source text into tokens; test iPad selection, wrapped lines, overlapping highlights, and cleanup. Plain text remains the fallback.
+- AI Pill: request identity and ownership matter more than unconditional retry; distinguish intentional supersession from failure and release resource ownership explicitly.
+- FKEN / source atlas: retain original, derived annotations and projection mapping separately; enrich a stable source identity without losing valid previous analysis.
+- Search: rank by intent family, use lexical boundaries to reduce accidental matches, keep current selected result stable as asynchronous results arrive.
+- Do not adopt bitmap rendering, extra worker RPC, compressed syntax or native tree endpoint until a real bottleneck or new user capability justifies their cost.
+
+Still unexplored: taillights.worker-0-5T8eN2.js (actual worker implementation, if captured through ordinary source collection); BlobViewContent 168000–172000 (window repositioning details), 148000–156000 (native selection/overlay); CommandPaletteDotcom 198144–203264 (scope/result coordination); router-CCm-wjmk.js 153600–155648 (query reuse); TaskChat-Blfj_SLh.js 185856–197120 (diff and artifact presentation). These are investigation leads, not established behavior.
