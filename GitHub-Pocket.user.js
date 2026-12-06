@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.5
+// @version      0.3.6
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.5', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.6', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -205,7 +205,7 @@
  const best=[...(n?counts:folderSummaries.get(path)||new Map())].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3).map(x=>x[0]);
  return {label:[...best].join(' · '),indexed:n,total};
 }
-  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>0&&e.size<=750000&&/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(e.path)&&!/\.min\.[jt]s$/i.test(e.path);}
+  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>0&&e.size<=750000&&/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs|md|markdown|json|ya?ml)$/i.test(e.path)&&!/\.min\.[jt]s$/i.test(e.path);}
   function paintFacets(){
   const prior=facets.scrollLeft;facets.replaceChildren();facets.hidden=!snapshot;if(!snapshot)return;
   const key=filter||termFilter?'':dir;
@@ -382,11 +382,11 @@
  const decl=declarationTerms(masked,path,units),flags=contextFlags(masked),n=masked.lines.length,limit=18,bands=Math.min(6,Math.max(1,Math.ceil(n/45))),width=Math.ceil(n/bands),candidates=new Map(),out=[],selected=new Set(),coverage=Array(bands).fill(0),roles={};
  const noise=/^(?:MODULE_(?:AUTHOR|DESCRIPTION|LICENSE)|[A-Z]+_HEDLEY_\w+|__\w+__|constructor|forward|fmt|assert_invariant|(?:get|set)_\w*size)$/i;
  const norm=x=>x.replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const add=(t,kind,weight)=>{if(!t.raw||noise.test(t.raw)||flags[t.line-1]?.test)return;const k=t.raw;const old=candidates.get(k);if(!old||weight>old.weight)candidates.set(k,{...t,kind:t.kind==='comment'?'comment':'identifier',evidence:kind,weight});};
+ const add=(t,kind,weight)=>{if(!t.raw||noise.test(t.raw)||flags[t.line-1]?.test||t.kind==='comment'&&/\b(?:clang-format|rustfmt|prettier|eslint|noinspection|formatter|copyright|license)\b/i.test(t.raw))return;const k=t.raw;const old=candidates.get(k);if(!old||weight>old.weight)candidates.set(k,{...t,kind:t.kind==='comment'?'comment':'identifier',evidence:kind,weight});};
  for(const t of base)add(t,t.kind==='comment'?'comment':'lexical',t.kind==='comment'?4:3.4);
  for(const t of decl)add({term:norm(t.raw),label:t.raw,raw:t.raw,line:t.line,exact:true},t.evidence,t.weight);
  const desc=masked.lines.slice(0,Math.min(20,units[0]?.start||20));
- for(let i=0;i<desc.length;i++){const raw=desc[i].trim(),m=raw.match(/^(?:\/\/|#|\*)\s*(.{12,100})$/);if(m&&m[1].split(/\s+/).length>=4&&/[a-zA-Z]{3}/.test(m[1])&&!/copyright|licen[cs]e|spdx|author|acknowledg|permission|redistribut|warranty|governed by|all rights|^include\b|^define\b|^!|^[-=]+$/i.test(m[1])){add({raw,label:raw,term:norm(raw),line:i+1,occurrences:[i+1],kind:'comment',exact:true},'subject',5.5);break;}}
+ for(let i=0;i<desc.length;i++){const raw=desc[i].trim(),m=raw.match(/^(?:\/\/|#|\*)\s*(.{12,100})$/);if(m&&m[1].split(/\s+/).length>=4&&/[a-zA-Z]{3}/.test(m[1])&&!/[_|]{2}|[|]/.test(m[1])&&!/copyright|licen[cs]e|spdx|author|acknowledg|permission|redistribut|warranty|governed by|all rights|^include\b|^define\b|^!|^[-=]+$/i.test(m[1])){add({raw,label:raw,term:norm(raw),line:i+1,occurrences:[i+1],kind:'comment',exact:true},'subject',5.5);break;}}
  function pick(t){out.push(t);selected.add(t.raw);coverage[Math.min(bands-1,Math.floor((t.line-1)/width))]++;roles[t.evidence]=(roles[t.evidence]||0)+1;}
  const ranked=[...candidates.values()];const subject=ranked.find(x=>x.evidence==='subject');if(subject)pick(subject);
  while(out.length<limit){let best=null,score=-1;const norms=new Set(out.map(x=>norm(x.raw)));for(const t of ranked){if(selected.has(t.raw)||norms.has(norm(t.raw)))continue;const band=Math.min(bands-1,Math.floor((t.line-1)/width));
@@ -403,11 +403,11 @@
  let fence='',depth=0;
  for(let i=0;i<lines.length;i++){const line=lines[i],t=line.trim();if(md){const f=t.match(/^(`{3,}|~{3,})/);if(f){if(!fence)fence=f[1][0];else if(fence===f[1][0])fence='';continue;}if(fence)continue;
  const h=t.match(/^(#{1,6})\s+(.+?)\s*$/);if(h){add(t,i,7-h[1].length,'heading');continue;}if(/^(?:=+|-+)$/.test(t)&&i>0&&lines[i-1].trim()&&!/^[#>*`-]/.test(lines[i-1].trim()))add(lines[i-1].trim(),i-1,5,'heading');
- }else if(json){const m=line.match(/^\s*"([^"\\]+)"\s*:/);if(m&&depth<=2)add('"'+m[1]+'"',i,5-Math.max(0,depth-1),'key');const stripped=line.replace(/"(?:\\.|[^"\\])*"/g,'');depth=Math.max(0,depth+(stripped.match(/[{[]/g)||[]).length-(stripped.match(/[}\]]/g)||[]).length);
+ }else if(json){const m=line.match(/^\s*"([^"\\]+)"\s*:/);if(m&&depth<=2)add('"'+m[1]+'"',i,depth<=1?9:3,'key');const stripped=line.replace(/"(?:\\.|[^"\\])*"/g,'');depth=Math.max(0,depth+(stripped.match(/[{[]/g)||[]).length-(stripped.match(/[}\]]/g)||[]).length);
  }else{const m=line.match(/^(\s*)([\w.-]+)\s*:/);if(m&&m[1].length<=6)add(m[2],i,5-m[1].length*.35,'key');}
  }
  const n=lines.length,bands=Math.min(6,Math.max(1,Math.ceil(n/40))),coverage=Array(bands).fill(0),chosen=[];
- while(out.length&&chosen.length<18){let best=0,score=-1;for(let i=0;i<out.length;i++){const t=out[i],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands))),v=t.weight/(1+coverage[b]*.7);if(v>score){best=i;score=v;}}const t=out.splice(best,1)[0],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands)));coverage[b]++;chosen.push(t);}
+ while(out.length&&chosen.length<18){let best=0,score=-1;for(let i=0;i<out.length;i++){const t=out[i],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands))),v=t.weight/(1+coverage[b]*.35);if(v>score){best=i;score=v;}}const t=out.splice(best,1)[0],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands)));coverage[b]++;chosen.push(t);}
  return chosen.sort((a,b)=>a.line-b.line).map(({weight,...t})=>t);
 }
   function indexFile(entry,text){
@@ -415,7 +415,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:4,regions,mechanisms,links,terms,structure,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:5,regions,mechanisms,links,terms,structure,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -550,7 +550,7 @@
   });
 }
   function contextFlags(masked){
-  const out=[],stack=[];let importDepth=0;
+  const out=[],stack=[];let importDepth=0,braceDepth=0,rustTestDepth=null,rustTestPending=false;
   for(const line of masked.code){
     const t=line.trim(),d=t.match(/^#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)/);
     if(d){const [,op,arg]=d;if(op==='endif')stack.pop();else if(op==='else'||op==='elif'){if(stack.length)stack[stack.length-1]=op==='elif'&&/\b(?:[A-Z0-9_]+_TEST(?:ING)?|UNIT_TESTS?)\b/.test(arg)&&!arg.includes('!');}else stack.push(op!=='ifndef'&&/\b(?:[A-Z0-9_]+_TEST(?:ING)?|UNIT_TESTS?)\b/.test(arg)&&!arg.includes('!'));}
@@ -558,7 +558,12 @@
     if(imported)importDepth=Math.max(0,importDepth+(t.match(/[({]/g)||[]).length-(t.match(/[)}]/g)||[]).length);
     const declaration=/^(?:(?:export|public|private|protected|static|readonly|declare|pub|async)\s+)*(?:interface|type|typedef|struct|enum|class|namespace)\b/.test(t)||/^[\w$]+\??:\s*[\w<>{[(]/.test(t)||/^(?:[\w:<>*]+\s+){1,5}[\w$]+\s*(?:;|=\s*(?:null(?:ptr)?|undefined|false|true|0|\{\})\s*;)/.test(t);
     const operation=!imported&&!d&&!declaration&&(/\b(?:if|else|for|while|switch|match|return|throw|await|yield|goto|break|continue)\b/.test(t)||/(?:[A-Za-z_$][\w$]*(?:::\w+|\.\w+|->\w+)*\s*\(|[+\-*/%&|^]=|[=!<>]=|(?:<<|>>)|\+\+|--)/.test(t));
-    out.push({test:stack.some(Boolean),scaffold:!!(imported||d||declaration),operation});
+    if(/^#\s*\[\s*(?:cfg\s*\(\s*test\s*\)|test)\s*\]/.test(t))rustTestPending=true;
+    const braces=(t.match(/\{/g)||[]).length-(t.match(/\}/g)||[]).length;
+    const rustTest=rustTestPending||rustTestDepth!==null;
+    if(rustTestPending&&t.includes('{')){rustTestDepth=braceDepth;rustTestPending=false;}
+    out.push({test:stack.some(Boolean)||rustTest,scaffold:!!(imported||d||declaration),operation});
+    braceDepth+=braces;if(rustTestDepth!==null&&braceDepth<=rustTestDepth)rustTestDepth=null;
   }return out;
 }
   function vocabularyRegions(masked){
@@ -636,7 +641,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===4?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===5?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
