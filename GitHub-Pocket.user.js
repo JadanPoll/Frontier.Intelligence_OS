@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.15
+// @version      0.4.16
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.15', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.16', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -169,6 +169,42 @@
   function nativeResourcePaths(){
     return performance.getEntriesByType('resource').flatMap(e=>{try{const u=new URL(e.name);if(u.origin!==location.origin||!(/(?:symbol|code.?nav|reference|definition|blackbird|find.?usage)/i.test(u.pathname)||['fetch','xmlhttprequest'].includes(e.initiatorType)))return [];return [{path:u.pathname,queryKeys:[...u.searchParams.keys()],initiator:e.initiatorType,status:e.responseStatus||null,ms:Math.round(e.duration)}];}catch{return [];}}).slice(-30);
   }
+  // Explicit read-only experiment using the normal signed-in GitHub session.
+  function referenceProbeURL(s,f,u){
+    const language={c:'C',h:'C',cpp:'C++',cc:'C++',cxx:'C++',hpp:'C++',py:'Python',js:'JavaScript',jsx:'JavaScript',ts:'TypeScript',tsx:'TSX',rs:'Rust',go:'Go',java:'Java'}[f.entry.path.split('.').at(-1).toLowerCase()];
+    if(!language)return null;
+    const lines=f.text.split('\n'),name=u.name;
+    for(let i=u.start-1;i<Math.min(u.end,u.start+12,lines.length);i++){
+      for(const m of lines[i].matchAll(/[A-Za-z_$][\w$]*/g)){
+        if(m[0]!==name||!/^\s*\(/.test(lines[i].slice(m.index+name.length)))continue;
+        const column=m.index,query=Object.entries({q:name,language,row:i,col:column,ref:s.commit,blob_path:f.entry.path,code_nav_context:'BLOB_VIEW',symbol_kind:'SYMBOL_KIND_UNKNOWN'}).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+        return {url:'https://github.com/'+pathURL(s.repo)+'/find-react-references?'+query,name,row:i,column,source:lines[i].trim().slice(0,180)};
+      }
+    }
+    return null;
+  }
+  async function probeCrossReferences(s,f){
+    if(!s||f?.text==null||!f.functions?.length)return {skipped:'Open an indexed source file with detected functions'};
+    const focal=f.activeRegion?.start,fixture=s.repo.toLowerCase()==='pret/pokefirered'&&f.entry.path==='src/agb_flash.c';
+    const u=(fixture&&f.functions.find(x=>x.name==='ReadFlash'))||(focal&&f.functions.find(x=>x.start<=focal&&x.end>=focal))||f.functions.find(x=>!/^static\b/.test(f.text.split('\n')[x.start-1]?.trim()||''))||f.functions[0];
+    const request=referenceProbeURL(s,f,u);if(!request)return {skipped:'No supported language or declaration witness'};
+    const result={...request,fixture:!!fixture},ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000),started=performance.now();
+    try{
+      const res=await fetch(request.url,{headers:{Accept:'application/json'},credentials:'same-origin',signal:ctl.signal});
+      result.status=res.status;result.contentType=res.headers.get('content-type');result.redirected=res.redirected;
+      if(!res.ok||new URL(res.url).origin!==location.origin)return result;
+      const body=await res.text();result.characters=body.length;
+      let obj;try{obj=JSON.parse(body)}catch{result.error='Not JSON (sign-in or request contract may be required)';return result;}
+      result.keys=Object.keys(obj);result.backend=obj.backend??null;
+      if(!Array.isArray(obj.payload)){result.error='Unrecognized payload shape';return result;}
+      const rows=obj.payload.flat(1).filter(x=>x&&typeof x==='object'),paths=[...new Set(rows.map(x=>x.path).filter(x=>typeof x==='string'))];
+      const known=new Set(s.entries.filter(x=>x.type==='blob').map(x=>x.path));
+      result.totalRows=rows.length;result.distinctPaths=paths.length;result.knownCrossFilePaths=paths.filter(p=>p!==f.entry.path&&known.has(p));result.unindexedCrossFilePaths=snapshot===s?result.knownCrossFilePaths.filter(p=>!sourceIndex.has(p)):null;
+      result.sample=rows.slice(0,8).map(x=>{const fields={};for(const [k,v] of Object.entries(x)){if(/^(?:path|name|kind|line|line_number|row|column|start|end|ident_start|ident_end|ident_utf16|extent_utf16|symbol|fully_qualified_name)$/i.test(k))fields[k]=v;}return {keys:Object.keys(x).slice(0,40),fields};});
+      return result;
+    }catch(e){result.error=String(e.message||e);return result;}
+    finally{clearTimeout(timer);result.ms=Math.round(performance.now()-started);}
+  }
   let nativeProbe=null,probeRunning=false;
   async function probeNativeSymbols(){
     if(probeRunning)return;
@@ -195,6 +231,7 @@
           if(a.shapes.some(x=>/\.symbols$/i.test(x.path)&&x.count>0))break;
         }catch(e){a.error=String(e.message||e);}finally{clearTimeout(timer);a.ms=Math.round(performance.now()-start);}
       }
+      say('Probing GitHub cross-file references…');nativeProbe.crossReferences=await probeCrossReferences(s,f);
     }finally{
       nativeProbe.elapsedMs=Math.round(performance.now()-t);nativeProbe.resourcesAfter=nativeResourcePaths();const arrays=nativeProbe.attempts.flatMap(a=>a.shapes||[]).filter(x=>/\.symbols$/i.test(x.path)&&x.type==='array');nativeProbe.symbolCounts=arrays.map(x=>x.count);
       probeRunning=false;probeBtn.disabled=false;probeBtn.textContent='Probe symbols';log('native-symbol-probe',{counts:nativeProbe.symbolCounts,ms:nativeProbe.elapsedMs});say(arrays.length?'GitHub symbol arrays: '+nativeProbe.symbolCounts.join(', ')+' · local functions '+(nativeProbe.localFunctions??'?'):'No native symbol array found · see report');showReport();
