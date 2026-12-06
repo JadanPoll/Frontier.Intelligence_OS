@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.0
+// @version      0.4.1
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.0', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.1', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -53,7 +53,7 @@
   [data-block="comment"]{--block-bg:#f7f8f7;--block-ink:#a1ada2}[data-block="directive"]{--block-bg:#fffbf0;--block-ink:#e0ba67}[data-block="type"]{--block-bg:#f4f8fd;--block-ink:#91b4df}[data-block="function"]{--block-bg:#f5faf9;--block-ink:#86bfb5}[data-block="data"]{--block-bg:#fdf7f3;--block-ink:#d0a089}
   .source-chunk[data-block]{background:var(--block-bg)}.source-chunk[data-block-start="true"] .source-code{box-shadow:inset 0 1px #73849b15}.source-chunk[data-block] .source-gutter{background:var(--block-bg);box-shadow:inset 3px 0 var(--block-ink)}
   [data-role="setup"]{--role-ink:#4186b4}[data-role="cleanup"]{--role-ink:#927b5c}[data-role="compute"]{--role-ink:#d16d3c}[data-role="memory"]{--role-ink:#158f8b}[data-role="parse"]{--role-ink:#c39328}[data-role="validate"]{--role-ink:#65964d}[data-role="sync"]{--role-ink:#3e65b5}[data-role="io"]{--role-ink:#39869c}[data-role="dispatch"]{--role-ink:#aa6f4b}[data-role="recovery"]{--role-ink:#be5369}[data-role="coordination"]{--role-ink:#697e96}[data-role="delegate"]{--role-ink:#9aa3ac}
-  .timeline-track.has-roles{height:18px}.wide .timeline-track.has-roles{height:27px}.has-roles .timeline-mark[data-layer="lexical"]{top:0;height:25%}.has-roles .timeline-mark[data-layer="structure"]{top:32%;height:30%}.timeline-mark[data-layer="role"]{top:70%;height:30%;min-width:0;background:var(--role-ink);border-radius:1px;box-shadow:inset -1px 0 #ffffff65}.timeline-track.has-roles{background:linear-gradient(to bottom,#f3eff8 0 25%,white 25% 32%,#f2f4f6 32% 62%,white 62% 70%,#f2f4f6 70%)}.timeline-cursor{z-index:5;background:transparent}.source-gutter[data-role]{box-shadow:inset 3px 0 var(--role-ink)!important}.function-role{display:inline-block;margin-left:1.6ch;vertical-align:baseline;line-height:1;font-size:10px;color:var(--role-ink);font-weight:600;user-select:none}.function-role:before{content:attr(data-label);border:1px solid currentColor;border-radius:3px;padding:1px 4px}.role-legend{display:flex;gap:7px;flex-wrap:wrap;font-size:10px;color:#66717e}.role-key:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;background:var(--role-ink)}.timeline-track.has-blocks{height:14px}.wide .timeline-track.has-blocks{height:20px}.timeline-track.has-blocks.has-roles{height:18px}.wide .timeline-track.has-blocks.has-roles{height:27px}.has-blocks .timeline-mark[data-layer="lexical"]{top:0;height:34%;min-width:2px}.timeline-mark[data-layer="structure"]{top:34%;height:66%;min-width:0;background:var(--block-ink);box-shadow:inset -1px 0 #ffffff75}.has-blocks.has-roles .timeline-mark[data-layer="lexical"]{top:0;height:25%}.has-blocks.has-roles .timeline-mark[data-layer="structure"]{top:32%;height:30%}.timeline-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.timeline-row>.source-timeline.wide{flex:1 1 220px;width:auto;min-width:0}.timeline-legend{display:flex;gap:6px;flex-wrap:wrap;font-size:10px;color:#586675}.legend-item{white-space:nowrap}.legend-item:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--block-ink);margin-right:3px}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
+  .timeline-track.has-roles{height:18px}.wide .timeline-track.has-roles{height:27px}.has-roles .timeline-mark[data-layer="lexical"]{top:0;height:25%}.has-roles .timeline-mark[data-layer="structure"]{top:32%;height:30%}.timeline-mark[data-layer="role"]{top:70%;height:30%;min-width:0;background:var(--role-ink);border-radius:1px;box-shadow:inset -1px 0 #ffffff65}.timeline-track.has-roles{background:linear-gradient(to bottom,#f3eff8 0 25%,white 25% 32%,#f2f4f6 32% 62%,white 62% 70%,#f2f4f6 70%)}.timeline-cursor{z-index:5;background:transparent} .source-gutter[data-role]{position:relative}.source-gutter[data-role]:after{content:"";position:absolute;right:0;top:3px;width:3px;height:12px;border-radius:1px;background:var(--role-ink)}.function-role{display:inline-block;margin-left:1.6ch;vertical-align:baseline;line-height:1;font-size:10px;color:var(--role-ink);font-weight:600;user-select:none}.function-role:before{content:attr(data-label);border:1px solid currentColor;border-radius:3px;padding:1px 4px}.role-legend{display:flex;gap:7px;flex-wrap:wrap;font-size:10px;color:#66717e}.role-key:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;background:var(--role-ink)}.timeline-track.has-blocks{height:14px}.wide .timeline-track.has-blocks{height:20px}.timeline-track.has-blocks.has-roles{height:18px}.wide .timeline-track.has-blocks.has-roles{height:27px}.has-blocks .timeline-mark[data-layer="lexical"]{top:0;height:34%;min-width:2px}.timeline-mark[data-layer="structure"]{top:34%;height:66%;min-width:0;background:var(--block-ink);box-shadow:inset -1px 0 #ffffff75}.has-blocks.has-roles .timeline-mark[data-layer="lexical"]{top:0;height:25%}.has-blocks.has-roles .timeline-mark[data-layer="structure"]{top:32%;height:30%}.timeline-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.timeline-row>.source-timeline.wide{flex:1 1 220px;width:auto;min-width:0}.timeline-legend{display:flex;gap:6px;flex-wrap:wrap;font-size:10px;color:#586675}.legend-item{white-space:nowrap}.legend-item:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--block-ink);margin-right:3px}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
   .related button{font-size:12px;min-height:32px;max-width:100%;overflow-wrap:anywhere}
@@ -499,7 +499,7 @@
    const head=code.slice(span.start,Math.min(span.end+1,span.start+12)).join(' ').split('{')[0];
    const explicit=head.match(/\b(?:def|fn|function)\s+([\w$]+)\s*[<(]/)||head.match(/\bfunc\s+(?:\([^)]*\)\s*)?([\w$]+)\s*\(/);
    const arrow=head.match(/\b(?:const|let|var)\s+([\w$]+)\s*=/);
-   const regular=[...head.matchAll(/([\w$]+)\s*\(/g)].find(m=>! /^(?:if|for|while|switch|sizeof|decltype|alignas|__attribute__|noexcept)$/.test(m[1]));
+   const regular=[...head.matchAll(/([\w$]+)\s*\(/g)].find(m=>! /^(?:if|for|while|switch|sizeof|decltype|alignas|__attribute__|noexcept)$/.test(m[1])&&!/^[A-Z][A-Z0-9_]{3,}$/.test(m[1]));
    const name=(explicit||arrow||regular)?.[1];if(name)functions.push({name,start:span.start+1,end:span.end+1});
  }
  // Outer ranges first, inner declarations override; comments and directives
@@ -533,7 +533,7 @@
  const norm=x=>x.replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_.$]+/g,' ').toLowerCase();
  const ignored=/^(?:if|for|while|switch|return|sizeof|alignof|typeof|catch|match|assert|static_assert|defined|print|println|printf|pr_err|pr_warn|pr_debug|BT_DBG|WARN_ON|unlikely|likely)$/;
  for(const u of functions){
-   const lines=code.slice(u.start-1,u.end),name=norm(u.name),calls=new Map(),c={guard:0,loop:0,fieldWrite:0,assign:0,arith:0,index:0,early:0,return:0,lines:0};
+   const lines=code.slice(u.start-1,u.end),name=norm(u.name),constructor=/^(?:__init__|constructor|kinit)$/.test(u.name),calls=new Map(),c={guard:0,loop:0,fieldWrite:0,assign:0,arith:0,index:0,early:0,return:0,lines:0};
    const hits=new Map(Object.keys(rules).map(k=>[k,new Set()]));
    for(let i=0;i<lines.length;i++){
      const l=lines[i];if(!l.trim()||/^\s*#/.test(l))continue;c.lines++;
@@ -554,15 +554,15 @@
      }
    }
    const evidence=[],n=Math.max(1,c.lines),distinct=calls.size;
-   function push(k,score,extra=[]){if(score<3.6)return;evidence.push({kind:k,score:Math.round(score*10)/10,witness:[...hits.get(k)||[]].slice(0,4).map(x=>[x,calls.get(x)]),signals:extra});}
+   function push(k,score,extra=[]){if(score<3.6)return;evidence.push({kind:k,score:Math.round(score*10)/10,witness:(k==='coordination'||k==='delegate'?[...calls.keys()]:[...hits.get(k)||[]]).slice(0,4).map(x=>[x,calls.get(x)]),signals:extra});}
    for(const [k,rule] of Object.entries(rules)){
-     const named=rule.name.test(name),count=hits.get(k).size;
+     const named=rule.name.test(name)||(k==='setup'&&constructor)||(k==='memory'&&/^(?:kalloc|kfree|freerange)$/.test(u.name)),count=hits.get(k).size;
      let score=(named?1.6:0)+Math.min(3.5,count*1.35),extra=[];
      if(named)extra.push('name');
-     if(k==='setup'){if(c.fieldWrite>=2||c.assign>=4){score+=1.4;extra.push('initializing writes');}if(named&&count>=1)score+=.8;if(!named&&count<2)score=0;}
+     if(k==='setup'){if(c.fieldWrite>=2||c.assign>=4){score+=1.4;extra.push('initializing writes');}if(named&&count>=1)score+=.8;if(constructor&&(c.fieldWrite>=1||distinct>=1)){score+=3;extra.push('constructor / initialization signature');}if(!named&&count<2)score=0;}
      if(k==='cleanup'){if(named&&count)score+=1.5;if(!named&&count<2)score=0;}
-     if(k==='compute'){if(c.arith>=2){score+=Math.min(3,1+c.arith/n*5);extra.push(c.arith+' arithmetic lines');}if(c.loop&&c.arith)score+=.8;if(count>=2)score+=.5;if(!count&&c.arith<3)score=0;}
-     if(k==='memory'){if(c.index>=2&&c.assign>=1){score+=.8;extra.push('indexed/pointer access');}if(named&&count)score+=1;if(!count)score=0;}
+     if(k==='compute'){if(c.arith>=2){score+=Math.min(3,1+c.arith/n*5);extra.push(c.arith+' arithmetic lines');}if(c.loop&&c.arith)score+=.8;if(count>=2)score+=.5;if(!count&&c.arith<3)score=0;if(constructor)score*=.35;}
+     if(k==='memory'){if(c.index>=2&&c.assign>=1){score+=.8;extra.push('indexed/pointer access');}if(named&&count){score+=1.8;if(/\b(?:kalloc|kfree|freerange|alloc|allocate|allocator|free|memcpy|memset|memmove|realloc)\b/.test(name))score+=1.1;}if(!count)score=0;}
      if(k==='parse'){if(c.guard>=2){score+=.8;extra.push('discrimination');}if(named&&count)score+=1.2;if(named&&c.guard>=3)score+=1.3;if(!named&&count<2)score=0;}
      if(k==='validate'){if(c.guard>=1&&c.return>=1){score+=1.5;extra.push('guard + return');}if(named&&c.guard>=2)score+=1.2;if(!named)score=0;}
      if(k==='sync'){if(named&&count)score+=1.5;if(count>=2)score+=.6;if(!count||!named&&count<2)score=0;}
@@ -572,8 +572,8 @@
      push(k,score,extra);
    }
    // Coordination is a residual structural description, not a synonym for many calls.
-   if(distinct>=4&&(c.guard||c.fieldWrite)&&c.arith/n<.2)push('coordination',3.7+Math.min(1.6,distinct/8),[distinct+' distinct calls',c.guard+' guard lines']);
-   if(distinct===1&&n<=8&&!c.loop&&c.guard===0&&c.fieldWrite===0&&c.arith===0)push('delegate',3.8,['one call, short body']);
+   if(distinct>=4&&(c.guard||c.fieldWrite)&&c.arith/n<.2&&!constructor)push('coordination',3.7+Math.min(1.6,distinct/8),[distinct+' distinct calls',c.guard+' guard lines']);
+   if(!constructor&&distinct===1&&n<=8&&!c.loop&&c.guard===0&&c.fieldWrite===0&&c.arith===0)push('delegate',3.8,['one call, short body']);
    evidence.sort((a,b)=>b.score-a.score||a.kind.localeCompare(b.kind));
    if(evidence.length){const best=evidence[0],second=evidence[1];roles.push({...u,kind:best.kind,score:best.score,witness:best.witness,signals:best.signals,secondary:second&&second.score>=best.score-1&&second.kind!=='coordination'?second:null});}
  }
@@ -584,7 +584,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],blocks=sourceBlocks(masked,entry.path,structure,functions),roles=classifyFunctions(masked,functions);return {structureVersion:10,regions,mechanisms,links,terms,structure,blocks,roles,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],blocks=sourceBlocks(masked,entry.path,structure,functions),roles=classifyFunctions(masked,functions);return {structureVersion:11,regions,mechanisms,links,terms,structure,blocks,roles,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -815,7 +815,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===10?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===11?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
