@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.6
+// @version      0.3.7
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.6', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.7', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -399,23 +399,26 @@
 }
   function documentOverview(text,path){
  const lines=text.split('\n'),out=[],seen=new Set(),md=/\.(?:md|markdown)$/i.test(path),json=/\.json$/i.test(path),yaml=/\.ya?ml$/i.test(path);if(!md&&!json&&!yaml)return [];
- const add=(raw,i,weight,kind)=>{if(!raw||seen.has(raw)||raw.length>150)return;seen.add(raw);out.push({term:raw.toLowerCase(),raw,label:raw,line:i+1,occurrences:[i+1],kind,evidence:kind,weight,exact:true});};
- let fence='',depth=0;
+ const add=(raw,i,weight,kind,group='',root=false)=>{if(!raw||seen.has(raw)||raw.length>150)return;seen.add(raw);out.push({term:raw.toLowerCase(),raw,label:raw,line:i+1,occurrences:[i+1],kind,evidence:kind,weight,group,root,exact:true});};
+ let fence='',depth=0,parent='';
  for(let i=0;i<lines.length;i++){const line=lines[i],t=line.trim();if(md){const f=t.match(/^(`{3,}|~{3,})/);if(f){if(!fence)fence=f[1][0];else if(fence===f[1][0])fence='';continue;}if(fence)continue;
  const h=t.match(/^(#{1,6})\s+(.+?)\s*$/);if(h){add(t,i,7-h[1].length,'heading');continue;}if(/^(?:=+|-+)$/.test(t)&&i>0&&lines[i-1].trim()&&!/^[#>*`-]/.test(lines[i-1].trim()))add(lines[i-1].trim(),i-1,5,'heading');
- }else if(json){const m=line.match(/^\s*"([^"\\]+)"\s*:/);if(m&&depth<=2)add('"'+m[1]+'"',i,depth<=1?9:3,'key');const stripped=line.replace(/"(?:\\.|[^"\\])*"/g,'');depth=Math.max(0,depth+(stripped.match(/[{[]/g)||[]).length-(stripped.match(/[}\]]/g)||[]).length);
- }else{const m=line.match(/^(\s*)([\w.-]+)\s*:/);if(m&&m[1].length<=6)add(m[2],i,5-m[1].length*.35,'key');}
+ }else if(json){const m=line.match(/^\s*"([^"\\]+)"\s*:/);if(m&&depth<=2){if(depth<=1)parent=m[1];add('"'+m[1]+'"',i,depth<=1?9:3,'key',parent,depth<=1);}const stripped=line.replace(/"(?:\\.|[^"\\])*"/g,'');depth=Math.max(0,depth+(stripped.match(/[{[]/g)||[]).length-(stripped.match(/[}\]]/g)||[]).length);
+ }else{const m=line.match(/^(\s*)([\w.-]+)\s*:/);if(m&&m[1].length<=6){if(!m[1].length)parent=m[2];add(m[2],i,5-m[1].length*.35,'key',parent,!m[1].length);}const step=line.match(/^\s*-\s+name:\s*(\S.*?)\s*$/);if(step)add(t,i,4.8,'heading',parent);}
  }
- const n=lines.length,bands=Math.min(6,Math.max(1,Math.ceil(n/40))),coverage=Array(bands).fill(0),chosen=[];
- while(out.length&&chosen.length<18){let best=0,score=-1;for(let i=0;i<out.length;i++){const t=out[i],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands))),v=t.weight/(1+coverage[b]*.35);if(v>score){best=i;score=v;}}const t=out.splice(best,1)[0],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands)));coverage[b]++;chosen.push(t);}
- return chosen.sort((a,b)=>a.line-b.line).map(({weight,...t})=>t);
+ const n=lines.length,bands=Math.min(6,Math.max(1,Math.ceil(n/40))),coverage=Array(bands).fill(0),groups=new Map(),chosen=[];
+ const band=t=>Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands)));
+ function choose(i){const t=out.splice(i,1)[0];coverage[band(t)]++;if(!t.root&&t.group)groups.set(t.group,(groups.get(t.group)||0)+1);chosen.push(t);}
+ while(chosen.length<18&&out.some(t=>t.root))choose(out.findIndex(t=>t.root));
+ while(out.length&&chosen.length<18){let best=0,score=-1;for(let i=0;i<out.length;i++){const t=out[i],v=t.weight/(1+coverage[band(t)]*.35)/(1+(groups.get(t.group)||0)*.45);if(v>score){best=i;score=v;}}choose(best);}
+ return chosen.sort((a,b)=>a.line-b.line).map(({weight,group,root,...t})=>t);
 }
   function indexFile(entry,text){
   const masked=maskedSource(text,entry.path),regions=vocabularyRegions(masked),mechanisms=sourceCandidate(text,entry.path,masked),links=relatedPaths(entry,text),terms=sourceTerms(masked,regions),lines=text.split('\n').length;
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:5,regions,mechanisms,links,terms,structure,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:6,regions,mechanisms,links,terms,structure,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -641,7 +644,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===5?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===6?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
