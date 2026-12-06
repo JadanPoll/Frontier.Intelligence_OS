@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.21
+// @version      0.4.22
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.21', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.22', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -55,7 +55,7 @@
   .source-chunk[data-block]{background:var(--block-bg)}.source-chunk[data-block-start="true"] .source-code{box-shadow:inset 0 1px #73849b15}.source-chunk[data-block] .source-gutter{background:var(--block-bg);box-shadow:inset 3px 0 var(--block-ink)}
   [data-role="setup"]{--role-ink:#4186b4}[data-role="cleanup"]{--role-ink:#927b5c}[data-role="compute"]{--role-ink:#d16d3c}[data-role="memory"]{--role-ink:#158f8b}[data-role="parse"]{--role-ink:#c39328}[data-role="validate"]{--role-ink:#65964d}[data-role="sync"]{--role-ink:#3e65b5}[data-role="io"]{--role-ink:#39869c}[data-role="dispatch"]{--role-ink:#aa6f4b}[data-role="recovery"]{--role-ink:#be5369}[data-role="coordination"]{--role-ink:#697e96}[data-role="delegate"]{--role-ink:#9aa3ac}
   .timeline-track.has-roles{height:18px}.wide .timeline-track.has-roles{height:27px}.has-roles .timeline-mark[data-layer="lexical"]{top:0;height:25%}.has-roles .timeline-mark[data-layer="structure"]{top:32%;height:30%}.timeline-mark[data-layer="role"]{top:70%;height:30%;min-width:0;background:var(--role-ink);border-radius:1px;box-shadow:inset -1px 0 #ffffff65}.timeline-track.has-roles{background:linear-gradient(to bottom,#f3eff8 0 25%,white 25% 32%,#f2f4f6 32% 62%,white 62% 70%,#f2f4f6 70%)}.timeline-cursor{z-index:5;background:transparent} .source-gutter[data-role]{position:relative}.source-gutter[data-role]:after{content:"";position:absolute;right:0;top:3px;width:3px;height:12px;border-radius:1px;background:var(--role-ink)}.function-role{display:inline-block;margin-left:1.6ch;vertical-align:baseline;line-height:1;font-size:10px;color:var(--role-ink);font-weight:600;user-select:none}.function-role:before{content:attr(data-label);border:1px solid currentColor;border-radius:3px;padding:1px 4px}.role-legend{display:flex;gap:7px;flex-wrap:wrap;font-size:10px;color:#66717e}.role-key:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:3px;background:var(--role-ink)}.timeline-track.has-blocks{height:14px}.wide .timeline-track.has-blocks{height:20px}.timeline-track.has-blocks.has-roles{height:18px}.wide .timeline-track.has-blocks.has-roles{height:27px}.has-blocks .timeline-mark[data-layer="lexical"]{top:0;height:34%;min-width:2px}.timeline-mark[data-layer="structure"]{top:34%;height:66%;min-width:0;background:var(--block-ink);box-shadow:inset -1px 0 #ffffff75}.has-blocks.has-roles .timeline-mark[data-layer="lexical"]{top:0;height:25%}.has-blocks.has-roles .timeline-mark[data-layer="structure"]{top:32%;height:30%}.source-chunk[hidden],.focus-actions[hidden]{display:none!important}.source-chunk[data-dim="true"]{background:white!important}.source-chunk[data-dim="true"] .source-code{color:#9199a1;box-shadow:none}.source-chunk[data-dim="true"] .source-gutter{color:#aab0b6;background:#fafafa;box-shadow:none}.source-chunk[data-dim="true"] .source-term{background:transparent;color:inherit;text-decoration:none}.source-chunk[data-dim="true"] .function-role,.source-chunk[data-dim="true"] .source-gutter:after{opacity:.2}.source-chunk[data-match="true"] .source-gutter{color:#4b5866}.source-gap{display:block!important;width:100%;min-height:25px;text-align:left;font:11px system-ui;color:#677582;background:#f2f4f6;border:0;border-top:1px solid #e4e8ec;border-bottom:1px solid #e4e8ec;border-radius:0;padding:4px 12px;cursor:pointer}.timeline-mark[data-dim="true"]{opacity:.12}.focus-legend{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap}.focus-list{display:flex;align-items:center;gap:3px;flex:1 1 100%;overflow-x:auto;scrollbar-width:none;padding:1px 0}.focus-list>*{flex-shrink:0}.vocab-strip .focus-key,.vocab-strip .focus-action{font-size:11px;min-height:26px!important;max-height:none;padding:3px 6px!important;background:white;border:1px solid transparent;border-radius:4px;color:#677582;max-width:none}.focus-key:before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--role-ink,var(--block-ink,#ac8bd7));margin-right:4px}.vocab-strip .focus-key[data-in-view="true"]{border-color:var(--role-ink,var(--block-ink,#ac8bd7));color:#27384a}.vocab-strip .focus-key[aria-pressed="true"]{background:#e7edf4!important;border-color:#526a83;color:#263e58;font-weight:650;box-shadow:inset 0 -2px var(--role-ink,var(--block-ink,#ac8bd7))}.focus-actions{display:flex;align-items:center;gap:5px;flex:1;justify-content:flex-end}.focus-count{font-size:11px;color:#687482;margin-right:auto}.vocab-strip .focus-action{border-color:#d4dce4}.vocab-strip .focus-action[aria-pressed="true"]{background:#e7edf4}.vocab-strip{max-height:184px}.timeline-row{display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0}.timeline-row>.source-timeline.wide{flex:0 0 auto;width:100%;min-width:0;padding:2px 0!important}.timeline-legend{display:flex;align-items:center;gap:7px;white-space:nowrap;overflow-x:auto;flex-wrap:nowrap;font-size:10px;color:#586675;scrollbar-width:none}.timeline-legend>*{flex-shrink:0}.timeline-legend .role-legend{flex-wrap:nowrap;border-left:1px solid #dbe0e4;padding-left:7px}.legend-item{white-space:nowrap}.legend-item:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--block-ink);margin-right:3px}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:none;gap:3px;overflow:hidden;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.vocab-strip{overflow:hidden;max-height:none;flex-shrink:0}.beacon-map{align-items:center;column-gap:4px;row-gap:2px;max-height:82px;overflow:auto;flex:0 1 auto;scrollbar-width:thin}.beacon-cluster{display:contents}.vocab-strip .beacon-map button{font-weight:400!important;font-style:normal;font-size:12px!important;min-height:18px!important;max-height:24px!important;padding:1px 4px!important;line-height:1.25;border:0!important;border-radius:3px;box-shadow:none!important;background:#f2f3f5!important}.vocab-strip .beacon-map button[data-in-view="yes"],.vocab-strip .beacon-map button[data-scope="true"]{background:#d9c7ef!important;color:#422b65}.vocab-strip .beacon-map button[data-in-view="near"]{background:#eee6f8!important;color:#584078}.vocab-strip .beacon-map[data-discovery="true"] button[data-related="true"]{text-decoration:underline dotted;text-underline-offset:2px}.vocab-strip .beacon-map .beacon-scope{flex:0 0 184px;width:184px;max-width:184px!important;font-size:12px!important;text-align:left;background:#f2f3f5!important}.vocab-strip .beacon-map .beacon-scope[data-active="true"]{background:#d9c7ef!important;color:#422b65}.vocab-strip .beacon-map[data-discovery="false"] button{background:#f2f3f5!important;color:#34465b!important}.beacon-footer{flex:0 0 auto;min-width:0;background:white}.beacon-footer:has(.local-beacons:not([hidden])){border-top:1px solid #e3e1eb;padding:3px 6px}.beacon-footer .local-beacons{height:38px;box-sizing:border-box}.local-beacons{display:flex;align-content:flex-start;align-items:center;flex-wrap:wrap;gap:2px;flex:0 0 38px;min-width:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}.local-beacons[hidden]{display:none!important}.beacon-footer .local-beacons button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px!important;font-weight:400!important;line-height:1.2;min-height:18px!important;max-height:18px!important;max-width:220px;flex:0 0 auto;padding:1px 3px!important;border:0!important;border-radius:2px;background:#f0eaf8!important;color:#654c84}.beacon-footer .local-beacons button[data-in-view="yes"]{background:#d9c7ef!important;color:#422b65}.vocab-strip .beacon-map .reference-toggle{flex:0 0 24px;min-height:18px!important;text-align:center;font-size:12px!important;color:#52768b;background:#eef3f5!important}.vocab-strip .beacon-map .reference-toggle[aria-pressed="true"]{background:#d9e9ee!important;color:#27596e!important;outline:1px solid #6590a3}.local-beacons .ref-label{font-size:11px;color:#647481;white-space:nowrap;flex:0 0 auto}.beacon-footer .reference-beacons button[data-direction="up"]{background:#e3eef9!important;color:#335d83}.beacon-footer .reference-beacons button[data-direction="down"]{background:#e3f1e9!important;color:#376c58}.beacon-footer .reference-beacons button[data-direction="unresolved"]{background:#f3f5f6!important;color:#63727d}.nav-entry[data-reference="up"]{background:#edf4fb}.nav-entry[data-reference="down"]{background:#edf7f1}.nav-entry[data-reference="both"]{background:#e7f0f3}.nav-entry[data-reference="native"]{background:#f0e8f8}.beacon-footer .reference-beacons button[data-direction="native"]{background:#eee5f7!important;color:#654787}.ref-count{font-size:10px;color:#42697b;flex:0 0 auto;padding:2px 4px;white-space:nowrap}.timeline-row{flex-shrink:0}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
-.vocab-strip .beacon-map button:not(.reference-toggle){font-size:15px!important;min-height:25px!important;max-height:29px!important;line-height:1.25;padding:2px 5px!important}.vocab-strip .beacon-map .beacon-scope{flex-basis:210px;width:210px;max-width:210px!important}.vocab-strip .beacon-map .reference-toggle{min-height:25px!important;font-size:15px!important}.beacon-footer .local-beacons{height:55px;flex-basis:55px}.beacon-footer .local-beacons button{font-size:15px!important;min-height:25px!important;max-height:25px!important;max-width:280px;padding:2px 5px!important}.local-beacons .ref-label{font-size:13px}
+.vocab-strip .beacon-map button:not(.reference-toggle){font-size:15px!important;min-height:25px!important;max-height:29px!important;line-height:1.25;padding:2px 5px!important}.vocab-strip .beacon-map .beacon-scope{flex-basis:210px;width:210px;max-width:210px!important}.vocab-strip .beacon-map .reference-toggle{min-height:25px!important;font-size:15px!important}.beacon-footer .local-beacons{height:55px;flex-basis:55px}.beacon-footer .local-beacons button{font-size:15px!important;min-height:25px!important;max-height:25px!important;max-width:280px;padding:2px 5px!important}.local-beacons .ref-label{font-size:13px}.beacon-footer .local-beacons button[data-direction-lead]{background:#fff!important;border:1px solid #9674c8!important;color:#654787!important;font-weight:600}
   .beacon-footer:has(.local-beacons:not([hidden])){display:flex;align-items:stretch;gap:6px}.beacon-footer .local-beacons{flex:1 1 0;min-width:0}.beacon-footer .footer-scope{flex:0 1 auto;max-width:38%;min-width:0;min-height:25px;font-size:15px;line-height:1.2;font-weight:600;text-align:left;overflow-wrap:anywhere;overflow:hidden;padding:3px 6px;background:#d9c7ef;color:#422b65;border:0;border-radius:4px}.beacon-footer:has(.local-beacons[hidden]) .footer-scope{display:none!important}
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
@@ -999,6 +999,80 @@
     const rank={definition:0,dispatch:1,binding:2,write:3,invoke:4,read:5};
     return out.sort((a,b)=>Number(a.path!==path)-Number(b.path!==path)||(rank[a.kind]??9)-(rank[b.kind]??9)||a.line-b.line||a.path.localeCompare(b.path));
   }
+  // Scope-level navigation directions. Every destination carries a source witness;
+  // no inferred curiosity score, semantic identity, runtime edge or new request.
+  function scopeDirections(index,map,path,u,cues,sourceLines=[]){
+    const ix=index.get(path),a=ix?.associations;if(!u||!ix)return [];
+    const out=[],within=l=>l>=u.start&&l<=u.end;
+    const make=(family,label,raw,destinations,line=u.start)=>{
+      if(destinations.length)out.push({kind:'direction',family,raw,label,line,active:true,destinations});
+    };
+    const dest=(p,line,label,kind,term,detail)=>({path:p,line,label,kind,term,detail});
+    const effects=[],seen=new Set();
+    // Exact unqualified call spelling only. Prefer same-file definition if unique;
+    // a cross-file name match remains a candidate, even if unique in our index.
+    for(const c of cues||[]){
+      if(c.kind!=='call'||!callableName(c.raw)||seen.has(c.raw))continue;seen.add(c.raw);
+      const defs=map.defs.get(c.raw)||[],local=defs.filter(d=>d.path===path),pick=local.length===1?local[0]:!local.length&&defs.length===1?defs[0]:null;
+      if(pick?.effect)effects.push(dest(pick.path,pick.start,c.raw+' · '+(pick.path===path?'':'? ')+pick.effect,'definition',c.raw,'Name-matched definition; observed body, not a proof of runtime behavior'));
+    }
+    make('effect',effects.length===1?effects[0].label:'↓ '+effects.length+' short bodies','Known callee bodies',effects);
+    const alternatives=[];
+    if(a){
+      // Outgoing dispatch or membership in a declared function-pointer table.
+      const called=new Set(a.dispatch.filter(d=>within(d.line)).map(d=>d.table));
+      for(const table of a.tables){
+        const member=table.entries.some(e=>e.target===u.name);
+        if(!called.has(table.name)&&!member)continue;
+        for(const e of table.entries){
+          if(member&&e.target===u.name&&!called.has(table.name))continue;
+          alternatives.push(dest(path,e.line,table.name+' · '+e.key+' → '+e.target,'binding',e.target,'Declared table entry, not proof of runtime selection'));
+        }
+      }
+      make('alternative','↪ '+alternatives.length+' table targets','Declared dispatch alternatives',alternatives);
+      // Shared spelling inside the SAME file, with at least one write and
+      // distinct enclosing functions. No claim about aliasing or actual identity.
+      const touched=new Set(a.fields.filter(x=>within(x[1])&&x[2]!=='invoke').map(x=>x[0]));
+      const fields=new Map();
+      for(const x of a.fields){if(!touched.has(x[0]))continue;let list=fields.get(x[0]);if(!list)fields.set(x[0],list=[]);list.push(x);}
+      const shared=[];
+      for(const [raw,list] of fields){
+        const others=list.filter(x=>!within(x[1]));
+        if(!others.length||!list.some(x=>x[2]==='write'))continue;
+        const grouped=new Map();
+        for(const x of others){const k=x[3]+'|'+x[2];if(!grouped.has(k))grouped.set(k,x);}
+        const currentWrites=list.some(x=>within(x[1])&&x[2]==='write');
+        const selector=a.dispatch.some(d=>d.selector===raw);
+        shared.push({raw,grouped,currentWrites,selector,line:list.find(x=>within(x[1]))[1]});
+      }
+      // Prefer explicit dispatch selectors, then the current function's writes.
+      // Deterministic ordering is for visibility, not an estimate of curiosity.
+      shared.sort((a,b)=>Number(b.selector)-Number(a.selector)||Number(b.currentWrites)-Number(a.currentWrites)||a.line-b.line);
+      if(shared.length){
+        const lead=shared[0],ds=[...lead.grouped.values()].map(x=>dest(path,x[1],(x[2]==='write'?'← ':x[2]==='invoke'?'↪ ':'→ ')+x[3]+(x[4]?' · '+x[4]:''),x[2],lead.raw,'Exact member spelling in another detected function; identity not resolved'));
+        for(const d of a.dispatch.filter(d=>d.selector===lead.raw))ds.unshift(dest(path,d.line,'↪ '+d.table,'dispatch',d.table,'Member spelling used as dispatch selector'));
+        make('state','⇄ '+lead.raw+' · '+lead.grouped.size,lead.raw,ds,lead.line);
+      }
+    }
+    const callers=[],used=new Set();
+    for(const hit of map.uses.get(u.name)||[]){
+      const n=hit.node;if(n.path===path&&n.start===u.start)continue;
+      const k=n.path+'|'+n.start;if(used.has(k))continue;used.add(k);
+      callers.push(dest(n.path,hit.line,'↑ '+n.name+(n.path===path?'':' · '+n.path.split('/').pop()),'caller',hit.raw,'Call-name occurrence; not a resolved call graph'));
+    }
+    callers.sort((a,b)=>Number(a.path!==path)-Number(b.path!==path)||a.path.localeCompare(b.path)||a.line-b.line);
+    make('caller','↑ '+callers.length+' callers?','Candidate callers',callers);
+    // Only explicit markers in standalone comment syntax, including a directly
+    // preceding comment. Display author evidence verbatim, not a derived story.
+    const notes=[];
+    for(let i=Math.max(0,u.start-3);i<Math.min(sourceLines.length,u.end);i++){
+      const raw=sourceLines[i].trim(),m=raw.match(/^(?:\/\/|\/\*+)\s*(.*)$/);
+      if(!m||!/^(?:TODO\b|FIXME\b|XXX\b|HACK\b|NOTE\b|Stubbed\b|Workaround\b|Unused\b|Leftover\b)/i.test(m[1]))continue;
+      const label=m[1].replace(/\s*\*\/$/,'').trim();if(label)notes.push(dest(path,i+1,label.slice(0,110),'note',label,'Explicit source comment'));
+    }
+    make('note','✎ '+(notes.length===1?notes[0].label.slice(0,45):notes.length+' source notes'),'Source notes',notes,notes[0]?.line||u.start);
+    return out;
+  }
   function structuralCueMap(text,path,functions){
    const result=new Map();if(functions.length)callReferences(maskedSource(text,path),path,functions.map(u=>({...u})),result);return result;
   }
@@ -1018,7 +1092,7 @@
  const add=(map,key,v)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(v);};
  for(const [path,ix] of index){
   if(!ix.functions?.every(u=>Array.isArray(u.refs))||!ix.functions.length)continue;files++;
-  for(const u of ix.functions){if(!callableName(u.name))continue;const node={path,name:u.name,start:u.start,end:u.end,refs:u.refs};add(defs,u.name,node);
+  for(const u of ix.functions){if(!callableName(u.name))continue;const node={path,name:u.name,start:u.start,end:u.end,refs:u.refs,effect:u.effect};add(defs,u.name,node);
    for(const [raw,line] of u.refs){const name=raw.split(/\.|->|::/).at(-1);add(uses,name,{node,raw,line});}
   }
  }return {defs,uses,files};
@@ -1338,7 +1412,7 @@
  const overlaps=(a,b,r)=>a<=r[1]&&b>=r[0];
  let ranges=focusRanges(f,keys),gaps=[],layout=[],scheduled=false,lastVisible=[];
  const group=el('div',undefined,'overview-words beacon-map'),local=el('div',undefined,'local-beacons');let localSignature='';
- let activeScope=null,refSignature='',selectedCue=null,selectedRemote=null,effectEpoch=-1,effectCandidates=new Map();
+ let activeScope=null,refSignature='',selectedCue=null,selectedRemote=null,directionEpoch=-1,directionScope=null,directions=[];
  const scope=button('File scope',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');
  scope.className='beacon-scope';scope.disabled=true;
  const footerScope=button('',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');footerScope.className='footer-scope';footerScope.hidden=true;
@@ -1374,15 +1448,17 @@
    const u=beaconScope(functions,lastVisible);if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+'()':'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+'()'+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';b.dataset.scope=String(!!u&&u.name===t.raw);b.dataset.related=String(!!u&&!inView&&(u.refs||[]).some(([name])=>name===t.raw));}
    refreshRefs();
-   if(effectEpoch!==refEpoch){
-     effectCandidates=new Map();for(const [p,ix] of sourceIndex)for(const d of ix.functions||[]){let list=effectCandidates.get(d.name);if(!list)effectCandidates.set(d.name,list=[]);list.push({path:p,effect:d.effect});}effectEpoch=refEpoch;
+   if(!refLens&&!selectedCue&&discoveryVisible&&u&&(directionEpoch!==refEpoch||directionScope!==u)){
+     if(refCacheEpoch!==refEpoch){refCache=referenceMap(sourceIndex);refCacheEpoch=refEpoch;}
+     directions=scopeDirections(sourceIndex,refCache,f.entry.path,u,cueMap.get(u.start)||[],lines);
+     directionEpoch=refEpoch;directionScope=u;
    }
    const structural=!!u&&cueMap.has(u.start),locals=!refLens&&discoveryVisible?(structural?visibleStructuralCues(cueMap.get(u.start),lastVisible):localBeacons(f.localBeacons||[],lastVisible,13).filter(t=>t.raw!==u?.name).slice(0,12)):[],signature=(structural?'struct:':'lex:')+locals.map(t=>{
      if(t.kind==='field'&&assignments.has(t.raw+'|'+t.line))t.label=t.raw+' ← '+assignments.get(t.raw+'|'+t.line);
-     if(t.kind==='call'){const ds=effectCandidates.get(t.raw.split(/\.|->|::/).at(-1))||[],here=ds.filter(d=>d.path===f.entry.path),pick=here.length===1?here[0]:!here.length&&ds.length===1?ds[0]:null;if(pick?.effect)t.label+=' · '+(pick.path===f.entry.path?'':'? ')+pick.effect;}
+     if(t.kind==='call'){const ds=refCache?.defs.get(t.raw.split(/\.|->|::/).at(-1))||[],here=ds.filter(d=>d.path===f.entry.path),pick=here.length===1?here[0]:!here.length&&ds.length===1?ds[0]:null;if(pick?.effect)t.label+=' · '+(pick.path===f.entry.path?'':'? ')+pick.effect;}
      return t.label+':'+t.active+':'+t.line;
-   }).join('|');
-   if(!refLens&&!selectedCue&&signature!==localSignature){localSignature=signature;local.replaceChildren();for(const t of locals){const b=button(t.label,()=>{if(structural&&['call','field','dispatch','guard'].includes(t.kind)){selectedCue=t;selectedRemote=t.kind==='call'?definitionProbeURL(snapshot,f,t):null;refSignature='';refreshRefs();measure();}else jumpTo(t.line,t.raw);},(structural?'Structural syntax candidate · tap call/member/dispatch to explore':'Local lexical witness')+' · L'+t.line);b.dataset.inView=t.active?'yes':'near';if(structural)b.dataset.cue=t.kind;local.append(b);}if(structural&&!locals.length)local.append(el('span','No calls, member accesses or case labels in view','ref-label'));}if(!refLens&&!selectedCue)local.hidden=!discoveryVisible||!hasLocal;
+   }).join('|')+'|'+(u&&discoveryVisible&&directionScope===u?directions.map(t=>t.label+':'+t.destinations.map(d=>d.path+':'+d.line).join(',')).join('|'):'');
+   if(!refLens&&!selectedCue&&signature!==localSignature){localSignature=signature;local.replaceChildren();if(u&&discoveryVisible&&directionScope===u)for(const t of directions){const b=button(t.label,()=>{selectedCue=t;selectedRemote=null;cancelNativeRef();refSignature='';refreshRefs();measure();},t.raw+' · '+t.destinations.length+' source-backed candidates');b.dataset.directionLead=t.family;local.append(b);}for(const t of locals){const b=button(t.label,()=>{if(structural&&['call','field','dispatch','guard'].includes(t.kind)){selectedCue=t;selectedRemote=t.kind==='call'?definitionProbeURL(snapshot,f,t):null;refSignature='';refreshRefs();measure();}else jumpTo(t.line,t.raw);},(structural?'Structural syntax candidate · tap call/member/dispatch to explore':'Local lexical witness')+' · L'+t.line);b.dataset.inView=t.active?'yes':'near';if(structural)b.dataset.cue=t.kind;local.append(b);}if(structural&&!locals.length)local.append(el('span','No calls, member accesses or case labels in view','ref-label'));}if(!refLens&&!selectedCue)local.hidden=!discoveryVisible||!hasLocal;
    for(const {b,rs} of legendButtons)b.dataset.inView=String(rs.some(r=>lastVisible.some(x=>overlaps(r.start,r.end,x))));
  }
  function refreshRefs(){
@@ -1413,7 +1489,7 @@
  function paintAssociation(){
    const t=selectedCue;if(!t)return;
    const sigBase='association|'+refEpoch+'|'+t.kind+'|'+t.raw+'|'+t.line;
-   if(!t.neighbors||t.neighborEpoch!==refEpoch){const owner=functions.find(u=>u.start<=t.line&&u.end>=t.line);t.neighbors=associationNeighbors(sourceIndex,f.entry.path,t,cueMap.get(owner?.start)||[]);t.neighborEpoch=refEpoch;}
+   if(!t.neighbors||t.neighborEpoch!==refEpoch){const owner=functions.find(u=>u.start<=t.line&&u.end>=t.line);if(t.kind==='direction'){if(refCacheEpoch!==refEpoch){refCache=referenceMap(sourceIndex);refCacheEpoch=refEpoch;}t.neighbors=scopeDirections(sourceIndex,refCache,f.entry.path,owner,cueMap.get(owner?.start)||[],lines).find(d=>d.family===t.family&&d.raw===t.raw)?.destinations||[];}else t.neighbors=associationNeighbors(sourceIndex,f.entry.path,t,cueMap.get(owner?.start)||[]);t.neighborEpoch=refEpoch;}
    const candidates=t.neighbors,localDef=candidates.filter(x=>x.kind==='definition'&&x.path===f.entry.path);
    const remote=selectedRemote&&localDef.length!==1?nativeRefState(snapshot,f,t,()=>{if(current===f&&selectedCue===t&&shown&&local.isConnected){refSignature='';paintAssociation();}},selectedRemote):{status:'local'};
    const sig=sigBase+'|'+remote.status;if(sig===refSignature)return;refSignature=sig;
@@ -1424,7 +1500,7 @@
    local.append(button('‹ '+t.raw,()=>{reset();update();measure();},'Return to local cues'));
    local.append(button('L'+t.line,()=>jumpTo(t.line,t.raw),'Original evidence'));
    const jump=n=>{reset();if(n.path===f.entry.path){jumpTo(n.line,n.term);return;}const e=snapshot.entries.find(x=>x.path===n.path&&x.type==='blob');if(e)openFile(e,{line:n.line,term:n.term});};
-   for(const n of candidates.slice(0,14)){
+   for(const n of candidates.slice(0,32)){
      // A declared table/binding target with a unique same-file body can be followed
      // directly; keep the initializer available as a separate source witness.
      const defs=n.kind==='binding'?(sourceIndex.get(n.path)?.functions||[]).filter(u=>u.name===n.term):[];
@@ -1432,7 +1508,7 @@
      local.append(b);if(defs.length===1)local.append(button('L'+n.line,()=>jump(n),'Binding witness · '+n.path+':'+n.line));
    }
    for(const n of remote.groups||[]){if(candidates.some(x=>x.kind==='definition'&&x.path===n.path))continue;local.append(button('↓ '+n.path.split('/').pop(),()=>{const e=snapshot.entries.find(x=>x.path===n.path&&x.type==='blob');if(e)openFile(e,{line:1,term:selectedRemote.name,nativeReference:n.positions});},'GitHub definition candidate · '+remote.backend+' · '+n.path));if(local.children.length>24)break;}
-   const n=candidates.length,coverage=t.kind==='field'?' · exact spelling / indexed files':t.kind==='dispatch'?' · declared candidates / current file':t.kind==='guard'?' · braced body / syntactic evidence':' · name candidates';
+   const n=candidates.length;if(n>32)local.append(el('span','Showing first 32 · more marked in tree','ref-label'));const coverage=t.kind==='field'?' · exact spelling / indexed files':t.kind==='dispatch'?' · declared candidates / current file':t.kind==='guard'?' · braced body / syntactic evidence':t.kind==='direction'?' · source witnesses':' · name candidates';
    local.append(el('span',n+' local'+coverage+(remote.status==='loading'?' · GitHub…':remote.status==='ready'?' · '+remote.groups.length+' GitHub files':remote.status==='error'?' · GitHub unavailable':''),'ref-label'));
  }
  refRefresh=refreshRefs;
