@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.37
+// @version      0.4.38
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.37', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.38', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -1084,7 +1084,7 @@
           alternatives.push(dest(path,e.line,table.name+' · '+e.key+' → '+e.target,'binding',e.target,'Declared table entry, not proof of runtime selection'));
         }
       }
-      make('alternative',symbolText('members',alternatives.length+' table targets'),'Declared dispatch alternatives',alternatives);
+      make('alternative',symbolText('connection',alternatives.length+' table targets'),'Declared dispatch alternatives',alternatives);
       // Shared spelling inside the SAME file, with at least one write and
       // distinct enclosing functions. No claim about aliasing or actual identity.
       const touched=new Set(a.fields.filter(x=>within(x[1])&&x[2]!=='invoke').map(x=>x[0]));
@@ -1169,10 +1169,10 @@
     const vhdl=/\.vhdl?$/i.test(path),lines=text.split('\n'),scopes=[],blocks=[],defs=[],refs=[],cues=[],ports=[],bindings=[],signals=[],includes=[];
     const norm=n=>vhdl?n.toLowerCase():n,unitKey=n=>(vhdl?'vhdl:':'rtl:')+norm(n);
     const clean=(vhdl?text.replace(/"(?:[^"]|"")*"|'[^'\n]'|--[^\n]*/g,m=>m.replace(/[^\n]/g,' ')):text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"/g,m=>m.replace(/[^\n]/g,' '))).split('\n');
-    if(!vhdl){let continuation=false;for(let i=0;i<clean.length;i++){const directive=continuation||/^\s*\x60(?:define|undef|ifdef|ifndef|elsif|else|endif|include|timescale|default_nettype|resetall|celldefine|endcelldefine|pragma|line)\b/.test(clean[i]);continuation=directive&&/\\\s*$/.test(clean[i]);if(directive)clean[i]=' ';else clean[i]=clean[i].replace(/\x60[A-Za-z_]\w*/g,'0');}}
-    const source=clean.join('\n'),tokens=[];let line=1,at=0;
+    if(!vhdl){let continuation=false;for(let i=0;i<clean.length;i++){const directive=continuation||/^\s*\x60(?:define|undef|ifdef|ifndef|elsif|else|endif|include|timescale|default_nettype|resetall|celldefine|endcelldefine|pragma|line)\b/.test(clean[i]);continuation=directive&&/\\\s*$/.test(clean[i]);if(directive)clean[i]=' '.repeat(clean[i].length);else clean[i]=clean[i].replace(/\x60[A-Za-z_]\w*/g,m=>'0'+' '.repeat(m.length-1));}}
+    const source=clean.join('\n'),original=lines.join('\n'),tokens=[];let line=1,at=0;
     const tokenRe=vhdl?/[A-Za-z_]\w*|<=|:=|=>|\/=|>=|\d+|[^\s]/g:/\d*'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+|'[01xXzZ]|[A-Za-z_$][\w$]*|<=|>=|==|!=|&&|\|\||\d+|[^\s]/g;
-    for(const m of source.matchAll(tokenRe)){for(let j=at;j<m.index;j++)if(source[j]==='\n')line++;at=m.index+m[0].length;tokens.push({v:m[0],n:norm(m[0]),line});}
+    for(const m of source.matchAll(tokenRe)){for(let j=at;j<m.index;j++)if(source[j]==='\n')line++;at=m.index+m[0].length;tokens.push({v:m[0],n:norm(m[0]),line,offset:m.index});}
     const id=t=>!!t&&/^[A-Za-z_$][\w$]*$/.test(t.v),n=i=>tokens[i]?.n||'',ln=i=>tokens[i]?.line||1;
     const pairs=new Map(),stack=[];for(let i=0;i<tokens.length;i++){if(['(','[','{'].includes(n(i)))stack.push(i);else if([')',']','}'].includes(n(i))&&stack.length){const j=stack.pop();if('([{'.indexOf(n(j))===')]}'.indexOf(n(i)))pairs.set(j,i);}}
     const split=(a,b,separator)=>{const out=[];let start=a;for(let i=a;i<b;i++){if(pairs.has(i)){i=pairs.get(i);continue;}if(n(i)===separator){out.push([start,i]);start=i+1;}}out.push([start,b]);return out;};
@@ -1282,7 +1282,7 @@
       const k=n(i);if(!['if','elsif','while','for','case','casex','casez'].includes(k)||n(i-1)==='end')continue;
       let from=i+1,to=-1;if(n(from)==='('&&pairs.has(from)){to=pairs.get(from);from++;}
       else if(vhdl){for(let j=from;j<Math.min(tokens.length,from+100);j++){if(['then','loop','generate','is'].includes(n(j))){to=j;break;}if(n(j)===';')break;}}
-      if(to<=from)continue;const label=tokens.slice(from,to).map(t=>t.v).join(' ').slice(0,80);if(label)cue((['for','while'].includes(k)?'Loop · ':'Guard · ')+label,ln(i),'','',{rank:7});
+      if(to<from||to<0)continue;const prev=tokens[from-1],last=tokens[to];if(!prev||!last)continue;const label=original.slice(prev.offset+prev.v.length,last.offset).trim().replace(/\s+/g,' ').slice(0,80);if(label)cue((['for','while'].includes(k)?'Loop · ':'Guard · ')+label,ln(i),'','',{rank:7});
     }
     // File-wide fingerprints favor named design units, instantiated components, and recurrent nontrivial signals.
     const overview=[],seen=new Set();const add=(raw,label,line,occurrences,key,weight)=>{if(seen.has(key||raw))return;seen.add(key||raw);overview.push({raw,label,line,occurrences,key,term:raw.toLowerCase(),kind:'identifier',evidence:'object',exact:true,count:occurrences.length,weight});};
@@ -1296,7 +1296,7 @@
     const processKinds=new Set();for(const u of scopes.filter(x=>x.process)){if(processKinds.has(u.label))continue;processKinds.add(u.label);add(u.name,u.label,u.start,[u.start],null,15);if(processKinds.size>=3)break;}
     const selected=overview.sort((a,b)=>b.weight-a.weight||a.line-b.line).slice(0,18).sort((a,b)=>a.line-b.line);
     scopes.sort((a,b)=>a.start-b.start||a.end-b.end);blocks.sort((a,b)=>a.start-b.start||a.end-b.end);
-    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:24,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
+    return {domain:'rtl',vhdl,scopes,cues,defs,refs,ports,bindings,signals,includes,blocks,overview:selected,lines:lines.length,structureVersion:25,sourceScanned:true,regions:[],mechanisms:[],terms:selected,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
   }
   function rtlRelations(index,path,key){
     const file=index.get(path),out=[],seen=new Set(),add=(p,line,label,direction)=>{const k=[p,line,direction,label].join('|');if(!seen.has(k)){seen.add(k);out.push({path:p,line,label,direction});}};
@@ -1319,7 +1319,7 @@
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return expertDomain(path)==='rtl'?24:expertDomain(path)?19:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return expertDomain(path)==='rtl'?25:expertDomain(path)?19:/\.cc$/i.test(path)?20:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1375,7 +1375,7 @@
     const chosen=overview.sort((a,b)=>b.priority-a.priority||a.line-b.line).slice(0,18).sort((a,b)=>a.line-b.line);
     return {domain,scopes,cues,defs,refs,blocks,overview:chosen,lines:lines.length,structureVersion:19,sourceScanned:true,regions:[],mechanisms:[],terms:chosen,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
   }
-  function domainRelations(index,domain,key){const out=[];if(!key)return out;for(const [path,x] of index){if(x.domain!==domain)continue;for(const d of x.defs||[])if(d.key===key)out.push({path,line:d.line,label:d.name,direction:'definition'});for(const d of x.refs||[])if(d.key===key)out.push({path,line:d.line,label:d.owner||key.split(':').slice(1).join(':'),direction:'use'});}return out;}
+  function domainRelations(index,domain,key){const out=[];if(!key)return out;for(const [path,x] of index){if(x.domain!==domain)continue;for(const d of x.defs||[])if(d.key===key)out.push({path,line:d.line,label:d.name,direction:'definition'});for(const d of x.refs||[])if(d.key===key)out.push({path,line:d.line,label:d.owner||key.split(':').slice(1).join(':'),direction:domain==='make'&&d.owner==='.PHONY'?'member':'use'});}return out;}
   function domainLabels(domain){return domain==='rtl'?{type:'Design unit',function:'Process',data:'Assignment / instance',directive:'Directive',comment:'Comment'}:domain==='cmake'?{type:'Target declaration',function:'Build operation',data:'Data',directive:'Configuration',comment:'Comment'}:domain==='make'?{type:'Target declaration',function:'Rule / recipe',data:'Data',directive:'Variable / include',comment:'Comment'}:null;}
 
   function indexFile(entry,text){
@@ -1761,7 +1761,7 @@
      const inView=l=>lastVisible.some(([a,b])=>l>=a&&l<=b),nearView=l=>lastVisible.some(([a,b])=>l>=a-near&&l<=b+near);
      const items=(f.cues||[]).filter(t=>nearView(t.line)).sort((a,b)=>Number(inView(b.line))-Number(inView(a.line))||a.line-b.line).slice(0,14);
      const sig=refEpoch+'|'+(u?.start||0)+'|'+items.map(t=>t.label+':'+t.line+':'+inView(t.line)).join('|');
-     if(sig!==localSignature){localSignature=sig;local.replaceChildren();const relationButton=(d,prefix)=>{const link=button(prefix+d.label,()=>{if(d.path===f.entry.path)jumpTo(d.line,d.label);else{const e=snapshot.entries.find(x=>x.path===d.path);if(e)openFile(e,{line:d.line,term:d.label});}},'Indexed name candidate · '+d.path+':'+d.line);link.dataset.direction=prefix==='↑ '?'up':prefix==='↓ '?'down':'native';local.append(link);};if(u?.key)for(const d of domainRelations(sourceIndex,domain,u.key).filter(d=>d.direction==='use').slice(0,5))relationButton(d,domain==='make'?'↓ ':'↔ ');for(const t of items){const [kind,label]=buildSymbol(domain,t);const b=symbolButton(kind,label,()=>jumpTo(t.line,t.label),'Source witness · L'+t.line);b.dataset.inView=inView(t.line)?'yes':'near';local.append(b);if(t.key){const matches=domainRelations(sourceIndex,domain,t.key).filter(d=>d.direction==='definition'&&(d.path!==f.entry.path||d.line!==t.line));for(const d of matches.slice(0,2))relationButton(d,'↗ ');}}}
+     if(sig!==localSignature){localSignature=sig;local.replaceChildren();const relationButton=(d,prefix)=>{const link=button(prefix+d.label,()=>{if(d.path===f.entry.path)jumpTo(d.line,d.label);else{const e=snapshot.entries.find(x=>x.path===d.path);if(e)openFile(e,{line:d.line,term:d.label});}},'Indexed name candidate · '+d.path+':'+d.line);link.dataset.direction=prefix==='↑ '?'up':prefix==='↓ '?'down':'native';local.append(link);};if(u?.key)for(const d of domainRelations(sourceIndex,domain,u.key).filter(d=>d.direction==='use'||d.direction==='member').slice(0,5))relationButton(d,d.direction==='member'?'∈ ':domain==='make'?'↓ ':'↔ ');for(const t of items){const [kind,label]=buildSymbol(domain,t);const b=symbolButton(kind,label,()=>jumpTo(t.line,t.label),'Source witness · L'+t.line);b.dataset.inView=inView(t.line)?'yes':'near';local.append(b);if(t.key){const matches=domainRelations(sourceIndex,domain,t.key).filter(d=>d.direction==='definition'&&(d.path!==f.entry.path||d.line!==t.line));for(const d of matches.slice(0,2))relationButton(d,'↗ ');}}}
      local.hidden=!discoveryVisible||!hasLocal;
      for(const {b,rs} of legendButtons)b.dataset.inView=String(rs.some(r=>lastVisible.some(x=>overlaps(r.start,r.end,x))));
      return;
