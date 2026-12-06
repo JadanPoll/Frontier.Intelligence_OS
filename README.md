@@ -48,13 +48,15 @@ Notes preserves discoveries; Ask brings intelligence to the page where a thought
 
 **Canonical persistence:** when asked to preserve a research finding in Kami, use [Kami_Uploads_RSM_Tree](https://github.com/JadanPoll/Kami_Uploads_RSM_Tree)'s existing domain investigation records and source anchors, not a parallel note database or Kami annotation sync. FKEN and Drive remain other explicit destinations. Authorized ChatGPT connector writes and exact readback receipts are the first route, not browser-held credentials.
 
-### GitHub Pocket — repository atlas (v0.1.3)
+### GitHub Pocket — repository atlas (v0.1.4)
 
 [Install GitHub Pocket](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/GitHub-Pocket.user.js) · [Source](GitHub-Pocket.user.js) · [Update Pocket for direct Ask](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Pocket.user.js).
 
 Open any public repository on GitHub and tap **Repo**. Search the recursive file inventory, open files in place, or switch to Map for directory groups. Recent repositories reopen from local revision snapshots; ↻ explicitly checks the selected ref for updates. Cached snapshots are visibly marked; truncated trees are marked incomplete. Enter `owner/repo@ref` for a non-default branch or commit.
 
 **Ask** attaches a bounded revision-pinned context to Pocket 0.7.71 after explicit confirmation, preserving existing drafts and receiver settings. No automatic submission occurs. Copy is the independent fallback. Paste the returned commit-and-focus JSON via Focus to highlight exact paths and their ancestors. Static candidate labels use conservative lexical witnesses on opened source files, not verified semantic relationships or repository-wide coverage. Map is a directory-group view, not a full call graph.
+
+**Explore:** opened source files now receive a local vocabulary scan. Fixed 24-line regions are ranked by unique non-boilerplate identifier density and inverse within-file region frequency, with small-sample shrinkage. Up to six purple regions and clickable line anchors guide discovery; tapping one changes the source excerpt sent with Ask. No additional network requests or LLM calls. The scan is lexical, not a function parser or semantic importance score. It shares the existing conservative string/comment mask; regex literals and unusual language syntax can still produce misleading clues. Regions are relative to the selected file, not a repository-wide ranking. Initial runs against vLLM scheduler, Pocket and Discord Wiki surfaced substantive candidates alongside initialization/diagnostic code; usefulness and Safari performance are not certified.
 
 **Acceptance on iPad Safari:** open vLLM, search a nested path, read two files, reopen a file from cache, switch to a personal public repo and back, then Ask about a selected file. Confirm the attachment, send using Pocket, and paste the returned focus paths. Test a refresh and a rate-limited or unavailable network only when encountered. Report exports request method, HTTP status, timings, cache state, coverage and failures without source bodies. Close returns to native GitHub. No token, external server, whole-repository download or background prefetch. Public repositories only; basic Markdown; oversized/binary files use native GitHub.
 
