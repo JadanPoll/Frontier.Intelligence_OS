@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.7
+// @version      0.2.8
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.7', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.8', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -327,12 +327,12 @@
  const n=Math.max(1,ix.lines||1),regions=ix.regions||[],bar=button('',()=>{},'Source timeline: tap a position to jump; purple marks discovery candidates');
  bar.className='source-timeline '+kind;bar.setAttribute('aria-label','Source timeline, '+n+' lines. Tap to jump; arrow keys move by one twelfth.');
  const track=el('span',undefined,'timeline-track');bar.append(track);
- for(const r of regions){const mark=el('span',undefined,'timeline-mark');mark.dataset.layer='lexical';mark.dataset.level=String(r.rank===1?3:r.rank<=3?2:1);mark.style.left=(100*(r.start-1)/n)+'%';mark.style.width=(100*(r.end-r.start+1)/n)+'%';mark.title='L'+r.start+'–'+r.end+' · '+r.clues.join(', ');track.append(mark);}
+ for(const r of regions){const mark=el('span',undefined,'timeline-mark');mark.dataset.layer='lexical';mark.dataset.start=String(r.start);mark.dataset.level=String(r.rank===1?3:r.rank<=3?2:1);mark.style.left=(100*(r.start-1)/n)+'%';mark.style.width=(100*(r.end-r.start+1)/n)+'%';mark.title='L'+r.start+'–'+r.end+' · '+r.clues.join(', ');track.append(mark);}
  const cursor=el('span',undefined,'timeline-cursor');cursor.hidden=true;track.append(cursor);
  let position=1;
  bar.setPosition=(line,visible=1)=>{position=Math.max(1,Math.min(n,line));cursor.hidden=false;cursor.style.left=(100*(position-1)/n)+'%';cursor.style.width=Math.min(100,Math.max(1,100*visible/n))+'%';};
- function choose(line){line=Math.max(1,Math.min(n,line));const r=regions.find(x=>line>=x.start&&line<=x.end);const jump={line:r?r.start:line,range:r?[r.start,r.end]:null,term:r?.clues[0]};onJump(jump);}
- bar.onclick=e=>{e.stopPropagation();if(e.detail===0&&!e.clientX){choose(position);return;}const rect=track.getBoundingClientRect();if(rect.width)choose(1+Math.floor((e.clientX-rect.left)/rect.width*n));};
+ function choose(line){line=Math.max(1,Math.min(n,line));position=line;const r=regions.find(x=>line>=x.start&&line<=x.end);const jump={line:r?r.start:line,range:r?[r.start,r.end]:null,term:r?.clues[0]};onJump(jump);}
+ bar.onclick=e=>{e.stopPropagation();const mark=e.target.closest?.('[data-layer="lexical"]');if(mark&&track.contains(mark)){choose(Number(mark.dataset.start));return;}if(e.detail===0&&!e.clientX){choose(position);return;}const rect=track.getBoundingClientRect();if(rect.width)choose(1+Math.floor((e.clientX-rect.left)/rect.width*n));};
  bar.onkeydown=e=>{let line;if(e.key==='ArrowRight'||e.key==='ArrowLeft')line=position+(e.key==='ArrowRight'?1:-1)*Math.max(1,Math.round(n/12));else if(e.key==='Home')line=1;else if(e.key==='End')line=n;else return;e.preventDefault();e.stopPropagation();choose(line);};
  return bar;
 }
@@ -572,7 +572,7 @@
  read.append(pre);
  function scrollTo(line){const node=nodes.get(line);if(node)read.scrollTop+=node.getBoundingClientRect().top-read.getBoundingClientRect().top;}
  function jumpTo(line,term,range){f.jump={line,term};f.activeRegion=range||{start:Math.max(1,line-8),end:Math.min(lines.length,line+15)};renderReader();log('source-focus',{path:f.entry.path,line,term});}
- if(glossary.length||regions.length){
+ {
    vocabStrip.hidden=false;
    if(glossary.length){const group=el('div',undefined,'overview-words');for(const t of glossary){const b=button(t.label||t.raw,()=>jumpTo(t.line,t.raw),'L'+t.line+' · '+t.raw);b.setAttribute('aria-pressed',String(jumpLine===t.line&&jump?.term===t.raw));group.append(b);}vocabStrip.append(group);}
    const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');vocabStrip.append(rail);const update=()=>{const height=pre.getBoundingClientRect().height||1,top=Math.max(0,read.scrollTop-8);rail.setPosition(1+Math.floor(top/height*lines.length),Math.max(1,Math.round(read.clientHeight/height*lines.length)));};read.onscroll=update;requestAnimationFrame(()=>{if(pre.isConnected)update();});
