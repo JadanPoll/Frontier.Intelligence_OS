@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.70
+// @version      0.7.71
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -26,7 +26,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.70';
+  const VERSION='0.7.71';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1260,6 +1260,24 @@
     await refreshTarget();
     if(here){await refreshHandoff(loadEpoch);void linkTick();if(mode==='notes')await load();}
     else{await load();if(mode==='home'&&pending?.reply)setMode('ask');}
+  });
+  // GitHub Pocket supplies untrusted text only. This is a review-only bridge,
+  // not a mailbox, a send command, or a privileged page-to-userscript channel.
+  // The human must accept the attachment and later press Pocket's trusted Ask.
+  if(location.origin==='https://github.com')document.addEventListener('github-pocket:ask-context-v1',e=>{
+    if(typeof e.detail!=='string'||e.detail.length>50000||!e.cancelable)return;
+    if(navigator.userActivation&&!navigator.userActivation.isActive)return;
+    try{
+      const v=JSON.parse(e.detail),u=new URL(v.source);
+      if(v.schema!=='github-pocket.handoff.v1'||typeof v.text!=='string'||!v.text.trim()||v.text.length>40000||
+        u.origin!=='https://github.com'||u.search||u.hash||!/^\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+\/(?:blob|tree)\/[a-f0-9]{40,64}(?:\/|$)/i.test(u.pathname))return;
+      if(!confirm('Attach '+v.text.length.toLocaleString()+' characters of repository evidence to Pocket Ask? Review it before sending.'))return;
+      if(!attachments.some(a=>a.source===u.href&&a.text===v.text))attach({id:uid(),created:new Date().toISOString(),source:u.href,text:v.text});
+      setMode('ask');raisePocket();$('open').hidden=true;$('panel').hidden=false;
+      status('Repository context attached. Enter your question and press Ask when ready.');
+      e.preventDefault();
+      void refreshTarget().catch(err=>status('Context attached; receiver refresh failed: '+String(err?.message||err).slice(0,200)));
+    }catch(err){status('Repository context not accepted: '+String(err?.message||err).slice(0,200));}
   });
   // Minimize is presentation only. Never reset mode, drafts, request or answer.
   action('close',()=>{$('panel').hidden=true;$('open').hidden=false;});
