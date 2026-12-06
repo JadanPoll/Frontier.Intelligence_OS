@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.6
+// @version      0.4.7
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.6', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.7', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -595,10 +595,18 @@
  while(true){let best=.30,ai=-1,bi=-1;for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){const a=groups[i],b=groups[j];if(a.length+b.length>5)continue;let sum=0;for(const x of a)for(const y of b)sum+=scores[x.i][y.i];const v=sum/(a.length*b.length);if(v>best){best=v;ai=i;bi=j;}}if(ai<0)break;groups[ai].push(...groups.splice(bi,1)[0]);}
  const anchor=x=>x.t.line||x.hits[0]||1;
  const groupAnchor=g=>Math.min(...g.map(anchor));
- return groups.sort((a,b)=>groupAnchor(a)-groupAnchor(b)).map(g=>g.sort((a,b)=>Number(b.t.evidence==='function')-Number(a.t.evidence==='function')||anchor(a)-anchor(b)||a.i-b.i).map(x=>x.t));
+ const sorted=groups.sort((a,b)=>groupAnchor(a)-groupAnchor(b)).map(g=>g.sort((a,b)=>Number(b.t.evidence==='function')-Number(a.t.evidence==='function')||anchor(a)-anchor(b)||a.i-b.i));
+ // Evaluate the actual objective (shared viewport windows), rather than
+ // assuming a clustered layout always improves over source order.
+ const adjacency=xs=>xs.slice(1).reduce((v,x,i)=>v+overlap(xs[i].windows,x.windows),0);
+ if(adjacency(sorted.flat())<adjacency(items)){
+   const contiguous=[];for(const x of items){const last=contiguous.at(-1);if(last&&last.length<5&&last.reduce((n,y)=>n+scores[x.i][y.i],0)/last.length>.30)last.push(x);else contiguous.push([x]);}
+   return contiguous.map(g=>g.map(x=>x.t));
+ }
+ return sorted.map(g=>g.map(x=>x.t));
 }
   function beaconScope(functions,visible){
- if(!visible.length)return null;const [lo,hi]=visible[0],focal=lo+Math.floor((hi-lo)/3);
+ if(!visible.length)return null;let offset=Math.floor(visible.reduce((n,[a,b])=>n+b-a+1,0)/3),focal=visible[0][0];for(const [a,b] of visible){if(offset<=b-a){focal=a+offset;break;}offset-=b-a+1;}
  const overlap=f=>visible.reduce((n,[a,b])=>n+Math.max(0,Math.min(b,f.end)-Math.max(a,f.start)+1),0);
  return functions.filter(f=>overlap(f)>0).sort((a,b)=>Number(b.start<=focal&&b.end>=focal)-Number(a.start<=focal&&a.end>=focal)||((a.start<=focal&&a.end>=focal&&b.start<=focal&&b.end>=focal)?(a.end-a.start)-(b.end-b.start):overlap(b)-overlap(a))||a.start-b.start)[0]||null;
 }
