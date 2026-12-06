@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.27
+// @version      0.4.28
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.27', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.28', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -412,7 +412,7 @@
   const prefix=dir&&!query&&!term?dir+'/':'',terms=query.toLowerCase().split(/\s+/).filter(Boolean);
   return entries.filter(e=>e.type==='blob'&&e.path.startsWith(prefix)&&(!role||fileKind(e.path)===role)&&(!ext||fileExt(e.path)===ext)&&terms.every(t=>e.path.toLowerCase().includes(t))&&(!term||(term.kind==='path'?pathWords(e.path).includes(term.term):(index.get(e.path)?.overview||index.get(e.path)?.terms||[]).some(t=>t.term===term.term))));
 }
-  function discoveryEntries(entries){const own=entries.filter(e=>e.type==='blob'&&fileKind(e.path)==='code');return own.length?own:entries;}
+  function discoveryEntries(entries){const own=entries.filter(e=>e.type==='blob'&&(fileKind(e.path)==='code'||expertDomain(e.path)));return own.length?own:entries;}
   function folderPreview(path){
  if(!folderSummaries){folderSummaries=new Map();for(const e of discoveryEntries(snapshot.entries)){if(e.type!=='blob')continue;const parts=e.path.split('/');const base=parts.pop(),terms=pathWords(base).filter(t=>t.length>3);let p='';for(const part of parts){p=p?p+'/'+part:part;let m=folderSummaries.get(p);if(!m)folderSummaries.set(p,m=new Map());for(const t of terms)m.set(t,(m.get(t)||0)+1);}}}
  const prefix=path+'/',counts=new Map();let n=0;
@@ -421,7 +421,7 @@
  const best=[...(n?counts:folderSummaries.get(path)||new Map())].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3).map(x=>x[0]);
  return {label:[...best].join(' · '),indexed:n,total};
 }
-  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>0&&e.size<=750000&&/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs|md|markdown|json|ya?ml)$/i.test(e.path)&&!/\.min\.[jt]s$/i.test(e.path);}
+  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>0&&e.size<=750000&&(expertDomain(e.path)||/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs|md|markdown|json|ya?ml)$/i.test(e.path))&&!/\.min\.[jt]s$/i.test(e.path);}
   function paintFacets(){
   const prior=facets.scrollLeft;facets.replaceChildren();facets.hidden=!snapshot;if(!snapshot)return;
   const key=filter||termFilter?'':dir;
@@ -456,7 +456,7 @@
   if(!snapshot){navPath.textContent='No repository';return;}
   const filtered=!!(termFilter||filter||roleFilter||extFilter||scanView);
   let items=filtered?selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex):children();
-  const scoped=selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex),eligibleCount=(roleFilter?scoped:discoveryEntries(scoped)).filter(isScannable).length,visibleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned).length,staleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned&&sourceIndex.get(e.path)?.structureVersion!==17&&isScannable(e)).length;
+  const scoped=selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex),eligibleCount=(roleFilter?scoped:discoveryEntries(scoped)).filter(isScannable).length,visibleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned).length,staleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned&&sourceIndex.get(e.path)?.structureVersion!==18&&isScannable(e)).length;
   if(scanView)items=items.filter(e=>sourceIndex.get(e.path)?.sourceScanned).sort((a,b)=>Number(!!sourceIndex.get(b.path).regions.length)-Number(!!sourceIndex.get(a.path).regions.length)||a.path.localeCompare(b.path));
   navPath.textContent=(scanView?'Scan results · '+(filter||termFilter?'/':dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+' · '+visibleIndexed+' indexed'+(eligibleCount?' / '+eligibleCount+' eligible':'')+(staleIndexed?' · '+staleIndexed+' older index'+(staleIndexed===1?'':'es'):'')+(scanRun?' · scanning…':'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
   const container=el('div');
@@ -1112,12 +1112,97 @@
  const sort=(a,b)=>Number(a.ambiguity)-Number(b.ambiguity)||Number(a.path!==path)-Number(b.path!==path)||a.path.localeCompare(b.path)||a.start-b.start;
  return {upstream:upstream.sort(sort),downstream:downstream.sort(sort)};
 }
+
+  // Small domain adapters: source witnesses, not elaboration or build evaluation.
+  function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
+  function domainIndex(path,text,domain=expertDomain(path)){
+    const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
+    const add=(name,label,line,end=line,kind='data',key='',definition=false)=>{
+      if(!name||line<1||end<line||end>lines.length)return;
+      const item={name,label,start:line,end,kind,key};scopes.push(item);blocks.push({kind,start:line,end});
+      if(key&&definition)defs.push({key,name,line});
+      if(!seen.has(name)){seen.add(name);overview.push({raw:name,label:name,term:name.toLowerCase(),line,occurrences:[line],kind:'identifier',evidence:'object',exact:true,count:1,priority:definition?3:kind==='function'?2:1});}
+      return item;
+    };
+    const cue=(label,line,key='',owner='')=>{if(!label)return;cues.push({label,line,key,owner});if(key)refs.push({key,line,owner});};
+    const literal=x=>x&&/^[\w./:+%-]+$/.test(x)?x:'';
+    if(domain==='rtl'){
+      // Preserve apostrophes in sized constants and backticks in preprocessor directives.
+      const clean=text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"/g,m=>m.replace(/[^\n]/g,' ')).split('\n');
+      const mods=[];
+      const skip=/^(?:if|else|for|while|case|casex|casez|repeat|assign|always|always_ff|always_comb|always_latch|initial|begin|end|input|output|inout|wire|reg|logic|parameter|localparam|function|task|module|interface|assert|cover|return|typedef|generate|endgenerate)$/;
+      const rtlKey=n=>'rtl:'+n;
+      const processEnd=i=>{let depth=0,started=false;for(let j=i;j<clean.length;j++){const t=clean[j];for(const m of t.matchAll(/\b(begin|end)\b/g)){if(m[1]==='begin'){depth++;started=true;}else if(started&&--depth===0)return j+1;}if(!started&&/;/.test(t))return j+1;if(j>i&&/\bendmodule\b/.test(t))break;}return i+1;};
+      for(let i=0;i<clean.length;i++){const t=clean[i],l=i+1;let m;
+        if(m=t.match(/^\s*(?:module|interface)\s+(?:automatic\s+)?(\w+)/)){mods.push({name:m[1],line:l});cue('Module '+m[1],l);}
+        if(/^\s*end(?:module|interface)\b/.test(t)&&mods.length){const d=mods.pop();add(d.name,'Module',d.line,l,'type',rtlKey(d.name),true);}
+        if(m=t.match(/^\s*(always_ff|always_comb|always_latch|always|initial)\b/)){const head=clean.slice(i,i+4).join(' ').split(/\bbegin\b|;/)[0],edges=[...head.matchAll(/\b(posedge|negedge)\s+([\w$]+)/g)].map(x=>x[1]+' '+x[2]);const label=edges.length?'Clocked · '+edges.join(' / '):m[1]==='always_latch'?'Latch process':m[1]==='initial'?'Initial process':m[1]==='always_comb'||/@\s*(?:\*|\(\s*\*\s*\))/.test(head)?'Combinational process':'Sensitivity process';add(label,label,l,processEnd(i),'function');cue(label,l);}
+        if(m=t.match(/^\s*assign\s+([\w$]+(?:\s*\[[^\]]+\])?)\s*=/)){let j=i;while(j+1<clean.length&&!clean[j].includes(';')&&j-i<100)j++;add(m[1],'Continuous assignment',l,j+1,'data');cue('assign '+m[1],l);}
+        if(m=t.match(/^\s*(?:input|output|inout|wire|reg|logic|parameter|localparam)\b\s*(.*)/)){const head=m[0].trim().split(/\s/)[0],name=m[1].match(/(?:^|[\s\]])([A-Za-z_$][\w$]*)\s*(?=[=,;)]|$)/)?.[1];if(name)cue(head+' '+name,l);}
+        if(m=t.match(/^\s*(?:if|else\s+if|case[xz]?)\s*\(([^;]+?)\)/))cue((m[0].includes('case')?'Select ':'Guard ')+m[1].trim().slice(0,70),l);
+        for(const m of t.matchAll(/(?:^|[;\s])([A-Za-z_$][\w$]*(?:\[[^\]]+\])?)\s*<=(?!=)/g)){if(!/\b(?:if|case|while)\s*\([^)]*$/.test(t.slice(0,m.index)))cue('Nonblocking ← '+m[1],l);}
+        if(/^\s*\x60\w+/.test(t))cue(t.trim().slice(0,90),l);
+        // Recognize module instantiation with a named instance, including parameter overrides.
+        if(m=t.match(/^\s*([A-Za-z_$][\w$]*)\s+(?:(\#)\s*\(|([A-Za-z_$][\w$]*)\s*\()/)){
+          if(!skip.test(m[1])&&!/^(?:integer|real|bit|signed|unsigned|return|automatic|static|localparam|genvar|property|sequence|covergroup|class)$/.test(m[1])){
+            let instance=m[3],j=i;if(m[2]){let depth=0,done=false;for(;j<Math.min(clean.length,i+80)&&!done;j++){const str=clean[j],from=j===i?str.indexOf('#')+1:0;for(let k=from;k<str.length;k++){if(str[k]==='(')depth++;if(str[k]===')'&&--depth===0){instance=str.slice(k+1).match(/^\s*(\w+)\s*\(/)?.[1]||clean[j+1]?.match(/^\s*(\w+)\s*\(/)?.[1];done=true;break;}}}} 
+            if(instance&&!skip.test(instance)){cue(m[1]+' → '+instance,l,rtlKey(m[1]));add(instance,'Module instance',l,l,'data');}
+          }
+        }
+      }
+    }else if(domain==='cmake'){
+      // Tokenize balanced command invocations; keep quoted/bracket arguments intact.
+      const tokens=[];let i=0,line=1;
+      while(i<text.length){const c=text[i];if(c==='\n'){line++;i++;continue;}if(/\s/.test(c)){i++;continue;}
+        const bracket=text.slice(i).match(/^(#)?\[(=*)\[/);
+        if(bracket){const end=']'+bracket[2]+']',j=text.indexOf(end,i+bracket[0].length),stop=j<0?text.length:j+end.length,part=text.slice(i,stop);if(!bracket[1])tokens.push({v:part,line});line+=(part.match(/\n/g)||[]).length;i=stop;continue;}
+        if(c==='#'){while(i<text.length&&text[i]!=='\n')i++;continue;}
+        if(c==='"'){const start=i++,l=line;while(i<text.length){if(text[i]==='\\'){if(text[i+1]==='\n')line++;i+=2;continue;}if(text[i]==='\n')line++;if(text[i++]==='"')break;}tokens.push({v:text.slice(start+1,i-1),line:l,quoted:true});continue;}
+        if(c==='('||c===')'){tokens.push({v:c,line});i++;continue;}
+        const start=i++;while(i<text.length&&!/[\s()#"]/.test(text[i]))i++;tokens.push({v:text.slice(start,i),line});
+      }
+      const key=n=>'cmake:'+n,control=new Set(['if','elseif','else','endif','foreach','endforeach','while','endwhile','function','endfunction','macro','endmacro','block','endblock']);
+      for(let j=0;j<tokens.length;j++){const a=tokens[j],op=a.v.toLowerCase();if(!/^[a-z_]\w*$/.test(op)||tokens[j+1]?.v!=='('||tokens[j+1].quoted)continue;let d=1,k=j+2,args=[];for(;k<tokens.length;k++){const t=tokens[k];if(!t.quoted&&t.v==='(')d++;if(!t.quoted&&t.v===')'&&--d===0)break;if(d===1&&t.v!=='('&&t.v!==')')args.push(t);}if(d!==0)break;j=k;const x=args[0]?.v||'',l=a.line,e=tokens[k].line,subject=literal(x),targetDef=/^(?:add_library|add_executable|add_custom_target)$/.test(op),targetUse=/^(?:target_\w+|add_dependencies|set_target_properties)$/.test(op);
+        if(targetDef&&subject){add(subject,op,l,e,'type',key(subject),true);cue(op+' '+subject,l);}
+        else if(targetUse&&subject){add(op+' '+subject,op,l,e,'function');cue(op+' → '+subject,l,key(subject));let visibility='';if(op==='target_link_libraries'||op==='add_dependencies')for(const t of args.slice(1)){if(/^(PUBLIC|PRIVATE|INTERFACE|LINK_PUBLIC|LINK_PRIVATE)$/.test(t.v)){visibility=t.v;cue(visibility,t.line);continue;}if(literal(t.v)&&! /^(debug|optimized|general)$/.test(t.v))cue((visibility?visibility+' ':'')+t.v,t.line,key(t.v),subject);}}
+        else if(control.has(op)){cue(op+' '+args.map(t=>t.v).join(' ').slice(0,90),l);if(!/^(?:end|else)/.test(op))add(op+' '+x,op,l,e,'directive');}
+        else if(/^(?:find_package|add_subdirectory|include|option|set|configure_file|add_custom_command|project|cmake_minimum_required|install|file|execute_process)$/.test(op)){add(op+' '+x,op,l,e,/^(?:option|set|project|cmake_minimum_required)$/.test(op)?'directive':'function');cue(op+' '+x,l);if(op==='add_custom_command')for(const t of args)if(/^(OUTPUT|DEPENDS|COMMAND|BYPRODUCTS)$/.test(t.v))cue(t.v,t.line);}
+        else if(subject)cue(op+' '+subject,l);
+      }
+    }else if(domain==='make'){
+      const key=n=>'make:'+n;let active=null,define=false;
+      for(let i=0;i<lines.length;i++){const l=i+1;let t=lines[i];if(/^\t/.test(t)){if(active){active.end=l;cue('Recipe · '+t.trim().slice(0,85),l);}continue;}
+        while(/\\\s*$/.test(t)&&i+1<lines.length)t=t.replace(/\\\s*$/,' ')+lines[++i].trim();
+        t=t.replace(/(^|[^\\])#.*/,'$1').trim();if(!t)continue;
+        if(/^define\b/.test(t)){define=true;cue(t,l);continue;}if(/^endef\b/.test(t)){define=false;continue;}if(define)continue;
+        if(/^(?:ifeq|ifneq|ifdef|ifndef|else|endif)\b/.test(t)){cue(t.slice(0,90),l);continue;}
+        if(/^(?:-?include|sinclude)\b/.test(t)){add(t.slice(0,90),'Include',l,i+1,'directive');cue(t.slice(0,90),l);continue;}
+        if(/^(?:(?:override|export|private)\s+)*[\w.-]+\s*(?:::=|::=|:=|\+=|\?=|!=|=)/.test(t)){const n=t.match(/^(?:(?:override|export|private)\s+)*([\w.-]+)/)[1];add(n,'Variable',l,i+1,'directive');cue(t.slice(0,90),l);active=null;continue;}
+        const m=t.match(/^([\w./%$(){}+ -]+)\s*:{1,2}(?![=])\s*(.*)$/);if(!m||/^\s*[\w.-]+\s*[:+?!]?=/.test(m[2])){active=null;continue;}
+        const targets=m[1].trim().split(/\s+/),tail=m[2].split(';')[0],parts=tail.split('|'),kind=targets[0]==='.PHONY'?'Phony declarations':targets.some(x=>x.includes('%'))?'Pattern rule':'Target';
+        active=add(targets.join(' '),kind,l,i+1,'function');if(!active)continue;
+        for(const n of targets)if(literal(n)&&!n.startsWith('.PHONY'))defs.push({key:key(n),name:n,line:l});
+        cue(kind+' · '+targets.join(' '),l);
+        for(let p=0;p<parts.length;p++)for(const dep of parts[p].trim().split(/\s+/))if(literal(dep))cue((p?'Order-only · ':kind==='Phony declarations'?'Phony · ':'Needs · ')+dep,l,key(dep),targets[0]);
+        if(m[2].includes(';'))cue('Inline recipe · '+m[2].split(';').slice(1).join(';').trim().slice(0,70),l);
+      }
+      // Recipes extend their rule's scope and corresponding timeline range.
+      for(const u of scopes)if(u.kind==='function'){const b=blocks.find(x=>x.start===u.start&&x.kind===u.kind);if(b)b.end=u.end;}
+    }
+    scopes.sort((a,b)=>a.start-b.start||a.end-b.end);blocks.sort((a,b)=>a.start-b.start||a.end-b.end);
+    const chosen=overview.sort((a,b)=>b.priority-a.priority||a.line-b.line).slice(0,18).sort((a,b)=>a.line-b.line);
+    return {domain,scopes,cues,defs,refs,blocks,overview:chosen,lines:lines.length,structureVersion:18,sourceScanned:true,regions:[],mechanisms:[],terms:chosen,links:[],structure:[],functions:[],roles:[],heat:[],localBeacons:[]};
+  }
+  function domainRelations(index,domain,key){const out=[];if(!key)return out;for(const [path,x] of index){if(x.domain!==domain)continue;for(const d of x.defs||[])if(d.key===key)out.push({path,line:d.line,label:d.name,direction:'definition'});for(const d of x.refs||[])if(d.key===key)out.push({path,line:d.line,label:d.owner||key.split(':').slice(1).join(':'),direction:'use'});}return out;}
+  function domainLabels(domain){return domain==='rtl'?{type:'Module',function:'Process',data:'Assignment / instance',directive:'Directive',comment:'Comment'}:domain==='cmake'?{type:'Target declaration',function:'Build operation',data:'Data',directive:'Configuration',comment:'Comment'}:domain==='make'?{type:'Target declaration',function:'Rule / recipe',data:'Data',directive:'Variable / include',comment:'Comment'}:null;}
+
   function indexFile(entry,text){
+  if(expertDomain(entry.path)){const ix=domainIndex(entry.path,text);ix.links=relatedPaths(entry,text);return ix;}
   const masked=maskedSource(text,entry.path),regions=vocabularyRegions(masked),mechanisms=sourceCandidate(text,entry.path,masked),links=relatedPaths(entry,text),terms=sourceTerms(masked,regions),lines=text.split('\n').length;
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],blocks=sourceBlocks(masked,entry.path,structure,functions),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:17,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],blocks=sourceBlocks(masked,entry.path,structure,functions),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:18,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -1132,7 +1217,7 @@
   let discoveryVisible=true;try{discoveryVisible=localStorage.getItem('github-pocket-discovery-v1')!=='off';}catch(e){log('discovery-pref-read-error',{message:String(e)});}
   function timeline(ix,onJump,kind='compact'){
  const n=Math.max(1,ix.lines||1),regions=ix.regions||[],blocks=ix.blocks||[],roles=ix.roles||[],bar=button('',()=>{},'Source timeline: purple discovery, structure, functional-role candidates');
- const labels={comment:'Comment',directive:'Define / import',type:'Type declaration',function:'Function',data:'Data / initializer'};
+ const labels=domainLabels(ix.domain)||{comment:'Comment',directive:'Define / import',type:'Type declaration',function:'Function',data:'Data / initializer'};
  bar.className='source-timeline '+kind;bar.setAttribute('aria-label','Source timeline, '+n+' lines. Purple hotspots and structural blocks. Tap to jump; arrow keys navigate.');
  const track=el('span',undefined,'timeline-track');if(blocks.length)track.classList.add('has-blocks');if(roles.length)track.classList.add('has-roles');bar.append(track);
  function mark(r,layer){const m=el('span',undefined,'timeline-mark');m.dataset.layer=layer;m.dataset.start=String(r.start);m.dataset.end=String(r.end);m.style.left=(100*(r.start-1)/n)+'%';m.style.width=(100*(r.end-r.start+1)/n)+'%';track.append(m);return m;}
@@ -1152,7 +1237,7 @@
   function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
   function scanCandidates(entries,scope,index,maxFiles=24,maxBytes=2000000){
  const prefix=scope?scope+'/':'',levels=new Map();let eligible=0;
- for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||(index.get(e.path)?.sourceScanned&&index.get(e.path)?.structureVersion===17))continue;eligible++;
+ for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||(index.get(e.path)?.sourceScanned&&index.get(e.path)?.structureVersion===18))continue;eligible++;
   const parts=e.path.slice(prefix.length).split('/'),depth=parts.length-1,group=parts.slice(0,-1).join('/');
   if(!levels.has(depth))levels.set(depth,new Map());const groups=levels.get(depth);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
  }
@@ -1180,7 +1265,7 @@
    try{
     const {obj,source}=await loadBlob(snap,e);if(run.cancel||snapshot!==snap)return;
     if(source==='cache')result.cacheHits++;
-    if(sourceIndex.get(e.path)?.structureVersion!==17){sourceIndex.set(e.path,indexFile(e,obj.text));refEpoch++;}result.done++;
+    if(sourceIndex.get(e.path)?.structureVersion!==18){sourceIndex.set(e.path,indexFile(e,obj.text));refEpoch++;}result.done++;
    }catch(err){result.failed.push({path:e.path,message:String(err?.message||err)});if(/HTTP (403|429)/.test(String(err?.message||err)))run.cancel=true;}
    run.active.delete(e.path);if(snapshot===snap){say('Scanning '+(result.done+result.failed.length)+'/'+result.planned+' · '+result.done+' indexed');renderNav();}
   }
@@ -1344,7 +1429,7 @@
     if(entry.mode==='120000'){current={entry,error:'Symlink; use native GitHub to inspect its target.'};renderReader();return;}
     try{const {obj,source}=await loadBlob(s,entry);
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===17?previous:indexFile(entry,obj.text);if(ix!==previous){sourceIndex.set(entry.path,ix);refEpoch++;if(ix.sourceScanned)void persistIndex(s);}
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===18?previous:indexFile(entry,obj.text);if(ix!==previous){sourceIndex.set(entry.path,ix);refEpoch++;if(ix.sourceScanned)void persistIndex(s);}
       if(jump?.nativeReference){const line=nativeReferenceLine(obj.text,jump.term,jump.nativeReference);log('native-ref-jump',{path:entry.path,term:jump.term,verifiedLine:line});jump=line?{line,term:jump.term}:null;}
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump&&/\.(md|markdown)$/i.test(entry.path))raw=true;if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
@@ -1392,10 +1477,10 @@
  const merged=[];for(const r of ranges){const last=merged.at(-1);if(last&&r[0]<=last[1]+1)last[1]=Math.max(last[1],r[1]);else merged.push(r.slice());}return merged;
 }
   function renderSource(){
- const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],roles=f.roles||[],lines=f.text.split('\n'),jump=f.jump,allGlossary=fileGlossary(f),functions=f.functions||f.structure||[];
+ const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],roles=f.roles||[],lines=f.text.split('\n'),jump=f.jump,allGlossary=fileGlossary(f),domain=f.domain||'',functions=domain?f.scopes||[]:f.functions||f.structure||[];
  const isLandmark=t=>t.evidence==='subject'||t.evidence==='object'||t.evidence==='function'||functions.some(u=>u.name===t.raw);
- const landmarks=allGlossary.filter(isLandmark),glossary=landmarks.length?landmarks:allGlossary,cueMap=structuralCueMap(f.text,f.entry.path,functions);
- const associations=f.associations||structuralAssociations(maskedSource(f.text,f.entry.path),f.entry.path,functions);
+ const landmarks=allGlossary.filter(isLandmark),glossary=landmarks.length?landmarks:allGlossary,cueMap=domain?new Map():structuralCueMap(f.text,f.entry.path,functions);
+ const associations=domain?{fields:[],dispatch:[],guards:[]}:f.associations||structuralAssociations(maskedSource(f.text,f.entry.path),f.entry.path,functions);
  const ownerByName=new Map(functions.map(u=>[u.name,u]));
  const assignments=new Map(associations.fields.filter(x=>x[2]==='write'&&x[4]).map(x=>[x[0]+'|'+x[1],x[4]]));
  for(const d of associations.dispatch){const u=ownerByName.get(d.owner);if(u&&d.line>=u.start&&d.line<=u.end)cueMap.get(u.start)?.push({kind:'dispatch',raw:d.table,hits:[d.line],writes:[]});}
@@ -1424,13 +1509,13 @@
  const footerScope=button('',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');footerScope.className='footer-scope';footerScope.hidden=true;
  const refToggle=button('↔',()=>{selectedCue=null;selectedRemote=null;cancelNativeRef();refLens=!refLens;refSignature='';refreshRefs();update();measure();},'Toggle candidate caller/callee lens for current function');
  refToggle.className='reference-toggle';refToggle.disabled=true;refToggle.setAttribute('aria-label','Function references');
- if(functions.length)group.append(scope,refToggle);
+ if(functions.length){group.append(scope);if(!domain)group.append(refToggle);}if(domain){refLens=false;scope.title='Current source structure';}
  for(const t of glossary){const b=button(t.label||t.raw,()=>jumpTo(t.line,t.raw),'L'+t.line+' · '+t.raw);b.setAttribute('aria-pressed',String(jumpLine===t.line&&jump?.term===t.raw));b.dataset.kind=t.kind||'identifier';termButtons.push([t,b]);group.append(b);}
- if(glossary.length||functions.length)vocabStrip.append(group);const hasLocal=!!(functions.length||f.localBeacons?.windows?.length||f.localBeacons?.length);if(hasLocal)beaconFooter.append(footerScope,local);local.hidden=!discoveryVisible||!hasLocal;
+ if(glossary.length||functions.length)vocabStrip.append(group);const hasLocal=!!(domain||functions.length||f.localBeacons?.windows?.length||f.localBeacons?.length);if(hasLocal)beaconFooter.append(footerScope,local);local.hidden=!discoveryVisible||!hasLocal;
  const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');
  const railRow=el('div',undefined,'timeline-row');railRow.append(rail);
  const legend=el('div',undefined,'focus-legend'),legendList=el('div',undefined,'focus-list'),actions=el('div',undefined,'focus-actions');
- const available=[...((regions.length||glossary.length)?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,['Comment','Define/import','Type','Function','Data'][i],blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[0]==='lexical'||x[2].length);
+ const available=[...((regions.length||glossary.length)?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,(domainLabels(domain)?.[k]||['Comment','Define/import','Type','Function','Data'][i]),blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[0]==='lexical'||x[2].length);
  for(const [key,label,rs] of available){const b=button(label,()=>toggle(key),label+' · '+rs.length+' ranges · tap to filter; tap again to remove');b.className='focus-key';if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));if(key==='lexical'){b.title='Show or hide purple discovery highlights; preference remembered';b.dataset.discovery=String(discoveryVisible);}legendButtons.push({key,b,rs});legendList.append(b);}
  const count=el('span',undefined,'focus-count'),prev=button('‹',()=>step(-1),'Previous matching range'),next=button('›',()=>step(1),'Next matching range'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusFold=true;f.focusReveal=null;apply(true);},'Clear all source filters');
  fold.className='focus-action';clear.className='focus-action';prev.className=next.className='focus-action';prev.setAttribute('aria-label','Previous matching range');next.setAttribute('aria-label','Next matching range');actions.append(count,prev,next,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
@@ -1452,8 +1537,17 @@
    const lo=lastVisible[0][0],hi=lastVisible.at(-1)[1],near=Math.max(4,Math.ceil(lastVisible.reduce((n,x)=>n+x[1]-x[0]+1,0)/3));
    rail.setPosition(lo,hi-lo+1);
    const maxScroll=read.scrollHeight-read.clientHeight,atEnd=maxScroll>2&&read.scrollTop>=maxScroll-2;
-   const u=beaconScope(functions,lastVisible,atEnd);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+'()':'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+'()'+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
+   const u=beaconScope(functions,lastVisible,atEnd);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?u.name+(domain?'':'()'):'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?u.name+(domain?'':'()')+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';b.dataset.scope=String(!!u&&u.name===t.raw);b.dataset.related=String(!!u&&!inView&&(u.refs||[]).some(([name])=>name===t.raw));}
+   if(domain){
+     const inView=l=>lastVisible.some(([a,b])=>l>=a&&l<=b),nearView=l=>lastVisible.some(([a,b])=>l>=a-near&&l<=b+near);
+     const items=(f.cues||[]).filter(t=>nearView(t.line)).sort((a,b)=>Number(inView(b.line))-Number(inView(a.line))||a.line-b.line).slice(0,14);
+     const sig=refEpoch+'|'+items.map(t=>t.label+':'+t.line+':'+inView(t.line)).join('|');
+     if(sig!==localSignature){localSignature=sig;local.replaceChildren();for(const t of items){const b=button(t.label,()=>jumpTo(t.line,t.label),'Source witness · L'+t.line);b.dataset.inView=inView(t.line)?'yes':'near';local.append(b);if(t.key){const matches=domainRelations(sourceIndex,domain,t.key).filter(d=>d.direction==='definition'&&(d.path!==f.entry.path||d.line!==t.line));for(const d of matches.slice(0,2)){const link=button('↗ '+d.label,()=>{if(d.path===f.entry.path)jumpTo(d.line,d.label);else{const e=snapshot.entries.find(x=>x.path===d.path);if(e)openFile(e,{line:d.line,term:d.label});}},'Indexed name candidate · '+d.path+':'+d.line);link.dataset.direction='native';local.append(link);}}}}
+     local.hidden=!discoveryVisible||!hasLocal;
+     for(const {b,rs} of legendButtons)b.dataset.inView=String(rs.some(r=>lastVisible.some(x=>overlaps(r.start,r.end,x))));
+     return;
+   }
    refreshRefs();
    if(!refLens&&!selectedCue&&discoveryVisible&&u&&(directionEpoch!==refEpoch||directionScope!==u)){
      if(refCacheEpoch!==refEpoch){refCache=referenceMap(sourceIndex);refCacheEpoch=refEpoch;}
@@ -1518,7 +1612,7 @@
    const n=candidates.length;if(n>32)local.append(el('span','Showing first 32 · more marked in tree','ref-label'));const coverage=t.kind==='field'?' · exact spelling / indexed files':t.kind==='dispatch'?' · declared candidates / current file':t.kind==='guard'?' · braced body / syntactic evidence':t.kind==='direction'?' · source witnesses':' · name candidates';
    local.append(el('span',n+' local'+coverage+(remote.status==='loading'?' · GitHub…':remote.status==='ready'?' · '+remote.groups.length+' GitHub files':remote.status==='error'?' · GitHub unavailable':''),'ref-label'));
  }
- refRefresh=refreshRefs;
+ refRefresh=domain?update:refreshRefs;
  function step(direction){if(!ranges.length)return;const anchor=lastVisible[0]?.[0]||1;const inside=ranges.findIndex(r=>anchor>=r[0]&&anchor<=r[1]);let target;if(inside>=0)target=ranges[(inside+direction+ranges.length)%ranges.length];else target=direction>0?(ranges.find(r=>r[0]>anchor)||ranges[0]):([...ranges].reverse().find(r=>r[1]<anchor)||ranges.at(-1));jumpTo(target[0], 'Matching range', {start:target[0],end:target[1]});}
  function toggle(key){if(key==='lexical'){discoveryVisible=!discoveryVisible;try{localStorage.setItem('github-pocket-discovery-v1',discoveryVisible?'on':'off');}catch(e){log('discovery-pref-write-error',{message:String(e)});}paintDiscovery();if(!refLens&&!selectedCue)local.hidden=!discoveryVisible||!hasLocal;measure();update();renderNav();return;}const i=keys.indexOf(key);if(i>=0)keys.splice(i,1);else{if(!keys.length)f.focusFold=true;keys.push(key);}f.focusReveal=null;apply(true);}
  function paintDiscovery(){pre.dataset.discovery=String(discoveryVisible);group.dataset.discovery=String(discoveryVisible);rail.setDiscovery(discoveryVisible);for(const {key,b} of legendButtons)if(key==='lexical'){b.dataset.discovery=String(discoveryVisible);b.setAttribute('aria-pressed',String(discoveryVisible));}}
