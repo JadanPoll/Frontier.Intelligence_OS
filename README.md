@@ -48,6 +48,18 @@ Notes preserves discoveries; Ask brings intelligence to the page where a thought
 
 **Canonical persistence:** when asked to preserve a research finding in Kami, use [Kami_Uploads_RSM_Tree](https://github.com/JadanPoll/Kami_Uploads_RSM_Tree)'s existing domain investigation records and source anchors, not a parallel note database or Kami annotation sync. FKEN and Drive remain other explicit destinations. Authorized ChatGPT connector writes and exact readback receipts are the first route, not browser-held credentials.
 
+### GitHub Pocket — repository atlas (v0.1.3)
+
+[Install GitHub Pocket](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/GitHub-Pocket.user.js) · [Source](GitHub-Pocket.user.js) · [Update Pocket for direct Ask](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Pocket.user.js).
+
+Open any public repository on GitHub and tap **Repo**. Search the recursive file inventory, open files in place, or switch to Map for directory groups. Recent repositories reopen from local revision snapshots; ↻ explicitly checks the selected ref for updates. Cached snapshots are visibly marked; truncated trees are marked incomplete. Enter `owner/repo@ref` for a non-default branch or commit.
+
+**Ask** attaches a bounded revision-pinned context to Pocket 0.7.71 after explicit confirmation, preserving existing drafts and receiver settings. No automatic submission occurs. Copy is the independent fallback. Paste the returned commit-and-focus JSON via Focus to highlight exact paths and their ancestors. Static candidate labels use conservative lexical witnesses on opened source files, not verified semantic relationships or repository-wide coverage. Map is a directory-group view, not a full call graph.
+
+**Acceptance on iPad Safari:** open vLLM, search a nested path, read two files, reopen a file from cache, switch to a personal public repo and back, then Ask about a selected file. Confirm the attachment, send using Pocket, and paste the returned focus paths. Test a refresh and a rate-limited or unavailable network only when encountered. Report exports request method, HTTP status, timings, cache state, coverage and failures without source bodies. Close returns to native GitHub. No token, external server, whole-repository download or background prefetch. Public repositories only; basic Markdown; oversized/binary files use native GitHub.
+
+**Evidence:** both committed scripts parse as JavaScript and were read back. Initial motif rules tested against real Pocket source exposed false positives from strings and comments; revised rules find a cache witness in the viewer itself but abstain on Pocket, so recall remains unestablished. Safari network, storage, UI and cross-script bridge behavior have not been live-tested.
+
 ### Instrumentation-first engineering
 
 The objective is not to recreate desktop DevTools on an iPad. It is to let a human reproduce, point and express intent while software collects inspectable evidence and an AI investigates. The dependency-free [Console journal v0.1.0](https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/AI_Pill_Console.user.js) starts before the other listed userscripts and captures manager errors; it is independently accessible if the main debugger fails. Actual reports established the strict-directive exception that blocked Pocket, then the preamble fix restored it. Keep the recorder independent of optional viewers and renderers.
