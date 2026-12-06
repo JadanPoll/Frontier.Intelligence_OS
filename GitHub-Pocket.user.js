@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.4
+// @version      0.3.5
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.4', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.5', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -364,35 +364,58 @@
   return {...u,role,counts,calls:[...calls].slice(0,12),witness};
  });
 }
-  function liftedOverview(base,units,masked){
- if(!masked||!units.length)return base;
- const limit=18,chosen=[],seen=new Set(),normalized=t=>(t.normalized||t.raw).toLowerCase().replace(/[_ .]+/g,' ');
- const add=t=>{if(!t||seen.has(t.raw)||chosen.length>=limit)return;seen.add(t.raw);chosen.push(t);};
- const pool=units.filter(u=>!/^(__\w+__|forward|init|main)$/.test(u.name)&&u.role!=='short delegate'&&u.role!=='other');
- if(!pool.length)return base;
- // Retain high-coverage baseline and reserve room for units missing from it.
- // The leading descriptive comment is often a better subject anchor than a rare identifier.
- const lead=masked.lines.slice(0,Math.min(24,units[0].start-1));
- for(let i=0;i<lead.length;i++){const raw=lead[i].trim(),m=raw.match(/^(?:\/\/|#|\*)\s*(.{12,100})$/);if(!m||/copyright|license|spdx|author|acknowledg|all rights|permission|redistribut|warranty|^include\b|^define\b|^!|^[-=]+$/i.test(m[1])||!/[a-zA-Z]{3}/.test(m[1])||m[1].split(/\s+/).length<4)continue;add({term:m[1].toLowerCase(),label:raw,raw,line:i+1,occurrences:[i+1],kind:'comment',exact:true});break;}
- const count=Math.min(10,base.length);
- for(let i=0;i<count;i++)add(base[Math.round(i*(base.length-1)/Math.max(1,count-1))]);
- const missing=pool.filter(u=>!chosen.some(t=>t.raw===u.name));
- const cap=Math.min(8,missing.length,limit-chosen.length);
- for(let j=0;j<cap;j++){
-  const u=missing[Math.round(j*(missing.length-1)/Math.max(1,cap-1))],raw=u.name,occurrences=[];
-  const re=new RegExp('(^|[^\\w$])'+raw+'(?=[^\\w$]|$)');for(let i=0;i<masked.code.length;i++)if(re.test(masked.code[i]))occurrences.push(i+1);
-  add({term:normalized({raw}),label:raw,raw,line:u.start,occurrences,kind:'identifier',exact:true});
+  function declarationTerms(masked,path,units){
+ const {code}=masked,flags=contextFlags(masked),out=[],seen=new Set();
+ const ignore=/^(?:__\w+__|constructor|forward|default|new|fmt|drop|clone|main|init|test\w*|debug)$/i;
+ const add=(raw,i,kind,weight)=>{if(!raw||ignore.test(raw)||flags[i]?.test||seen.has(raw)||raw.length>75)return;seen.add(raw);out.push({raw,line:i+1,evidence:kind,weight});};
+ for(let i=0;i<code.length;i++){const t=code[i].trim();if(flags[i].test||!t||t.startsWith('#'))continue;
+ let m=t.match(/^(?:(?:export|default|abstract|pub(?:\([^)]*\))?|public|private|protected|static|final|sealed|open|unsafe)\s+)*(?:class|interface|enum(?:\s+class)?|struct|trait|union)\s+([A-Za-z_$][\w$]*)\s*(?:[<:{(;]|extends\b|implements\b|$)/);if(m)add(m[1],i,'object',4.8);
+ if(/\.go$/i.test(path)){m=t.match(/^type\s+(\w+)\s+(?:struct|interface)\b/);if(m)add(m[1],i,'object',5);m=t.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)\s*\(/);if(m)add(m[1],i,'function',4.4);}
+ if(/\.(?:rs|[cm]?[jt]sx?)$/i.test(path)){m=t.match(/^(?:(?:pub(?:\([^)]*\))?|export|default|async|unsafe|const|declare|extern)\s+)*(?:fn|function)\s+([A-Za-z_$][\w$]*)\s*(?:[<(])/);if(m)add(m[1],i,'function',4.4);}
+ if(/\.(?:hpp|hxx|cpp|cxx|cc|h)$/i.test(path)&&!/[;=]/.test(t)&&! /^(?:if|else|for|while|switch|return|catch|static_assert)\b/.test(t)){m=t.match(/^(?:[\w:<>*&]+\s+){1,7}([A-Za-z_]\w*)\s*\(/);if(m){const tail=code.slice(i,Math.min(i+10,code.length)).join(' '),brace=tail.indexOf('{');if(brace>=0&&!tail.slice(0,brace).includes(';'))add(m[1],i,'function',3.9);}}
  }
- // Use existing evidence for remaining slots, including object vocabulary.
- for(const t of base)add(t);
- return chosen.sort((a,b)=>a.line-b.line);
+ for(const u of units)if(u.role!=='other')add(u.name,u.start-1,'function',u.role==='short delegate'?3.1:4.5);
+ return out;
+}
+  function liftedOverview(base,units,masked,path){
+ if(!masked)return [];
+ const decl=declarationTerms(masked,path,units),flags=contextFlags(masked),n=masked.lines.length,limit=18,bands=Math.min(6,Math.max(1,Math.ceil(n/45))),width=Math.ceil(n/bands),candidates=new Map(),out=[],selected=new Set(),coverage=Array(bands).fill(0),roles={};
+ const noise=/^(?:MODULE_(?:AUTHOR|DESCRIPTION|LICENSE)|[A-Z]+_HEDLEY_\w+|__\w+__|constructor|forward|fmt|assert_invariant|(?:get|set)_\w*size)$/i;
+ const norm=x=>x.replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const add=(t,kind,weight)=>{if(!t.raw||noise.test(t.raw)||flags[t.line-1]?.test)return;const k=t.raw;const old=candidates.get(k);if(!old||weight>old.weight)candidates.set(k,{...t,kind:t.kind==='comment'?'comment':'identifier',evidence:kind,weight});};
+ for(const t of base)add(t,t.kind==='comment'?'comment':'lexical',t.kind==='comment'?4:3.4);
+ for(const t of decl)add({term:norm(t.raw),label:t.raw,raw:t.raw,line:t.line,exact:true},t.evidence,t.weight);
+ const desc=masked.lines.slice(0,Math.min(20,units[0]?.start||20));
+ for(let i=0;i<desc.length;i++){const raw=desc[i].trim(),m=raw.match(/^(?:\/\/|#|\*)\s*(.{12,100})$/);if(m&&m[1].split(/\s+/).length>=4&&/[a-zA-Z]{3}/.test(m[1])&&!/copyright|licen[cs]e|spdx|author|acknowledg|permission|redistribut|warranty|governed by|all rights|^include\b|^define\b|^!|^[-=]+$/i.test(m[1])){add({raw,label:raw,term:norm(raw),line:i+1,occurrences:[i+1],kind:'comment',exact:true},'subject',5.5);break;}}
+ function pick(t){out.push(t);selected.add(t.raw);coverage[Math.min(bands-1,Math.floor((t.line-1)/width))]++;roles[t.evidence]=(roles[t.evidence]||0)+1;}
+ const ranked=[...candidates.values()];const subject=ranked.find(x=>x.evidence==='subject');if(subject)pick(subject);
+ while(out.length<limit){let best=null,score=-1;const norms=new Set(out.map(x=>norm(x.raw)));for(const t of ranked){if(selected.has(t.raw)||norms.has(norm(t.raw)))continue;const band=Math.min(bands-1,Math.floor((t.line-1)/width));
+ if(out.some(x=>x.raw.endsWith('.'+t.raw)||t.raw.endsWith('.'+x.raw)))continue;
+ const kind=t.evidence,penalty=kind==='function'?Math.max(0,(roles.function||0)-6)*.22:kind==='object'?Math.max(0,(roles.object||0)-5)*.35:0;
+ const v=t.weight*(1+1.2/(1+coverage[band]))/(1+penalty);if(v>score){score=v;best=t;}}
+ if(!best)break;pick(best);}
+ // Resolve occurrences for selected terms only, not every candidate definition.
+ return out.sort((a,b)=>a.line-b.line).map(({weight,...t})=>{if(t.occurrences)return t;const re=new RegExp('(^|[^\\w$])'+t.raw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?=[^\\w$]|$)');return {...t,occurrences:masked.code.flatMap((l,i)=>re.test(l)?[i+1]:[])};});
+}
+  function documentOverview(text,path){
+ const lines=text.split('\n'),out=[],seen=new Set(),md=/\.(?:md|markdown)$/i.test(path),json=/\.json$/i.test(path),yaml=/\.ya?ml$/i.test(path);if(!md&&!json&&!yaml)return [];
+ const add=(raw,i,weight,kind)=>{if(!raw||seen.has(raw)||raw.length>150)return;seen.add(raw);out.push({term:raw.toLowerCase(),raw,label:raw,line:i+1,occurrences:[i+1],kind,evidence:kind,weight,exact:true});};
+ let fence='',depth=0;
+ for(let i=0;i<lines.length;i++){const line=lines[i],t=line.trim();if(md){const f=t.match(/^(`{3,}|~{3,})/);if(f){if(!fence)fence=f[1][0];else if(fence===f[1][0])fence='';continue;}if(fence)continue;
+ const h=t.match(/^(#{1,6})\s+(.+?)\s*$/);if(h){add(t,i,7-h[1].length,'heading');continue;}if(/^(?:=+|-+)$/.test(t)&&i>0&&lines[i-1].trim()&&!/^[#>*`-]/.test(lines[i-1].trim()))add(lines[i-1].trim(),i-1,5,'heading');
+ }else if(json){const m=line.match(/^\s*"([^"\\]+)"\s*:/);if(m&&depth<=2)add('"'+m[1]+'"',i,5-Math.max(0,depth-1),'key');const stripped=line.replace(/"(?:\\.|[^"\\])*"/g,'');depth=Math.max(0,depth+(stripped.match(/[{[]/g)||[]).length-(stripped.match(/[}\]]/g)||[]).length);
+ }else{const m=line.match(/^(\s*)([\w.-]+)\s*:/);if(m&&m[1].length<=6)add(m[2],i,5-m[1].length*.35,'key');}
+ }
+ const n=lines.length,bands=Math.min(6,Math.max(1,Math.ceil(n/40))),coverage=Array(bands).fill(0),chosen=[];
+ while(out.length&&chosen.length<18){let best=0,score=-1;for(let i=0;i<out.length;i++){const t=out[i],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands))),v=t.weight/(1+coverage[b]*.7);if(v>score){best=i;score=v;}}const t=out.splice(best,1)[0],b=Math.min(bands-1,Math.floor((t.line-1)/Math.ceil(n/bands)));coverage[b]++;chosen.push(t);}
+ return chosen.sort((a,b)=>a.line-b.line).map(({weight,...t})=>t);
 }
   function indexFile(entry,text){
   const masked=maskedSource(text,entry.path),regions=vocabularyRegions(masked),mechanisms=sourceCandidate(text,entry.path,masked),links=relatedPaths(entry,text),terms=sourceTerms(masked,regions),lines=text.split('\n').length;
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path);return {structureVersion:3,regions,mechanisms,links,terms,structure,overview:liftedOverview(orientationTerms(masked),structure,masked),lines,heat,sourceScanned:!!masked};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:4,regions,mechanisms,links,terms,structure,overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -613,7 +636,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===3?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===4?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
@@ -645,7 +668,7 @@
  let buf='';const flush=()=>{if(buf){parent.append(document.createTextNode(buf));buf='';}};
  for(let i=a;i<b;i++){
   const line=lines[i],terms=hits.get(i+1)||[],ranges=[];
-  for(const t of terms){const raw=t.kind==='comment'?t.label:t.raw;if(!raw)continue;let j=0;while((j=line.indexOf(raw,j))!==-1){const end=j+raw.length,word=c=>/[A-Za-z0-9_$]/.test(c||'');if(t.kind==='comment'||(!word(line[j-1])&&!word(line[end])))ranges.push({start:j,end,t});j=end;}}
+  for(const t of terms){const raw=t.kind==='comment'?t.label:t.raw;if(!raw)continue;let j=0;while((j=line.indexOf(raw,j))!==-1){const end=j+raw.length,word=c=>/[A-Za-z0-9_$]/.test(c||'');if(t.kind==='comment'||t.kind==='heading'||t.kind==='key'||(!word(line[j-1])&&!word(line[end])))ranges.push({start:j,end,t});j=end;}}
   ranges.sort((x,y)=>x.start-y.start||y.end-x.end);let at=0;
   for(const r of ranges){if(r.start<at)continue;buf+=line.slice(at,r.start);flush();const mark=el('span',line.slice(r.start,r.end),'source-term');mark.title=r.t.label;parent.append(mark);at=r.end;}
   buf+=line.slice(at)+(i<b-1?'\n':line===''?'\u200b':'');
@@ -681,7 +704,7 @@
     if(!current){title.textContent=snapshot?'Repository overview':'Select a file';read.append(el('div',snapshot?'Search every path, open a folder or select a file. Explore reveals the repository vocabulary.':'Open a repository to begin.','content'));return;}
     title.textContent=current.entry.path;if(current.loading){read.append(el('div','Loading…','content'));return;}if(current.error){read.append(el('div',current.error,'content'));return;}
     const isMD=/\.(md|markdown)$/i.test(current.entry.path);rawBtn.hidden=!isMD;rawBtn.textContent=raw?'Preview':'Raw';
-    if(isMD&&!raw)read.append(markdown(current.text));else renderSource();
+    if(isMD&&!raw){read.append(markdown(current.text));const f=current,g=fileGlossary(f);if(g.length){vocabStrip.hidden=false;const group=el('div',undefined,'overview-words');for(const t of g)group.append(button(t.label,()=>{raw=true;f.jump={line:t.line,term:t.raw};f.activeRegion={start:t.line,end:Math.min(f.lines,t.line+15)};renderReader();},'Source heading · L'+t.line));vocabStrip.append(group);}}else renderSource();
     if(current.links.length||current.mechanisms.length){related.hidden=false;related.append(el('span','Static candidates:','small'));
       for(const m of current.mechanisms){const b=button(m.label+' · L'+m.lines.join('/'),()=>{const p=el('pre',m.witness.join('\n'));read.prepend(p);read.scrollTop=0;},m.reason+' · lexical, not verified');related.append(b);}
       for(const l of current.links){const x=snapshot.entries.find(x=>x.path===l.path);if(x)related.append(button('↗ '+l.path.split('/').pop(),()=>openFile(x),l.path+' · candidate reference at line '+l.line));}
