@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.0
+// @version      0.3.1
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.0', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.1', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -46,7 +46,7 @@
   .row{width:100%;border:0;border-bottom:1px solid #edf0f3;border-radius:0;text-align:left;display:flex;gap:7px;align-items:center;padding:8px;overflow-wrap:anywhere}
    .row.active{background:#e9f2ff;color:#084b94}.row.focus{box-shadow:inset 4px 0 #c88b19;background:#fff5d9}
   .file-label{flex:1;min-width:0}.file-heat{display:flex;gap:2px;height:8px;margin-top:4px;max-width:110px;min-width:70px}.file-heat i{flex:1;background:#e9e7ee;border-radius:1px}.file-heat i[data-level='1']{background:#dcd1ef}.file-heat i[data-level='2']{background:#b9a2df}.file-heat i[data-level='3']{background:#8e6cbf}.row .file-heat{flex:0 0 74px;margin-top:0}.atlas-terms{display:flex;gap:5px;flex-wrap:wrap}.atlas-terms button{min-height:32px;font-size:12px;padding:5px 8px}.atlas-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.atlas-file{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:4px 0}.atlas-file .file-heat{flex:0 0 90px}.file-summary{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}.file-words{font-size:11px;color:#655d79;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atlas-card{padding:8px 10px;border:1px solid #e0dce7;border-radius:8px;margin:7px 0;background:white}.atlas-card .atlas-file{border:0;padding:2px 0;min-height:30px;margin:0;font-weight:600}.atlas-card .atlas-terms{margin-top:7px}.atlas-card .atlas-terms button{background:#f7f4fb}.atlas-heat{display:flex;gap:3px;margin-top:5px}.atlas-heat button{flex:1;min-width:0;min-height:24px;padding:0;border:0;background:#e9e7ee;border-radius:3px}.atlas-heat button[data-level='1']{background:#dcd1ef}.atlas-heat button[data-level='2']{background:#b9a2df}.atlas-heat button[data-level='3']{background:#8e6cbf}
-  .nav-entry{display:flex;align-items:center;border-bottom:1px solid #edf0f3}.nav-entry>.row{flex:1;min-width:0;border-bottom:0}.nav-entry:has(.row.active){background:#e9f2ff}.nav-entry:has(.row.focus){background:#fff5d9}.source-timeline{display:flex;align-items:center;min-height:30px;border:0;background:transparent;padding:5px 7px;touch-action:manipulation;cursor:crosshair}.source-timeline.compact{flex:0 0 82px;min-width:0;padding:6px 5px}.source-timeline.wide{width:100%;min-height:25px;padding:4px 0}.timeline-track{position:relative;display:block;width:100%;height:10px;background:#e9e7ee;border-radius:3px;overflow:hidden}.wide .timeline-track{height:15px}.timeline-mark{position:absolute;top:0;height:100%;min-width:2px;background:#dcd1ef}.timeline-mark[data-level="2"]{background:#b9a2df}.timeline-mark[data-level="3"]{background:#8e6cbf}.timeline-cursor{position:absolute;top:0;height:100%;border:1.5px solid #334155;background:#ffffff20;min-width:3px;pointer-events:none}.source-timeline:focus-visible{outline:2px solid #2563a5}.vocab-strip .source-timeline.wide{max-width:none!important;min-height:25px!important;padding:4px 0!important}.path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
+  .coverage{font-size:10px;color:#87919d;white-space:nowrap;line-height:1.2}.coverage[data-indexed='true']{color:#6a469c;font-weight:650}.nav-entry[data-indexed='1']{box-shadow:inset 3px 0 #b49bd9}.nav-entry{display:flex;align-items:center;border-bottom:1px solid #edf0f3}.nav-entry>.row{flex:1;min-width:0;border-bottom:0}.nav-entry:has(.row.active){background:#e9f2ff}.nav-entry:has(.row.focus){background:#fff5d9}.source-timeline{display:flex;align-items:center;min-height:30px;border:0;background:transparent;padding:5px 7px;touch-action:manipulation;cursor:crosshair}.source-timeline.compact{flex:0 0 82px;min-width:0;padding:6px 5px}.source-timeline.wide{width:100%;min-height:25px;padding:4px 0}.timeline-track{position:relative;display:block;width:100%;height:10px;background:#e9e7ee;border-radius:3px;overflow:hidden}.wide .timeline-track{height:15px}.timeline-mark{position:absolute;top:0;height:100%;min-width:2px;background:#dcd1ef}.timeline-mark[data-level="2"]{background:#b9a2df}.timeline-mark[data-level="3"]{background:#8e6cbf}.timeline-cursor{position:absolute;top:0;height:100%;border:1.5px solid #334155;background:#ffffff20;min-width:3px;pointer-events:none}.source-timeline:focus-visible{outline:2px solid #2563a5}.vocab-strip .source-timeline.wide{max-width:none!important;min-height:25px!important;padding:4px 0!important}.path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
   pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source-jump{background:#f3e6be!important;box-shadow:inset 3px 0 #bb8b30!important}
   .vocab-region{background:#f2eef9;box-shadow:inset 3px 0 #a696ce}.vocab-region[data-selected='1']{background:#e5dcf7;box-shadow:inset 4px 0 #7856af}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
@@ -95,13 +95,13 @@
   function closePanel(){shown=false;menu.open=false;panel.hidden=true;launcher.hidden=false;}
   window.addEventListener('keydown',e=>{if(shown&&e.key==='Escape')closePanel();});
   const dbPromise=new Promise(resolve=>{
-    try{const req=indexedDB.open('github-pocket-v1',1);req.onupgradeneeded=()=>{const db=req.result;for(const n of ['repos','blobs'])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:'key'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>{storageWarning='unavailable';log('cache-error',{message:String(req.error)});resolve(null);};req.onblocked=()=>{storageWarning='blocked';resolve(null);};}
+    try{const req=indexedDB.open('github-pocket-v1',2);req.onupgradeneeded=()=>{const db=req.result;for(const n of ['repos','blobs','indexes'])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:'key'});};req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};req.onerror=()=>{storageWarning='unavailable';log('cache-error',{message:String(req.error)});resolve(null);};req.onblocked=()=>{storageWarning='blocked';resolve(null);};}
     catch(e){storageWarning='unavailable';log('cache-error',{message:String(e)});resolve(null);}
   });
-  const memory={repos:new Map(),blobs:new Map()};
+  const memory={repos:new Map(),blobs:new Map(),indexes:new Map()};
   async function cacheGet(store,key){if(memory[store].has(key))return memory[store].get(key);const db=await dbPromise;if(!db)return null;return new Promise(resolve=>{try{const r=db.transaction(store).objectStore(store).get(key);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>{log('cache-read-error',{store});resolve(null);};}catch(e){log('cache-read-error',{store,message:String(e)});resolve(null);}});}
   async function cachePut(store,record){
-    const max=store==='repos'?12:60,m=memory[store];m.set(record.key,record);while(m.size>max)m.delete(m.keys().next().value);
+    const max=store==='repos'?12:store==='indexes'?18:60,m=memory[store];m.set(record.key,record);while(m.size>max)m.delete(m.keys().next().value);
     const db=await dbPromise;if(!db)return;
     try{await new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite'),os=tx.objectStore(store);os.put(record);const r=os.getAllKeys();r.onsuccess=()=>{if(r.result.length<=max)return;const old=os.openCursor();const list=[];old.onsuccess=()=>{const c=old.result;if(c){list.push([c.primaryKey,c.value.saved||0]);c.continue();}else{list.sort((a,b)=>a[1]-b[1]);for(const [k] of list.slice(0,Math.max(0,list.length-max)))os.delete(k);}};};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('cache aborted'));});}
     catch(e){storageWarning='write failed; memory only';log('cache-write-error',{store,message:String(e)});}
@@ -148,10 +148,25 @@
     }catch(e){if(g===generation){if(snapshot){say('Open failed; still showing '+snapshot.repo+' · '+String(e.message||e));if(current?.loading)openFile(current.entry);}else fail('Open',e);log('open-failed',{repo:spec.repo,message:String(e.message||e)});}}
     finally{if(g===generation){busy=false;openBtn.disabled=false;scanBtn.disabled=!snapshot;}}
   }
+  function indexKey(s){return s.repo.toLowerCase()+'@'+s.commit+'@orientation-3';}
+  async function restoreIndex(s){
+    const key=indexKey(s),record=await cacheGet('indexes',key);if(snapshot!==s)return;
+    const paths=new Map(s.entries.filter(e=>e.type==='blob').map(e=>[e.path,e.sha]));
+    let count=0;for(const row of record?.files||[]){if(paths.get(row.path)!==row.sha||!row.index?.sourceScanned||sourceIndex.has(row.path))continue;sourceIndex.set(row.path,row.index);count++;}
+    if(count){log('index-restored',{count,commit:s.commit});renderNav();if(atlasMode)renderReader();}
+  }
+  async function persistIndex(s){
+    if(snapshot!==s)return;const paths=new Map(s.entries.filter(e=>e.type==='blob').map(e=>[e.path,e.sha]));
+    const files=[...sourceIndex].filter(([p,x])=>x.sourceScanned&&paths.has(p)).slice(-1200).map(([path,index])=>({path,sha:paths.get(path),index}));
+    // Merge rather than overwrite a restore or concurrent tab's existing witnesses.
+    const key=indexKey(s),old=await cacheGet('indexes',key);if(snapshot!==s)return;
+    const merged=new Map((old?.files||[]).filter(x=>paths.get(x.path)===x.sha).map(x=>[x.path,x]));for(const f of files)merged.set(f.path,f);
+    await cachePut('indexes',{key,saved:Date.now(),files:[...merged.values()].slice(-1200)});
+  }
   function install(s,isCache,input){
     const same=snapshot?.repo===s.repo&&snapshot?.commit===s.commit; snapshot=s;cached=isCache;repoInput.value=s.repo+(repoSpec(input).ref?'@'+s.ref:'');remember(s,repoInput.value);
     if(!same){current=null;dir='';filter='';search.value='';focus.clear();sourceIndex.clear();pathAtlas=null;facetCache=null;termFilter=null;roleFilter='';extFilter='';scanView=false;folderSummaries=null;atlasMode=false;scanSummary=null;raw=false;}
-    renderNav();renderReader();
+    renderNav();renderReader();if(!same)void restoreIndex(s);
     say(`${s.repo} · ${s.ref} · ${s.commit.slice(0,8)} · ${s.entries.length} entries · ${isCache?'cached, not checked for updates':'revision checked'}${s.truncated?' · INCOMPLETE tree':''}`);
     if(same&&current?.loading){openFile(current.entry);}else if(!same){const readme=s.entries.find(x=>x.type==='blob'&&/^readme(\.md|\.markdown|\.txt)?$/i.test(x.path));if(readme)openFile(readme);}
   }
@@ -186,10 +201,11 @@
  if(!folderSummaries){folderSummaries=new Map();for(const e of discoveryEntries(snapshot.entries)){if(e.type!=='blob')continue;const parts=e.path.split('/');const base=parts.pop(),terms=pathWords(base).filter(t=>t.length>3);let p='';for(const part of parts){p=p?p+'/'+part:part;let m=folderSummaries.get(p);if(!m)folderSummaries.set(p,m=new Map());for(const t of terms)m.set(t,(m.get(t)||0)+1);}}}
  const prefix=path+'/',counts=new Map();let n=0;
  for(const [p,x] of sourceIndex)if(p.startsWith(prefix)&&x.sourceScanned){n++;for(const t of fileGlossary(x,4)){const k=t.label||t.raw;counts.set(k,(counts.get(k)||0)+1);}}
+ const total=(roleFilter?selectEntries(snapshot.entries,path,roleFilter,extFilter,null,'',sourceIndex):discoveryEntries(snapshot.entries.filter(e=>e.path.startsWith(prefix)))).filter(isScannable).length;
  const best=[...(n?counts:folderSummaries.get(path)||new Map())].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,3).map(x=>x[0]);
- return [n?n+' indexed':'Names',...best].join(' · ');
+ return {label:[...best].join(' · '),indexed:n,total};
 }
-  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>=300&&e.size<=750000&&/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(e.path)&&!/\.min\.[jt]s$/i.test(e.path);}
+  function isScannable(e){return e.type==='blob'&&e.mode!=='120000'&&Number.isFinite(e.size)&&e.size>0&&e.size<=750000&&/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(e.path)&&!/\.min\.[jt]s$/i.test(e.path);}
   function paintFacets(){
   const prior=facets.scrollLeft;facets.replaceChildren();facets.hidden=!snapshot;if(!snapshot)return;
   const key=filter||termFilter?'':dir;
@@ -213,13 +229,13 @@
   facets.scrollLeft=prior;
 }
   function renderNav(){
-  const previousScroll=rows.scrollTop;rows.replaceChildren();up.disabled=!dir&&!termFilter&&!filter&&!roleFilter&&!extFilter&&!scanView;paintFacets();scanBtn.disabled=!snapshot||busy&&!scanRun;scanBtn.textContent=scanRun?'■ Stop':'⌗ Scan';scanBtn.title=scanRun?'Stop after current requests':'Scan recursively: up to 24 new files / 2 MB per batch; tap again for more';scanBtn.setAttribute('aria-label',scanBtn.title);
+  const previousScroll=rows.scrollTop;rows.replaceChildren();up.disabled=!dir&&!termFilter&&!filter&&!roleFilter&&!extFilter&&!scanView;paintFacets();scanBtn.disabled=!snapshot||busy&&!scanRun;scanBtn.textContent=scanRun?'■ '+(scanSummary?.done||0)+'/'+(scanSummary?.planned||0):'⌗ Scan';scanBtn.title=scanRun?'Stop after current requests':'Scan recursively: up to 24 new files / 2 MB per batch; tap again for more';scanBtn.setAttribute('aria-label',scanBtn.title);
   if(!snapshot){navPath.textContent='No repository';return;}
   const filtered=!!(termFilter||filter||roleFilter||extFilter||scanView);
   let items=filtered?selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex):children();
-  const eligibleCount=(roleFilter?items:discoveryEntries(items)).filter(isScannable).length;
+  const scoped=selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex),eligibleCount=(roleFilter?scoped:discoveryEntries(scoped)).filter(isScannable).length,visibleIndexed=scoped.filter(e=>sourceIndex.get(e.path)?.sourceScanned).length;
   if(scanView)items=items.filter(e=>sourceIndex.get(e.path)?.sourceScanned).sort((a,b)=>Number(!!sourceIndex.get(b.path).regions.length)-Number(!!sourceIndex.get(a.path).regions.length)||a.path.localeCompare(b.path));
-  navPath.textContent=(scanView?'Scan results · '+(filter||termFilter?'/':dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+(scanView?' indexed · '+eligibleCount+' eligible'+(scanRun?' · scanning…':''):'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
+  navPath.textContent=(scanView?'Scan results · '+(filter||termFilter?'/':dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+' · '+visibleIndexed+' indexed'+(eligibleCount?' / '+eligibleCount+' eligible':'')+(scanRun?' · scanning…':'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
   const container=el('div');
   for(const x of items.slice(0,MAX_ROWS)){
     const name=x.path.split('/').pop(),role=x.type==='tree'?folderKind(x.path):fileKind(x.path),v=ROLES[role],ext=fileExt(x.path),lang=LANG[ext];
@@ -229,9 +245,9 @@
     tag.style.setProperty('--ink',x.type==='blob'&&lang?lang[1]:v[2]);tag.style.setProperty('--tint',x.type==='blob'&&lang?lang[2]:v[3]);tag.title=x.type==='tree'?v[1]:v[1]+' · '+ext;
     const ix=sourceIndex.get(x.path),summary=el('span',undefined,'file-summary');summary.append(el('span',(x.type==='blob'&&lang?name.slice(0,-ext.length-1)||name:name)+(x.type==='tree'?' · '+Math.max(0,(x.count||1)-1):''),'file-label'));
     if(filtered&&x.path.includes('/'))summary.append(el('span',x.path.split('/').slice(0,-1).join('/'),'file-words path-hint'));
-    if(ix?.sourceScanned&&ix.terms.length)summary.append(el('span',fileGlossary(ix,4).map(t=>t.label||t.raw).join(' · '),'file-words'));
-    if(x.type==='tree'){const preview=folderPreview(x.path);if(preview)summary.append(el('span',preview,'file-words'));}
-    b.replaceChildren(tag,summary);const row=el('div',undefined,'nav-entry');row.append(b);if(ix?.heat?.length)row.append(timeline(ix,jump=>openFile(x,jump)));container.append(row);
+    if(ix?.sourceScanned){const terms=fileGlossary(ix,4);if(terms.length)summary.append(el('span',terms.map(t=>t.label||t.raw).join(' · '),'file-words'));else summary.append(el('span','Indexed · no glossary candidates','file-words'));}else if(scanRun?.paths.has(x.path)){summary.append(el('span',scanRun.active.has(x.path)?'Indexing…':'Queued','file-words'));}
+    if(x.type==='tree'){const preview=folderPreview(x.path);if(preview.label)summary.append(el('span',preview.label,'file-words'));if(preview.total||preview.indexed){const coverage=el('span',preview.indexed+'/'+Math.max(preview.total,preview.indexed),'coverage');coverage.title='Indexed source descendants / default eligible source files';coverage.dataset.indexed=String(preview.indexed>0);summary.append(coverage);}}
+    b.replaceChildren(tag,summary);const row=el('div',undefined,'nav-entry');row.append(b);if(ix?.sourceScanned)row.dataset.indexed='1';if(ix?.heat?.length)row.append(timeline(ix,jump=>openFile(x,jump)));container.append(row);
   }rows.append(container);rows.scrollTop=previousScroll;
 }
   function pathWords(path){
@@ -338,29 +354,32 @@
 }
   function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
   function scanCandidates(entries,scope,index,maxFiles=24,maxBytes=2000000){
-  const prefix=scope?scope+'/':'',groups=new Map();
-  for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||index.has(e.path))continue;
-    const rest=e.path.slice(prefix.length).split('/'),group=rest.length>2?rest.slice(0,2).join('/'):rest.length>1?rest[0]:'(root)';
-    if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
-  }
-  const queues=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])).map(([g,es])=>({g,es:es.sort((a,b)=>((/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(a.path)?1:0)-(/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(b.path)?1:0))||Math.abs(a.size-30000)-Math.abs(b.size-30000)||a.path.localeCompare(b.path))}));
-  const result=[];let bytes=0;
-  for(let round=0;result.length<maxFiles;round++){let any=false;for(const q of queues){const e=q.es[round];if(!e)continue;any=true;if(bytes+e.size>maxBytes)continue;result.push(e);bytes+=e.size;if(result.length===maxFiles)break;}if(!any)break;}
-  return {files:result,bytes,eligible:[...groups.values()].reduce((n,a)=>n+a.length,0)};
+ const prefix=scope?scope+'/':'',levels=new Map();let eligible=0;
+ for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||index.get(e.path)?.sourceScanned)continue;eligible++;
+  const parts=e.path.slice(prefix.length).split('/'),depth=parts.length-1,group=parts.slice(0,-1).join('/');
+  if(!levels.has(depth))levels.set(depth,new Map());const groups=levels.get(depth);if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
+ }
+ const result=[];let bytes=0;
+ const rank=e=>/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(e.path)?1:0;
+ outer:for(const depth of [...levels.keys()].sort((a,b)=>a-b)){
+  const queues=[...levels.get(depth)].sort((a,b)=>a[0].localeCompare(b[0])).map(([,es])=>es.sort((a,b)=>rank(a)-rank(b)||Math.abs(a.size-30000)-Math.abs(b.size-30000)||a.path.localeCompare(b.path)));
+  for(let round=0;;round++){let any=false;for(const q of queues){const e=q[round];if(!e)continue;any=true;if(bytes+e.size>maxBytes)continue;result.push(e);bytes+=e.size;if(result.length>=maxFiles)break outer;}if(!any)break;}
+ }
+ return {files:result,bytes,eligible};
 }
   async function scanAtlas(){
  if(scanRun){scanRun.cancel=true;say('Stopping after active requests…');return;}
  if(!snapshot||busy)return;
  const snap=snapshot,scope=termFilter||filter?'':dir,selected=selectEntries(snap.entries,scope,roleFilter,extFilter,termFilter,filter,sourceIndex),plan=scanCandidates(roleFilter?selected:discoveryEntries(selected),scope,sourceIndex);
- scanView=true;renderNav();rows.scrollTop=0;
- if(!plan.files.length){say('No additional eligible files in this scope. Showing indexed files.');return;}
- const run={cancel:false};scanRun=run;
+ scanView=false;renderNav();
+ if(!plan.files.length){say('No additional eligible files in this scope.');return;}
+ const run={cancel:false,paths:new Set(plan.files.map(e=>e.path)),active:new Set()};scanRun=run;
  const t=performance.now(),result={scope:scope||'/',planned:plan.files.length,eligible:plan.eligible,estimatedBytes:plan.bytes,done:0,failed:[],cacheHits:0,elapsedMs:0};
- scanSummary=result;renderNav();if(atlasMode)renderReader();
+ scanSummary=result;say('Scanning '+result.scope+' · 0/'+result.planned+' · breadth first');renderNav();if(atlasMode)renderReader();
  let next=0;
  async function worker(){
   while(!run.cancel&&snapshot===snap&&next<plan.files.length){
-   const e=plan.files[next++];
+   const e=plan.files[next++];run.active.add(e.path);if(snapshot===snap)renderNav();
    try{
     const key=snap.repo.toLowerCase()+'/'+e.sha;let obj=await cacheGet('blobs',key);
     if(run.cancel||snapshot!==snap)return;
@@ -372,11 +391,11 @@
     }
     sourceIndex.set(e.path,indexFile(e,obj.text));result.done++;
    }catch(err){result.failed.push({path:e.path,message:String(err?.message||err)});if(/HTTP (403|429)/.test(String(err?.message||err)))run.cancel=true;}
-   if(snapshot===snap){say('Scanning '+(result.done+result.failed.length)+'/'+result.planned+' · '+result.done+' indexed');renderNav();}
+   run.active.delete(e.path);if(snapshot===snap){say('Scanning '+(result.done+result.failed.length)+'/'+result.planned+' · '+result.done+' indexed');renderNav();}
   }
  }
  try{await Promise.all([worker(),worker(),worker()]);}
- finally{result.elapsedMs=Math.round(performance.now()-t);result.cancelled=run.cancel;scanRun=null;log('atlas-scan',result);if(snapshot===snap){say('Scan '+(run.cancel?'stopped':'finished')+' · '+result.done+'/'+result.planned+' indexed · '+result.failed.length+' failed');renderNav();if(atlasMode)renderReader();}}
+ finally{result.elapsedMs=Math.round(performance.now()-t);result.cancelled=run.cancel;scanRun=null;log('atlas-scan',result);if(snapshot===snap){void persistIndex(snap);say('Scan '+(run.cancel?'stopped':'finished')+' · '+result.done+'/'+result.planned+' indexed · '+result.failed.length+' failed');renderNav();if(atlasMode)renderReader();}}
 }
   function fileGlossary(ix,limit=18){
  if(ix.overview?.length)return ix.overview.slice(0,limit);
@@ -530,7 +549,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const ix=sourceIndex.get(entry.path)||indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);
+      const ix=sourceIndex.get(entry.path)||indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
