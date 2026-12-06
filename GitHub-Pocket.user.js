@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.1
+// @version      0.2.2
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.1', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.2', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -27,8 +27,8 @@
   const root=host.attachShadow({mode:'open'});
   const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   const button=(text,fn,title)=>{const b=el('button',text);b.type='button';if(title)b.title=title;b.onclick=fn;return b;};
-  const ROLES={code:['⌘','Code','#2463a0','#e9f2fc'],tests:['✓','Tests','#19764e','#e3f5e9'],docs:['▤','Docs','#966410','#fff2d5'],deps:['▣','Deps','#687280','#eef0f3'],tools:['›_','Tools','#087c83','#e2f5f4'],config:['⚙','Config','#a15b25','#faeee3'],other:['·','Other','#69717c','#f1f3f5'],folder:['▸','Folder','#687280','#eef0f3'],security:['◆','Security','#a23f50','#fae8ed']};
-  const LANG={c:['C','#2563a5','#e9f2fc'],h:['.h','#2563a5','#e9f2fc'],cpp:['C++','#2563a5','#e9f2fc'],cc:['.cc','#2563a5','#e9f2fc'],hpp:['.hpp','#2563a5','#e9f2fc'],py:['Py','#936b12','#fff3d2'],js:['JS','#936b12','#fff3d2'],ts:['TS','#2563a5','#e9f2fc'],tsx:['TSX','#2563a5','#e9f2fc'],jsx:['JSX','#936b12','#fff3d2'],rs:['Rs','#a14e30','#fae9e1'],go:['Go','#087c83','#e2f5f4'],cu:['CUDA','#42751f','#ebf4dc'],cuh:['.cuh','#42751f','#ebf4dc'],md:['MD','#976613','#fff2d9'],json:['JSON','#687280','#eef0f3'],yaml:['YAML','#687280','#eef0f3'],yml:['YML','#687280','#eef0f3'],sh:['SH','#087c83','#e2f5f4'],sv:['SV','#a14e30','#fae9e1'],v:['V','#a14e30','#fae9e1']};
+  const ROLES={code:['‹›','Code','#2463a0','#e9f2fc'],tests:['✓','Tests','#19764e','#e3f5e9'],docs:['▤','Docs','#966410','#fff2d5'],deps:['▣','Deps','#687280','#eef0f3'],tools:['›_','Tools','#087c83','#e2f5f4'],config:['⚙','Config','#a15b25','#faeee3'],other:['·','Other','#69717c','#f1f3f5'],folder:['▸','Folder','#687280','#eef0f3'],security:['◆','Security','#a23f50','#fae8ed']};
+  const LANG={c:['C','#2563a5','#e9f2fc'],h:['.h','#607b9b','#edf2f7'],cpp:['C++','#2563a5','#e9f2fc'],cc:['.cc','#2563a5','#e9f2fc'],hpp:['.hpp','#607b9b','#edf2f7'],py:['Py','#936b12','#fff3d2'],js:['JS','#936b12','#fff3d2'],ts:['TS','#2563a5','#e9f2fc'],tsx:['TSX','#2563a5','#e9f2fc'],jsx:['JSX','#936b12','#fff3d2'],rs:['Rs','#a14e30','#fae9e1'],go:['Go','#087c83','#e2f5f4'],cu:['CUDA','#42751f','#ebf4dc'],cuh:['.cuh','#42751f','#ebf4dc'],md:['MD','#976613','#fff2d9'],json:['JSON','#687280','#eef0f3'],yaml:['YAML','#687280','#eef0f3'],yml:['YML','#687280','#eef0f3'],sh:['SH','#087c83','#e2f5f4'],sv:['SV','#a14e30','#fae9e1'],v:['V','#a14e30','#fae9e1']};
   const css=el('style');css.textContent=`
   :host{all:initial;color:#20252b;font:14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
   *{box-sizing:border-box} [hidden]{display:none!important}
@@ -39,7 +39,7 @@
   #launcher{position:fixed;right:12px;top:76px;z-index:2147483600;box-shadow:0 2px 8px #0002;font-weight:600}
   #panel{position:fixed;inset:0;z-index:2147483601;background:#f8fafc;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));overflow:hidden}
   .bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px}.grow{flex:1;min-width:100px}.icon-btn{min-width:37px;padding:5px 8px;font-size:18px;line-height:1.15}.status-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #d5dbe2}.status-row .status{flex:1;min-width:0;border:0}.version{padding:0 8px;white-space:nowrap;color:#64748b;font-size:11px}.overflow-menu{position:relative;flex:0 0 auto}.overflow-menu summary{list-style:none;cursor:pointer;min-width:37px;min-height:37px;border:1px solid #d5dbe2;border-radius:7px;background:white;display:grid;place-items:center;font-size:20px}.overflow-menu summary::-webkit-details-marker{display:none}.menu-content{position:absolute;right:0;top:42px;z-index:5;display:flex;flex-direction:column;gap:5px;padding:7px;background:white;border:1px solid #d5dbe2;border-radius:8px;box-shadow:0 6px 22px #0002;min-width:210px}.menu-content button{text-align:left}.menu-content select{width:100%}.native-icon{font-size:19px;text-decoration:none;padding:5px 8px;line-height:1.4}.file-words{max-width:100%}
-  .facets{display:flex;flex:0 0 39px;align-items:center;gap:4px;padding:3px 5px;overflow-x:auto;overflow-y:hidden;min-width:0;border-bottom:1px solid #edf0f3}.facets>*{flex:0 0 auto;white-space:nowrap}.facets button{min-height:30px;padding:4px 7px;font-size:12px;border-color:transparent;color:var(--ink,#586675);background:var(--tint,#f1f3f5)}.facets button[aria-pressed="true"]{border-color:var(--ink,#46576a);box-shadow:inset 0 -2px var(--ink,#46576a);font-weight:700}.facets select{font-size:12px;max-width:105px;padding:4px}.facet-divider{width:1px;height:23px;background:#d7dce2}.kind-tag{flex:0 0 35px;text-align:center;border-radius:5px;padding:4px 1px;font-size:11px;font-weight:650;color:var(--ink);background:var(--tint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row[data-role="tests"] .file-label{color:#19764e}.row[data-role="docs"] .file-label{color:#966410}.row[data-role="deps"] .file-label{color:#687280}.row[data-role="config"] .file-label{color:#a15b25}.row[data-role="tools"] .file-label{color:#087c83}.row[data-role="security"] .file-label{color:#a23f50}.row.active .file-label{font-weight:650}.nav .file-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nav .file-summary{gap:2px}.nav .file-words{white-space:nowrap}.nav .row{padding:5px 7px;min-height:36px}.nav .row .file-heat{flex:0 0 48px;min-width:48px}.nav .file-words.path-hint{color:#8a939d}.small{font-size:12px;color:#586675;overflow-wrap:anywhere}.status{min-height:24px;padding:4px 8px;border-bottom:1px solid #d5dbe2}
+  .facets{display:flex;flex:0 0 39px;align-items:center;gap:4px;padding:3px 5px;overflow-x:auto;overflow-y:hidden;min-width:0;border-bottom:1px solid #edf0f3}.facets>*{flex:0 0 auto;white-space:nowrap}.facets button{min-height:30px;padding:4px 7px;font-size:12px;border-color:transparent;color:var(--ink,#586675);background:var(--tint,#f1f3f5)}.facets button[aria-pressed="true"]{border-color:var(--ink,#46576a);box-shadow:inset 0 -2px var(--ink,#46576a);font-weight:700}.facets select{font-size:12px;max-width:92px;padding:4px}.facets .role-picker{max-width:96px;flex:0 0 auto}.facet-divider{width:1px;height:23px;background:#d7dce2}.kind-tag{flex:0 0 35px;text-align:center;border-radius:5px;padding:4px 1px;font-size:11px;font-weight:650;color:var(--ink);background:var(--tint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row[data-role="tests"] .file-label{color:#19764e}.row[data-role="docs"] .file-label{color:#966410}.row[data-role="deps"] .file-label{color:#687280}.row[data-role="config"] .file-label{color:#a15b25}.row[data-role="tools"] .file-label{color:#087c83}.row[data-role="security"] .file-label{color:#a23f50}.row.active .file-label{font-weight:650}.nav .file-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nav .file-summary{gap:2px}.nav .file-words{white-space:nowrap}.nav .row{padding:5px 7px;min-height:36px}.nav .row .file-heat{flex:0 0 48px;min-width:48px}.nav .file-words.path-hint{color:#8a939d}.small{font-size:12px;color:#586675;overflow-wrap:anywhere}.status{min-height:24px;padding:4px 8px;border-bottom:1px solid #d5dbe2}
   .body{display:grid;grid-template-columns:minmax(230px,32%) minmax(0,1fr);flex:1;min-height:0;gap:8px}
   .nav,.reader{display:flex;flex-direction:column;min-height:0;min-width:0;border:1px solid #d5dbe2;background:white;border-radius:9px;overflow:hidden}
   .scroll{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0}
@@ -193,12 +193,15 @@
   const {counts,exts}=facetCache;
   const toggle=(label,title,ink,tint,active,fn)=>{const b=button(label,()=>{fn();renderNav();rows.scrollTop=0;},title);b.setAttribute('aria-label',title);b.setAttribute('aria-pressed',String(active));b.style.setProperty('--ink',ink);b.style.setProperty('--tint',tint);facets.append(b);};
   if(roleFilter||extFilter||termFilter||filter)toggle('×','Clear all filters','#586675','#f1f3f5',false,()=>{roleFilter='';extFilter='';termFilter=null;filter='';search.value='';});
-  for(const k of ['code','tests','docs','deps','tools','config','other'])if(counts[k]||roleFilter===k){const v=ROLES[k];toggle(v[0]+' '+v[1],v[1]+' · '+(counts[k]||0)+' files',v[2],v[3],roleFilter===k,()=>{roleFilter=roleFilter===k?'':k;});}
+  const roles=el('select');roles.className='role-picker';roles.setAttribute('aria-label','Filter file roles');roles.title='Filter code, tests, docs, dependencies and other files';roles.append(new Option('All files',''));
+  for(const k of ['code','tests','docs','deps','tools','config','other'])if(counts[k]||roleFilter===k){const v=ROLES[k];roles.append(new Option(v[0]+' '+v[1],k));}
+  roles.value=roleFilter;if(roleFilter){const v=ROLES[roleFilter];roles.style.color=v[2];roles.style.background=v[3];}
+  roles.onchange=()=>{roleFilter=roles.value;renderNav();rows.scrollTop=0;};facets.append(roles);
   const extsSorted=Object.keys(exts).sort((a,b)=>exts[b]-exts[a]||a.localeCompare(b));
   if(extsSorted.length)facets.append(el('span',undefined,'facet-divider'));
-  const shown=extsSorted.slice(0,5);if(extFilter&&!shown.includes(extFilter))shown.push(extFilter);
+  const shown=extsSorted.slice(0,3);if(extFilter&&!shown.includes(extFilter))shown.push(extFilter);
   for(const x of shown){const v=LANG[x]||['.'+x,'#586675','#eef0f3'];toggle(v[0],'.'+x+' · '+(exts[x]||0)+' files',v[1],v[2],extFilter===x,()=>{extFilter=extFilter===x?'':x;});}
-  if(extsSorted.length>5){const more=el('select');more.title='All file extensions';more.setAttribute('aria-label','All file extensions');more.append(new Option('Types…',''));for(const x of extsSorted)more.append(new Option('.'+x+' · '+exts[x],x));more.onchange=()=>{if(more.value){extFilter=more.value;renderNav();rows.scrollTop=0;}};facets.append(more);}
+  if(extsSorted.length>3){const more=el('select');more.title='All file extensions';more.setAttribute('aria-label','All file extensions');more.append(new Option('Types…',''));for(const x of extsSorted)more.append(new Option('.'+x+' · '+exts[x],x));more.onchange=()=>{if(more.value){extFilter=more.value;renderNav();rows.scrollTop=0;}};facets.insertBefore(more,roles.nextSibling);}
   facets.scrollLeft=prior;
 }
   function renderNav(){
@@ -211,10 +214,10 @@
   for(const x of items.slice(0,MAX_ROWS)){
     const name=x.path.split('/').pop(),role=x.type==='tree'?folderKind(x.path):fileKind(x.path),v=ROLES[role],ext=fileExt(x.path),lang=LANG[ext];
     const b=button('',()=>x.type==='tree'?setDir(x.path):x.type==='blob'?openFile(x):window.open('https://github.com/'+pathURL(snapshot.repo)+'/tree/'+snapshot.commit+'/'+pathURL(x.path),'_blank','noopener,noreferrer'),x.path);
-    b.className='row'+(current?.entry.path===x.path?' active':'')+(focused(x.path)?' focus':'');b.dataset.role=role;
+    b.className='row'+(current?.entry.path===x.path?' active':'')+(focused(x.path)?' focus':'');b.dataset.role=role;b.setAttribute('aria-label',x.path);
     const tag=el('span',x.type==='tree'?v[0]:x.type==='commit'?'↗':lang?.[0]||(ext?'.'+ext:'·'),'kind-tag');
     tag.style.setProperty('--ink',x.type==='blob'&&lang?lang[1]:v[2]);tag.style.setProperty('--tint',x.type==='blob'&&lang?lang[2]:v[3]);tag.title=x.type==='tree'?v[1]:v[1]+' · '+ext;
-    const ix=sourceIndex.get(x.path),summary=el('span',undefined,'file-summary');summary.append(el('span',name+(x.type==='tree'?' · '+Math.max(0,(x.count||1)-1):''),'file-label'));
+    const ix=sourceIndex.get(x.path),summary=el('span',undefined,'file-summary');summary.append(el('span',(x.type==='blob'&&lang?name.slice(0,-ext.length-1)||name:name)+(x.type==='tree'?' · '+Math.max(0,(x.count||1)-1):''),'file-label'));
     if(filtered&&x.path.includes('/'))summary.append(el('span',x.path.split('/').slice(0,-1).join('/'),'file-words path-hint'));
     if(ix?.sourceScanned&&ix.terms.length)summary.append(el('span',fileGlossary(ix,3).map(t=>t.raw).join(' · '),'file-words'));
     b.replaceChildren(tag,summary);if(ix?.heat?.length)b.append(heatStrip(ix));container.append(b);
