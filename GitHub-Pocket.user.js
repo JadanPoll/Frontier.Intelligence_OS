@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.0
+// @version      0.2.1
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.0', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.1', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -280,14 +280,14 @@
   const h=el('span',undefined,'file-heat');h.title='Relative vocabulary hotspots; not execution coverage';
   for(const level of ix.heat){const i=el('i');i.dataset.level=String(level);h.append(i);}return h;
 }
-  function selectTerm(kind,term){termFilter={kind,term};roleFilter='';extFilter='';filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
+  function selectTerm(kind,term){termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
   function scanCandidates(entries,scope,index,maxFiles=12,maxBytes=500000){
   const prefix=scope?scope+'/':'',groups=new Map();
   for(const e of entries){if(e.type!=='blob'||!e.path.startsWith(prefix)||index.has(e.path)||e.mode==='120000'||!Number.isFinite(e.size)||e.size<300||e.size>100000||!/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(e.path)||/\.min\.[jt]s$/i.test(e.path))continue;
     const rest=e.path.slice(prefix.length).split('/'),group=rest.length>2?rest.slice(0,2).join('/'):rest.length>1?rest[0]:'(root)';
     if(!groups.has(group))groups.set(group,[]);groups.get(group).push(e);
   }
-  const queues=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])).map(([g,es])=>({g,es:es.sort((a,b)=>Math.abs(a.size-10000)-Math.abs(b.size-10000)||a.path.localeCompare(b.path))}));
+  const queues=[...groups].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])).map(([g,es])=>({g,es:es.sort((a,b)=>((/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(a.path)?1:0)-(/\.(h|hpp|hxx|cuh|d\.ts)$/i.test(b.path)?1:0))||Math.abs(a.size-10000)-Math.abs(b.size-10000)||a.path.localeCompare(b.path))}));
   const result=[];let bytes=0;
   for(let round=0;result.length<maxFiles;round++){let any=false;for(const q of queues){const e=q.es[round];if(!e)continue;any=true;if(bytes+e.size>maxBytes)continue;result.push(e);bytes+=e.size;if(result.length===maxFiles)break;}if(!any)break;}
   return {files:result,bytes,eligible:[...groups.values()].reduce((n,a)=>n+a.length,0)};
@@ -392,9 +392,21 @@
     return best?[{label,reason,lines:[best.a+1,best.b+1],witness:[lines[best.a].trim().slice(0,180),lines[best.b].trim().slice(0,180)]}]:[];
   });
 }
+  function contextFlags(masked){
+  const out=[],stack=[];let importDepth=0;
+  for(const line of masked.code){
+    const t=line.trim(),d=t.match(/^#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)/);
+    if(d){const [,op,arg]=d;if(op==='endif')stack.pop();else if(op==='else'||op==='elif'){if(stack.length)stack[stack.length-1]=op==='elif'&&/\b(?:[A-Z0-9_]+_TEST(?:ING)?|UNIT_TESTS?)\b/.test(arg)&&!arg.includes('!');}else stack.push(op!=='ifndef'&&/\b(?:[A-Z0-9_]+_TEST(?:ING)?|UNIT_TESTS?)\b/.test(arg)&&!arg.includes('!'));}
+    const imported=importDepth>0||/^(?:import\b|from\s+\S+\s+import\b|use\s+[\w:{]|#\s*include\b|package\s+\w|using\s+namespace\b)/.test(t);
+    if(imported)importDepth=Math.max(0,importDepth+(t.match(/[({]/g)||[]).length-(t.match(/[)}]/g)||[]).length);
+    const declaration=/^(?:(?:export|public|private|protected|static|readonly|declare|pub|async)\s+)*(?:interface|type|typedef|struct|enum|class|namespace)\b/.test(t)||/^[\w$]+\??:\s*[\w<>{[(]/.test(t)||/^(?:[\w:<>*]+\s+){1,5}[\w$]+\s*(?:;|=\s*(?:null(?:ptr)?|undefined|false|true|0|\{\})\s*;)/.test(t);
+    const operation=!imported&&!d&&!declaration&&(/\b(?:if|else|for|while|switch|match|return|throw|await|yield|goto|break|continue)\b/.test(t)||/(?:[A-Za-z_$][\w$]*(?:::\w+|\.\w+|->\w+)*\s*\(|[+\-*/%&|^]=|[=!<>]=|(?:<<|>>)|\+\+|--)/.test(t));
+    out.push({test:stack.some(Boolean),scaffold:!!(imported||d||declaration),operation});
+  }return out;
+}
   function vocabularyRegions(masked){
   if(!masked)return [];
-  const {code}=masked, width=24;
+  const {code}=masked, width=24, flags=contextFlags(masked);
   const noise=new Set("function return const let var class this super new throw catch try finally typeof instanceof undefined null true false async await import export default from static public private protected extends implements interface void string number boolean object Array Object String Number Math Promise Map Set if else for while switch case break continue def self None True False elif except pass lambda with yield assert print range len int float str bool list dict tuple set get set has add value values data item items result results index length name type key keys text element node options props state event error message source target".toLowerCase().split(" "));
   const rows=[],df=new Map();
   for(let i=0;i<code.length;i+=width){
@@ -431,12 +443,27 @@
     const repeated=statements?Math.max(...shapes.values())/statements:0;
     const structuralDiversity=statements?shapes.size/statements:0;
     r.score=rarity*density*Math.min(1,r.terms.size/14)*Math.min(1,r.tokens/45)*(0.25+0.75*structuralDiversity)*(1-0.55*repeated);
+    const context=flags.slice(r.start-1,r.end).filter((_,i)=>code[r.start-1+i].trim());
+    const frac=k=>context.filter(x=>x[k]).length/Math.max(1,context.length);
+    r.score*= (1-0.72*frac('test'))*(1-0.65*frac('scaffold'))*(0.5+0.5*Math.min(1,frac('operation')*2));
+    r.context=frac('test')>.5?'test':frac('scaffold')>.5?'declaration/import':'implementation candidate';
     r.repeatedShape=+repeated.toFixed(3);
     r.density=+density.toFixed(3);r.rarity=+rarity.toFixed(3);
     r.clues=terms.slice(0,5).map(x=>x[1].raw);
   }
   const ranked=eligible.sort((a,b)=>b.score-a.score||a.start-b.start);
-  return ranked.slice(0,Math.min(6,Math.max(1,Math.ceil(eligible.length/4)))).map((r,i)=>({start:r.start,end:r.end,rank:i+1,score:+r.score.toFixed(3),density:r.density,rarity:r.rarity,repeatedShape:r.repeatedShape,clues:r.clues}));
+  const selected=[],limit=Math.min(6,Math.max(1,Math.ceil(eligible.length/4)));
+  while(ranked.length&&selected.length<limit){
+    let best=0,bestScore=-1;
+    for(let i=0;i<ranked.length;i++){
+      const r=ranked[i],overlap=selected.reduce((max,x)=>{let shared=0;for(const k of r.terms.keys())if(x.terms.has(k))shared++;return Math.max(max,shared/Math.max(1,Math.min(r.terms.size,x.terms.size)));},0);
+      const near=selected.some(x=>Math.abs(x.start-r.start)<=width);
+      const score=r.score*(1-0.35*overlap)*(near?0.8:1);
+      if(score>bestScore){bestScore=score;best=i;}
+    }
+    selected.push(ranked.splice(best,1)[0]);
+  }
+  return selected.map((r,i)=>({start:r.start,end:r.end,rank:i+1,score:+r.score.toFixed(3),density:r.density,rarity:r.rarity,repeatedShape:r.repeatedShape,context:r.context,clues:r.clues}));
 }
   function relatedPaths(entry,text){
     const parent=entry.path.split('/').slice(0,-1), candidates=new Map(),paths=new Set(snapshot.entries.filter(x=>x.type==='blob').map(x=>x.path));
