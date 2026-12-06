@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.4
+// @version      0.4.5
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.4', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.5', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -48,7 +48,7 @@
   .file-label{flex:1;min-width:0}.file-heat{display:flex;gap:2px;height:8px;margin-top:4px;max-width:110px;min-width:70px}.file-heat i{flex:1;background:#e9e7ee;border-radius:1px}.file-heat i[data-level='1']{background:#dcd1ef}.file-heat i[data-level='2']{background:#b9a2df}.file-heat i[data-level='3']{background:#8e6cbf}.row .file-heat{flex:0 0 74px;margin-top:0}.atlas-terms{display:flex;gap:5px;flex-wrap:wrap}.atlas-terms button{min-height:32px;font-size:12px;padding:5px 8px}.atlas-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.atlas-file{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:4px 0}.atlas-file .file-heat{flex:0 0 90px}.file-summary{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}.file-words{font-size:11px;color:#655d79;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atlas-card{padding:8px 10px;border:1px solid #e0dce7;border-radius:8px;margin:7px 0;background:white}.atlas-card .atlas-file{border:0;padding:2px 0;min-height:30px;margin:0;font-weight:600}.atlas-card .atlas-terms{margin-top:7px}.atlas-card .atlas-terms button{background:#f7f4fb}.atlas-heat{display:flex;gap:3px;margin-top:5px}.atlas-heat button{flex:1;min-width:0;min-height:24px;padding:0;border:0;background:#e9e7ee;border-radius:3px}.atlas-heat button[data-level='1']{background:#dcd1ef}.atlas-heat button[data-level='2']{background:#b9a2df}.atlas-heat button[data-level='3']{background:#8e6cbf}
   .coverage{font-size:10px;color:#87919d;white-space:nowrap;line-height:1.2}.coverage[data-indexed='true']{color:#6a469c;font-weight:650}.nav-entry[data-indexed='1']{box-shadow:inset 3px 0 #b49bd9}.nav-entry{display:flex;align-items:center;border-bottom:1px solid #edf0f3}.nav-entry>.row{flex:1;min-width:0;border-bottom:0}.nav-entry:has(.row.active){background:#e9f2ff}.nav-entry:has(.row.focus){background:#fff5d9}.source-timeline{display:flex;align-items:center;min-height:30px;border:0;background:transparent;padding:5px 7px;touch-action:manipulation;cursor:crosshair}.source-timeline.compact{flex:0 0 82px;min-width:0;padding:6px 5px}.source-timeline.wide{width:100%;min-height:25px;padding:4px 0}.timeline-track{position:relative;display:block;width:100%;height:10px;background:#e9e7ee;border-radius:3px;overflow:hidden}.wide .timeline-track{height:15px}.timeline-mark{position:absolute;top:0;height:100%;min-width:2px;background:#dcd1ef}.timeline-mark[data-level="2"]{background:#b9a2df}.timeline-mark[data-level="3"]{background:#8e6cbf}.timeline-cursor{position:absolute;top:0;height:100%;border:1.5px solid #334155;background:#ffffff20;min-width:3px;pointer-events:none}.source-timeline:focus-visible{outline:2px solid #2563a5}.vocab-strip .source-timeline.wide{max-width:none!important;min-height:25px!important;padding:4px 0!important}.path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
-  pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source-term{background:#d7c6ef;color:inherit;border-radius:2px;text-decoration:underline;text-decoration-color:#9979c7;text-underline-offset:2px}.source-jump .source-code{outline:1px solid #bd9b56;outline-offset:-1px}
+  pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source[data-discovery="false"] .source-term{background:transparent!important;text-decoration:none!important}.overview-words[data-discovery="false"] button{background:#f3f5f7!important;color:#34465b!important;box-shadow:none!important}.timeline-track[data-discovery="false"] .timeline-mark[data-layer="lexical"]{visibility:hidden;pointer-events:none}.vocab-strip .focus-key[data-discovery="false"]{opacity:.55;border-color:transparent!important;background:white!important}.vocab-strip .focus-key[data-discovery="true"]{border-color:#ac8bd7!important;background:#f5effb!important;color:#584078!important;box-shadow:none!important}.source-term{background:#d7c6ef;color:inherit;border-radius:2px;text-decoration:underline;text-decoration-color:#9979c7;text-underline-offset:2px}.source-jump .source-code{outline:1px solid #bd9b56;outline-offset:-1px}
   .vocab-region{box-shadow:none}.vocab-region[data-selected='1']{box-shadow:none}
   [data-block="comment"]{--block-bg:#f7f8f7;--block-ink:#a1ada2}[data-block="directive"]{--block-bg:#fffbf0;--block-ink:#e0ba67}[data-block="type"]{--block-bg:#f4f8fd;--block-ink:#91b4df}[data-block="function"]{--block-bg:#f5faf9;--block-ink:#86bfb5}[data-block="data"]{--block-bg:#fdf7f3;--block-ink:#d0a089}
   .source-chunk[data-block]{background:var(--block-bg)}.source-chunk[data-block-start="true"] .source-code{box-shadow:inset 0 1px #73849b15}.source-chunk[data-block] .source-gutter{background:var(--block-bg);box-shadow:inset 3px 0 var(--block-ink)}
@@ -596,6 +596,7 @@
   return {scanned,distinct:terms.size,rows:[...terms.values()].sort((a,b)=>rank(b)-rank(a)||a.term.localeCompare(b.term))};
 }
   const ROLE_LABELS={"setup":"Setup","cleanup":"Cleanup","compute":"Compute","memory":"Memory","parse":"Parse","validate":"Validate","sync":"Sync","io":"I/O","dispatch":"Dispatch","recovery":"Recovery","coordination":"Coordinate","delegate":"Delegate"};
+  let discoveryVisible=true;try{discoveryVisible=localStorage.getItem('github-pocket-discovery-v1')!=='off';}catch(e){log('discovery-pref-read-error',{message:String(e)});}
   function timeline(ix,onJump,kind='compact'){
  const n=Math.max(1,ix.lines||1),regions=ix.regions||[],blocks=ix.blocks||[],roles=ix.roles||[],bar=button('',()=>{},'Source timeline: purple discovery, structure, functional-role candidates');
  const labels={comment:'Comment',directive:'Define / import',type:'Type declaration',function:'Function',data:'Data / initializer'};
@@ -605,6 +606,7 @@
  for(const r of blocks){const m=mark(r,'structure');m.dataset.block=r.kind;m.title=labels[r.kind]+' · L'+r.start+'–'+r.end;}
  for(const r of regions){const m=mark(r,'lexical');m.dataset.level=String(r.rank===1?3:r.rank<=3?2:1);m.title='L'+r.start+'–'+r.end+' · '+r.clues.join(', ');}
  for(const r of roles){const m=mark(r,'role');m.dataset.role=r.kind;m.title=r.name+' · '+ROLE_LABELS[r.kind]+(r.secondary?' + '+ROLE_LABELS[r.secondary.kind]:'')+' · L'+r.start+'–'+r.end+' · '+r.signals.concat(r.witness.map(x=>x[0])).join(', ');}
+ bar.setDiscovery=enabled=>{track.dataset.discovery=String(enabled);};bar.setDiscovery(discoveryVisible);
  bar.setFilter=keys=>{const set=new Set(keys||[]);for(const m of track.querySelectorAll('[data-layer]')){const layer=m.dataset.layer,r=layer==='role'?roles.find(x=>x.start===Number(m.dataset.start)&&x.end===Number(m.dataset.end)):null;const match=layer==='lexical'?set.has('lexical'):layer==='structure'?set.has('block:'+m.dataset.block):set.has('role:'+(r?.kind||m.dataset.role))||r?.secondary&&set.has('role:'+r.secondary.kind);m.dataset.dim=String(set.size>0&&!match);if(r){m.dataset.role=r.kind;if(set.has('role:'+r.secondary?.kind)&&!set.has('role:'+r.kind))m.dataset.role=r.secondary.kind;}}};
  const cursor=el('span',undefined,'timeline-cursor');cursor.hidden=true;track.append(cursor);
  let position=1;
@@ -865,6 +867,7 @@
   function renderSource(){
  const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],roles=f.roles||[],lines=f.text.split('\n'),jump=f.jump,glossary=fileGlossary(f);
  const boundaries=new Set([0,lines.length]),nodes=new Map(),chunks=[],termButtons=[],legendButtons=[],keys=f.focusKinds||(f.focusKinds=[]);
+ if(f.focusFold===undefined)f.focusFold=true;
  const jumpLine=jump?Math.max(1,Math.min(lines.length,jump.line||1)):null;
  for(const r of [...regions,...blocks,...roles]){boundaries.add(r.start-1);boundaries.add(r.end);}for(const r of roles)boundaries.add(r.start);
  if(jumpLine){boundaries.add(jumpLine-1);boundaries.add(jumpLine);}
@@ -885,9 +888,9 @@
  const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');
  const railRow=el('div',undefined,'timeline-row');railRow.append(rail);
  const legend=el('div',undefined,'focus-legend'),legendList=el('div',undefined,'focus-list'),actions=el('div',undefined,'focus-actions');
- const available=[...(regions.length?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,['Comment','Define/import','Type','Function','Data'][i],blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[2].length);
- for(const [key,label,rs] of available){const b=button(label,()=>toggle(key),label+' · '+rs.length+' ranges · tap to filter; tap again to remove');b.className='focus-key';if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(keys.includes(key)));legendButtons.push({key,b,rs});legendList.append(b);}
- const count=el('span',undefined,'focus-count'),prev=button('‹',()=>step(-1),'Previous matching range'),next=button('›',()=>step(1),'Next matching range'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusFold=false;f.focusReveal=null;apply(true);},'Clear all source filters');
+ const available=[...((regions.length||glossary.length)?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,['Comment','Define/import','Type','Function','Data'][i],blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[0]==='lexical'||x[2].length);
+ for(const [key,label,rs] of available){const b=button(label,()=>toggle(key),label+' · '+rs.length+' ranges · tap to filter; tap again to remove');b.className='focus-key';if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));if(key==='lexical'){b.title='Show or hide purple discovery highlights; preference remembered';b.dataset.discovery=String(discoveryVisible);}legendButtons.push({key,b,rs});legendList.append(b);}
+ const count=el('span',undefined,'focus-count'),prev=button('‹',()=>step(-1),'Previous matching range'),next=button('›',()=>step(1),'Next matching range'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusFold=true;f.focusReveal=null;apply(true);},'Clear all source filters');
  fold.className='focus-action';clear.className='focus-action';prev.className=next.className='focus-action';prev.setAttribute('aria-label','Previous matching range');next.setAttribute('aria-label','Next matching range');actions.append(count,prev,next,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
  function measure(){
    // Geometry is rebuilt only when visibility/layout changes. Scroll uses the
@@ -910,7 +913,8 @@
    for(const {b,rs} of legendButtons)b.dataset.inView=String(rs.some(r=>lastVisible.some(x=>overlaps(r.start,r.end,x))));
  }
  function step(direction){if(!ranges.length)return;const anchor=lastVisible[0]?.[0]||1;const inside=ranges.findIndex(r=>anchor>=r[0]&&anchor<=r[1]);let target;if(inside>=0)target=ranges[(inside+direction+ranges.length)%ranges.length];else target=direction>0?(ranges.find(r=>r[0]>anchor)||ranges[0]):([...ranges].reverse().find(r=>r[1]<anchor)||ranges.at(-1));jumpTo(target[0], 'Matching range', {start:target[0],end:target[1]});}
- function toggle(key){const i=keys.indexOf(key);if(i>=0)keys.splice(i,1);else keys.push(key);if(!keys.length)f.focusFold=false;f.focusReveal=null;apply(true);}
+ function toggle(key){if(key==='lexical'){discoveryVisible=!discoveryVisible;try{localStorage.setItem('github-pocket-discovery-v1',discoveryVisible?'on':'off');}catch(e){log('discovery-pref-write-error',{message:String(e)});}paintDiscovery();renderNav();return;}const i=keys.indexOf(key);if(i>=0)keys.splice(i,1);else{if(!keys.length)f.focusFold=true;keys.push(key);}f.focusReveal=null;apply(true);}
+ function paintDiscovery(){pre.dataset.discovery=String(discoveryVisible);group.dataset.discovery=String(discoveryVisible);rail.setDiscovery(discoveryVisible);for(const {key,b} of legendButtons)if(key==='lexical'){b.dataset.discovery=String(discoveryVisible);b.setAttribute('aria-pressed',String(discoveryVisible));}}
  function apply(move=false){
    const anchor=lastVisible[0]?.[0]||jumpLine||1;
    ranges=focusRanges(f,keys);const active=keys.length>0,folded=active&&!!f.focusFold;
@@ -921,7 +925,7 @@
        const gap=button((expanded?'▾ ':'▸ ')+'L'+lo+'–'+hi+' · '+(hi-lo+1)+' unrelated lines',()=>{f.focusReveal=expanded?null:lo;apply(false);scrollTo(expanded?(ranges.find(r=>r[0]>hi)?.[0]||ranges.at(-1)?.[1]||1):lo);update();},'Expand or collapse this unrelated range');gap.className='source-gap';xs[0].node.before(gap);gaps.push(gap);for(const x of xs)x.node.hidden=!expanded;i=j;}
    }
    pre.dataset.filtered=String(active);rail.setFilter(keys);
-   for(const {key,b} of legendButtons)b.setAttribute('aria-pressed',String(keys.includes(key)));
+   for(const {key,b} of legendButtons)b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));paintDiscovery();
    actions.hidden=!active;prev.disabled=next.disabled=!ranges.length;fold.disabled=!ranges.length;fold.setAttribute('aria-pressed',String(folded));fold.textContent=folded?'Unfold':'Fold';count.textContent=ranges.length+' ranges · '+ranges.reduce((n,r)=>n+r[1]-r[0]+1,0)+'/'+lines.length+' lines';
    measure();
    if(move){
