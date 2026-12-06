@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.8
+// @version      0.3.9
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.8', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.9', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -50,7 +50,7 @@
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
   pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source-term{background:#d7c6ef;color:inherit;border-radius:2px;text-decoration:underline;text-decoration-color:#9979c7;text-underline-offset:2px}.source-jump{background:#f3e6be!important;box-shadow:inset 3px 0 #bb8b30!important}
   .vocab-region{box-shadow:inset 3px 0 #a696ce}.vocab-region[data-selected='1']{box-shadow:inset 4px 0 #7856af}
-  [data-block="comment"]{--block-bg:#f1f3f1;--block-ink:#a1ada2}[data-block="directive"]{--block-bg:#fff7e6;--block-ink:#e0ba67}[data-block="type"]{--block-bg:#edf4fc;--block-ink:#91b4df}[data-block="function"]{--block-bg:#eff8f6;--block-ink:#86bfb5}
+  [data-block="comment"]{--block-bg:#f1f3f1;--block-ink:#a1ada2}[data-block="directive"]{--block-bg:#fff7e6;--block-ink:#e0ba67}[data-block="type"]{--block-bg:#edf4fc;--block-ink:#91b4df}[data-block="function"]{--block-bg:#eff8f6;--block-ink:#86bfb5}[data-block="data"]{--block-bg:#fbf0e9;--block-ink:#d0a089}
   .source-chunk[data-block]{background:var(--block-bg)}.source-chunk[data-block-start="true"] .source-code{box-shadow:inset 0 1px #73849b15}.source-chunk[data-block] .source-gutter{background:var(--block-bg);box-shadow:inset 3px 0 var(--block-ink)}.source-chunk.vocab-region .source-gutter{box-shadow:inset 3px 0 #a696ce}.source-chunk.vocab-region[data-selected="1"] .source-gutter{box-shadow:inset 4px 0 #7856af}
   .timeline-track.has-blocks{height:14px}.wide .timeline-track.has-blocks{height:20px}.has-blocks .timeline-mark[data-layer="lexical"]{top:0;height:34%;min-width:2px}.timeline-mark[data-layer="structure"]{top:34%;height:66%;min-width:0;background:var(--block-ink);box-shadow:inset -1px 0 #ffffff75}.timeline-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.timeline-row>.source-timeline.wide{flex:1 1 220px;width:auto;min-width:0}.timeline-legend{display:flex;gap:6px;flex-wrap:wrap;font-size:10px;color:#586675}.legend-item{white-space:nowrap}.legend-item:before{content:"";display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--block-ink);margin-right:3px}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important} .overview-words button[data-in-view='near']{background:#e9e2f5!important;color:#584078}.overview-words button[data-in-view='yes']{background:#d7c6ef!important;color:#3e2860;box-shadow:inset 0 -2px #8e6cbf}.overview-words button[aria-pressed=true]{outline:1px solid #bb8b30;outline-offset:-1px}.overview-words button[data-kind='comment']{font-style:italic}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
@@ -419,7 +419,7 @@
   function sourceBlocks(masked,path,units=[]){
  if(!masked)return [];
  const {lines,code}=masked,n=lines.length,py=/\.py$/i.test(path),c=/\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh)$/i.test(path);
- const spans=[],special=Array(n).fill(''),add=(kind,start,end)=>{if(start>=0&&end>=start&&end<n)spans.push({kind,start,end});};
+ const spans=[],special=Array(n).fill(''),add=(kind,start,end)=>{if(start>=0&&end>=start&&end<n&&!spans.some(x=>x.kind===kind&&x.start===start&&x.end===end))spans.push({kind,start,end});};
  // Comments and preprocessor runs are lexical evidence, not semantic roles.
  let comment=false,doc='',directive=false;
  for(let i=0;i<n;i++){
@@ -444,7 +444,7 @@
    add(m[2]==='class'?'type':'function',start,end);
   }
  }else{
-  const stack=[],pairs=new Map(),opens=Array.from({length:n},()=>[]);
+  const stack=[],pairs=new Map(),opens=Array.from({length:n},()=>[]);const go=/\.go$/i.test(path),rust=/\.rs$/i.test(path);
   for(let i=0;i<n;i++){if(special[i]==='directive')continue;for(let j=0;j<code[i].length;j++){const ch=code[i][j];if(ch==='{'){const o={line:i,col:j};stack.push(o);opens[i].push(o);}else if(ch==='}'&&stack.length){const o=stack.pop();pairs.set(o,i);}}}
   const typeHead=/^(?:(?:export|default|abstract|pub(?:\([^)]*\))?|public|private|protected|static|final|sealed|open|unsafe|typedef|partial|internal)\s+)*(?:class|struct|interface|enum(?:\s+class)?|trait|union|record)\s+[A-Za-z_$][\w$]*/;
   function opening(i){
@@ -466,10 +466,13 @@
    // Bare calls inside a body are not definitions: require a declaration-like header
    // and a closing parameter list before the body brace.
    const o=opening(i);if(!o)continue;
-   if(type){if(!/\)\s*$/.test(o.head))add('type',i,o.end);continue;}
+   if(type){if(!/\)\s*$/.test(o.head)&&!/=/.test(o.head))add('type',i,o.end);continue;}
    if(!arrow&&!/\)/.test(o.head))continue;
    if(!explicit&&!arrow){
     const h=o.head.trim();
+    if(go||rust||spans.some(x=>x.kind==='function'&&x.start<i&&x.end>=i))continue;
+    if(!c&&!spans.some(x=>x.kind==='type'&&x.start<i&&x.end>=i))continue;
+    if(c&&!/^[\w:<>*&~]+\s+/.test(h)&&!h.includes('::')&&!spans.some(x=>x.kind==='type'&&x.start<i&&x.end>=i))continue;
     if(/^(?:return|throw|new)\b/.test(h)||/=>/.test(h)||/\b(?:if|for|while|switch)\s*\(/.test(h))continue;
     if(!/\)\s*(?:const|noexcept|override|final|volatile|mutable|requires\s+[\w:<>]+|&|\s)*$/.test(h)&&!/\)\s*:\s*[\w:<>[\], &*]+$/.test(h))continue;
     if(!c&&!/\b(?:public|private|protected|static|async|get|set)\b/.test(h)&&!/\)\s*:\s*[\w:<>[\], &*]+$/.test(h)&&!/^\w+\s*\(/.test(h))continue;
@@ -477,7 +480,19 @@
    add('function',i,o.end);
   }
   // Reuse existing conservative C split-signature ranges as additional evidence.
-  for(const u of units)add('function',u.start-1,u.end-1);
+  for(const u of units)if(!spans.some(x=>x.kind==='function'&&x.start<=u.start-1&&x.end>=u.end-1))add('function',u.start-1,u.end-1);
+ }
+ // Named aggregate initializers at file/type scope, never ordinary local assignments.
+ // Only bracketed, multiline data with an explicit declaration or Python module binding.
+ for(let i=0;i<n;i++){
+  if(special[i]||spans.some(x=>x.kind==='function'&&x.start<=i&&x.end>=i))continue;
+  const t=code[i],m=t.match(/^\s*(?:(?:static|const|constexpr|export|let|var|final|pub)\s+)+(?:[\w:<>*&]+\s+)*[\w$]+(?:\s*\[[^\]]*\])?\s*(?::[^=]+)?=\s*([\[{])/);
+  const pm=py?t.match(/^([A-Za-z_]\w*)\s*(?::[^=]+)?=\s*([\[{])/):null;
+  if(!m&&!pm)continue;
+  const first=(m||pm)[pm?2:1],start=t.lastIndexOf(first,(m||pm)[0].length-1),close=first==='{'?'}':']';
+  let depth=0,end=-1;
+  outer:for(let j=i;j<n;j++){for(const ch of code[j].slice(j===i?start:0)){if(ch===first)depth++;else if(ch===close&&--depth===0){end=j;break outer;}}}
+  if(end>i)add('data',i,end);
  }
  // Outer ranges first, inner declarations override; comments and directives
  // remain distinct even inside a function. Preserve neighboring block boundaries.
@@ -497,7 +512,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:7,regions,mechanisms,links,terms,structure,blocks:sourceBlocks(masked,entry.path,structure),overview,lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:8,regions,mechanisms,links,terms,structure,blocks:sourceBlocks(masked,entry.path,structure),overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -510,7 +525,7 @@
 }
   function timeline(ix,onJump,kind='compact'){
  const n=Math.max(1,ix.lines||1),regions=ix.regions||[],blocks=ix.blocks||[],bar=button('',()=>{},'Source timeline: upper purple = lexical hotspots; lower colors = structural blocks');
- const labels={comment:'Comment',directive:'Define / import',type:'Type declaration',function:'Function'};
+ const labels={comment:'Comment',directive:'Define / import',type:'Type declaration',function:'Function',data:'Data / initializer'};
  bar.className='source-timeline '+kind;bar.setAttribute('aria-label','Source timeline, '+n+' lines. Purple hotspots and structural blocks. Tap to jump; arrow keys navigate.');
  const track=el('span',undefined,'timeline-track');if(blocks.length)track.classList.add('has-blocks');bar.append(track);
  function mark(r,layer){const m=el('span',undefined,'timeline-mark');m.dataset.layer=layer;m.dataset.start=String(r.start);m.dataset.end=String(r.end);m.style.left=(100*(r.start-1)/n)+'%';m.style.width=(100*(r.end-r.start+1)/n)+'%';track.append(m);return m;}
@@ -726,7 +741,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===7?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===8?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
@@ -784,7 +799,7 @@
  {
    vocabStrip.hidden=false;
    if(glossary.length){const group=el('div',undefined,'overview-words');for(const t of glossary){const b=button(t.label||t.raw,()=>jumpTo(t.line,t.raw),'L'+t.line+' · '+t.raw);b.setAttribute('aria-pressed',String(jumpLine===t.line&&jump?.term===t.raw));b.dataset.kind=t.kind||'identifier';termButtons.push([t,b]);group.append(b);}vocabStrip.append(group);}
-   const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');const railRow=el('div',undefined,'timeline-row');railRow.append(rail);if(blocks.length){const legend=el('span',undefined,'timeline-legend');for(const [k,label] of [['comment','Comment'],['directive','Define/import'],['type','Type'],['function','Function']])if(blocks.some(b=>b.kind===k)){const item=el('span',label,'legend-item');item.dataset.block=k;legend.append(item);}railRow.append(legend);}vocabStrip.append(railRow);const update=()=>{if(!pre.isConnected)return;const first=nodes.values().next().value;if(!first)return;const lh=parseFloat(getComputedStyle(first).lineHeight)||18.6,view=read.getBoundingClientRect(),top=first.getBoundingClientRect().top;const lo=Math.max(1,Math.min(lines.length,Math.floor((view.top-top)/lh)+1)),hi=Math.max(lo,Math.min(lines.length,Math.ceil((view.bottom-top)/lh)));rail.setPosition(lo,hi-lo+1);const near=Math.max(4,Math.ceil((hi-lo+1)/3));for(const [t,b] of termButtons){const hits=t.occurrences||[t.line];const inView=hits.some(l=>l>=lo&&l<=hi),nearView=!inView&&hits.some(l=>l>=lo-near&&l<=hi+near);b.dataset.inView=inView?'yes':nearView?'near':'no';}};let scheduled=false;read.onscroll=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;update();});}};requestAnimationFrame(()=>{if(pre.isConnected)update();});
+   const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');const railRow=el('div',undefined,'timeline-row');railRow.append(rail);if(blocks.length){const legend=el('span',undefined,'timeline-legend');for(const [k,label] of [['comment','Comment'],['directive','Define/import'],['type','Type'],['function','Function'],['data','Data']])if(blocks.some(b=>b.kind===k)){const item=el('span',label,'legend-item');item.dataset.block=k;legend.append(item);}railRow.append(legend);}vocabStrip.append(railRow);const update=()=>{if(!pre.isConnected)return;const first=nodes.values().next().value;if(!first)return;const lh=parseFloat(getComputedStyle(first).lineHeight)||18.6,view=read.getBoundingClientRect(),top=first.getBoundingClientRect().top;const lo=Math.max(1,Math.min(lines.length,Math.floor((view.top-top)/lh)+1)),hi=Math.max(lo,Math.min(lines.length,Math.ceil((view.bottom-top)/lh)));rail.setPosition(lo,hi-lo+1);const near=Math.max(4,Math.ceil((hi-lo+1)/3));for(const [t,b] of termButtons){const hits=t.occurrences||[t.line];const inView=hits.some(l=>l>=lo&&l<=hi),nearView=!inView&&hits.some(l=>l>=lo-near&&l<=hi+near);b.dataset.inView=inView?'yes':nearView?'near':'no';}};let scheduled=false;read.onscroll=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;update();});}};requestAnimationFrame(()=>{if(pre.isConnected)update();});
  }
  if(jumpLine)requestAnimationFrame(()=>{if(current!==f||atlasMode||!pre.isConnected)return;scrollTo(jumpLine);read.onscroll?.();say('Source · L'+jumpLine+(jump.term?' · '+jump.term:''));});
 }
