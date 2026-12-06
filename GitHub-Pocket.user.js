@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.9
+// @version      0.3.10
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.3.9', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.3.10', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -492,7 +492,7 @@
   const first=(m||pm)[pm?2:1],start=t.lastIndexOf(first,(m||pm)[0].length-1),close=first==='{'?'}':']';
   let depth=0,end=-1;
   outer:for(let j=i;j<n;j++){for(const ch of code[j].slice(j===i?start:0)){if(ch===first)depth++;else if(ch===close&&--depth===0){end=j;break outer;}}}
-  if(end>i)add('data',i,end);
+  if(end>i)add(/^\s*(?:export\s+)?type\s+[\w$]+\s*=/.test(t)?'type':'data',i,end);
  }
  // Outer ranges first, inner declarations override; comments and directives
  // remain distinct even inside a function. Preserve neighboring block boundaries.
@@ -512,7 +512,7 @@
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:8,regions,mechanisms,links,terms,structure,blocks:sourceBlocks(masked,entry.path,structure),overview,lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);return {structureVersion:9,regions,mechanisms,links,terms,structure,blocks:sourceBlocks(masked,entry.path,structure),overview,lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -741,7 +741,7 @@
     try{const key=s.repo.toLowerCase()+'/'+entry.sha;let obj=await cacheGet('blobs',key),source='cache';if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
       if(!obj){source='network';const text=await request(RAW+pathURL(s.repo)+'/'+s.commit+'/'+pathURL(entry.path));if(text.length>FILE_LIMIT||text.includes('\0')||text.includes('\ufffd')||text.startsWith('version https://git-lfs.github.com/spec/v1'))throw Error('Binary, LFS pointer, or oversized content; open native GitHub.');obj={key,text,saved:Date.now()};void cachePut('blobs',obj);}
       if(g!==generation||f!==fileGeneration||snapshot?.commit!==s.commit)return;
-      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===8?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
+      const previous=sourceIndex.get(entry.path);const ix=previous?.structureVersion===9?previous:indexFile(entry,obj.text);sourceIndex.set(entry.path,ix);if(ix.sourceScanned)void persistIndex(s);
       const {mechanisms,links,regions}=ix;
       current={entry,text:obj.text,...ix,source,jump};if(jump){const line=Math.max(1,Math.min(ix.lines,jump.line||1));current.activeRegion={start:jump.range?.[0]||Math.max(1,line-8),end:jump.range?.[1]||Math.min(ix.lines,line+15)};}renderReader();renderNav();
       log('file-open',{path:entry.path,source,elapsedMs:Math.round(performance.now()-t),characters:obj.text.length,candidates:mechanisms.length,links:links.length,vocabularyRegions:regions.length});
