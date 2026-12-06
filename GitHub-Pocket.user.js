@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.4
+// @version      0.1.5
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.1.4', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.1.5', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', map=false, raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -46,9 +46,9 @@
   .path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
   pre.source{margin:0;padding:12px;background:white;min-height:100%;border-radius:0}
-  .vocab-region{background:#eee9fa;box-shadow:inset 3px 0 #a696ce;display:inline-block;min-width:100%;vertical-align:top}.vocab-region[data-selected='1']{background:#e0d7f6;box-shadow:inset 4px 0 #7856af}.vocab-strip{display:flex;align-items:center;gap:5px;overflow:auto;padding:5px;border-bottom:1px solid #e3e1eb;background:white}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:32px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
+  .vocab-region{background:#eee9fa;box-shadow:inset 3px 0 #a696ce;display:inline-block;min-width:100%;vertical-align:top}.vocab-region[data-selected='1']{background:#e0d7f6;box-shadow:inset 4px 0 #7856af}.vocab-strip{display:flex;flex:0 0 44px;min-width:0;height:44px;max-height:44px;align-items:center;gap:5px;overflow-x:auto;overflow-y:hidden;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.vocab-strip>*{flex:0 0 auto;white-space:nowrap;overflow-wrap:normal}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
-  .related{display:flex;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:108px;overflow:auto}
+  .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
   .related button{font-size:12px;min-height:32px;max-width:100%;overflow-wrap:anywhere}
   .report{position:absolute;inset:10% 5%;display:flex;flex-direction:column;gap:7px;background:#fff;border:1px solid #aab5c1;border-radius:10px;padding:10px;box-shadow:0 8px 50px #0003;z-index:2}
   .report textarea{flex:1;min-height:0;font:12px monospace;white-space:pre}
@@ -300,10 +300,10 @@
   }
   if(at<lines.length)pre.append(document.createTextNode(segment(at,lines.length)));
   read.append(pre);vocabStrip.hidden=false;
-  vocabStrip.append(el('span','Explore · lexical candidates','small'));
+  vocabStrip.append(el('span','Explore','small'));
   function choose(r){
     f.activeRegion=r;for(const [k,v] of nodes)v.dataset.selected=k===r.start?'1':'0';for(const [k,v] of buttons)v.setAttribute('aria-pressed',String(k===r.start));
-    nodes.get(r.start)?.scrollIntoView({block:'start',inline:'nearest'});say('Vocabulary candidate · L'+r.start+'–'+r.end+' · '+r.clues.join(', '));
+    const node=nodes.get(r.start);if(node)read.scrollTop+=node.getBoundingClientRect().top-read.getBoundingClientRect().top;say('Vocabulary candidate · L'+r.start+'–'+r.end+' · '+r.clues.join(', '));
     log('vocabulary-focus',{path:f.entry.path,start:r.start,end:r.end,rank:r.rank});
   }
   for(const r of regions){
