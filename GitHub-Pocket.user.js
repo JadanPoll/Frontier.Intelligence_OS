@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.4
+// @version      0.2.5
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.4', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.5', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -213,13 +213,13 @@
   facets.scrollLeft=prior;
 }
   function renderNav(){
-  const previousScroll=rows.scrollTop;rows.replaceChildren();up.disabled=!dir&&!termFilter&&!filter&&!roleFilter&&!extFilter&&!scanView;paintFacets();scanBtn.disabled=!snapshot||busy&&!scanRun;scanBtn.textContent=scanRun?'■ Stop':'⌗ Scan';scanBtn.title=scanRun?'Stop after current requests':'Scan recursively; show indexed files';scanBtn.setAttribute('aria-label',scanBtn.title);
+  const previousScroll=rows.scrollTop;rows.replaceChildren();up.disabled=!dir&&!termFilter&&!filter&&!roleFilter&&!extFilter&&!scanView;paintFacets();scanBtn.disabled=!snapshot||busy&&!scanRun;scanBtn.textContent=scanRun?'■ Stop':'⌗ Scan';scanBtn.title=scanRun?'Stop after current requests':'Scan recursively: up to 24 new files / 2 MB per batch; tap again for more';scanBtn.setAttribute('aria-label',scanBtn.title);
   if(!snapshot){navPath.textContent='No repository';return;}
   const filtered=!!(termFilter||filter||roleFilter||extFilter||scanView);
   let items=filtered?selectEntries(snapshot.entries,dir,roleFilter,extFilter,termFilter,filter,sourceIndex):children();
-  const eligibleCount=items.filter(e=>e.type==='blob'&&isScannable(e)).length;
+  const eligibleCount=(roleFilter?items:discoveryEntries(items)).filter(isScannable).length;
   if(scanView)items=items.filter(e=>sourceIndex.get(e.path)?.sourceScanned).sort((a,b)=>Number(!!sourceIndex.get(b.path).regions.length)-Number(!!sourceIndex.get(a.path).regions.length)||a.path.localeCompare(b.path));
-  navPath.textContent=(scanView?'Indexed · '+(dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+(scanView?' / '+eligibleCount+' scannable':'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
+  navPath.textContent=(scanView?'Scan results · '+(filter||termFilter?'/':dir||'/'):termFilter?'Glossary · '+termFilter.term:filter?'Repository search':dir||'/')+(roleFilter?' · '+ROLES[roleFilter][1]:'')+(extFilter?' · .'+extFilter:'')+' · '+items.length+(scanView?' indexed · '+eligibleCount+' eligible'+(scanRun?' · scanning…':''):'')+(items.length>MAX_ROWS?' · first '+MAX_ROWS:'');
   const container=el('div');
   for(const x of items.slice(0,MAX_ROWS)){
     const name=x.path.split('/').pop(),role=x.type==='tree'?folderKind(x.path):fileKind(x.path),v=ROLES[role],ext=fileExt(x.path),lang=LANG[ext];
@@ -268,7 +268,7 @@
  const words=parts.map(p=>p.toLowerCase()).filter(p=>!stop.has(p)&&p.length>1&&!/^\d+$/.test(p));
  const label=words.join(' ');return label.length>=4||/^(kv|gpu|cpu|simd|avx|sve|moe|tlb|pte|ipc|dma|rpc|jit|ast|gc|io)$/.test(label)?label:'';
 }
-  function usefulConcept(label){return label&&!/^(?:state|tokens?|link|scope|context|buffer|size|offset|flags|position|object|node|entry|array|vector|values?|items?|name|input|output|memory|index|count|undefined|true|false|func|void|ctx|cparams|mctx|hparams|embd|ubatch|found|detailed|property|debug|constructor|readonly|override|typename)$/.test(label);}
+  function usefulConcept(label){return label&&!/^(?:state|tokens?|link|scope|context|buffer|scale|size|offset|flags|position|object|node|entry|array|vector|values?|items?|name|input|output|memory|index|count|undefined|true|false|func|void|ctx|cparams|mctx|hparams|embd|ubatch|found|detailed|property|debug|constructor|readonly|override|typename)$/.test(label);}
   function sourceTerms(masked,regions=[]){
  if(!masked)return [];
  const terms=new Map(),flags=contextFlags(masked),hot=new Set();
