@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.23
+// @version      0.4.24
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.23', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.24', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -83,7 +83,7 @@
   const native=el('a','↗','native-icon');native.title='Open on GitHub';native.setAttribute('aria-label','Open on GitHub');native.target='_blank';native.rel='noopener noreferrer';native.hidden=true;
   const rawBtn=button('Raw',()=>{raw=!raw;renderReader();});rawBtn.hidden=true;
   const starBtn=button('☆',toggleBookmark,'Bookmark current file or repository');starBtn.className='icon-btn';
-  const noteBtn=button('✎',editNote,'Edit note for current file or repository');noteBtn.className='icon-btn';noteBtn.setAttribute('aria-label','Edit note');
+  const noteBtn=button('✎',()=>editNote(),'Edit note for current file or repository');noteBtn.className='icon-btn';noteBtn.setAttribute('aria-label','Edit note');
   const copyBtn=button('Copy context',copyContext,'Select source text or choose exact lines to copy');
   let pendingSelection=null;
   copyBtn.addEventListener('pointerdown',()=>{pendingSelection=selectedText();});
@@ -1567,18 +1567,18 @@
     }
   }
   // User records are independent of the bounded source caches.
-  const SAVED_KEY='github-pocket-saved-v1';
-  function readSaved(){const raw=localStorage.getItem(SAVED_KEY);const list=raw?JSON.parse(raw):[];if(!Array.isArray(list))throw Error('Saved records are not an array');return list;}
+  const SAVED_KEY='github-pocket-saved-v1';let savedRaw=null,savedCache=[];
+  function readSaved(){const raw=localStorage.getItem(SAVED_KEY);if(raw===savedRaw)return savedCache.slice();const list=raw?JSON.parse(raw):[];if(!Array.isArray(list))throw Error('Saved records are not an array');savedRaw=raw;savedCache=list;return list.slice();}
   function savedFor(repo,path){try{return readSaved().find(r=>r.repo.toLowerCase()===repo.toLowerCase()&&r.path===path)||null;}catch(e){return null;}}
   function target(){if(!snapshot)return null;return {repo:snapshot.repo,path:atlasMode?'':current?.entry.path||'',commit:snapshot.commit};}
   function writeSaved(t,patch){const list=readSaved(),i=list.findIndex(r=>r.repo.toLowerCase()===t.repo.toLowerCase()&&r.path===t.path),old=i<0?{}:list[i],next={...old,...t,...patch,updated:Date.now()};if(i>=0)list.splice(i,1);if(next.star||next.note)list.unshift(next);localStorage.setItem(SAVED_KEY,JSON.stringify(list));log('saved-write',{path:t.path,star:!!next.star,hasNote:!!next.note});paintSaved();if(snapshot)renderNav();return next;}
-  function paintSaved(){const t=target(),r=t?savedFor(t.repo,t.path):null;starBtn.disabled=noteBtn.disabled=copyBtn.disabled=!t;starBtn.textContent=r?.star?'★':'☆';starBtn.classList.toggle('saved-mark',!!r?.star);starBtn.setAttribute('aria-pressed',String(!!r?.star));starBtn.setAttribute('aria-label',r?.star?'Remove bookmark':'Bookmark');noteBtn.classList.toggle('saved-mark',!!r?.note);noteBtn.title=r?.note?'Edit saved note':'Add note';}
+  function paintSaved(){const t=target(),r=t?savedFor(t.repo,t.path):null;starBtn.disabled=noteBtn.disabled=!t;copyBtn.disabled=!t||(!atlasMode&&!!current&&current.text==null);starBtn.textContent=r?.star?'★':'☆';starBtn.classList.toggle('saved-mark',!!r?.star);starBtn.setAttribute('aria-pressed',String(!!r?.star));starBtn.setAttribute('aria-label',r?.star?'Remove bookmark':'Bookmark');noteBtn.classList.toggle('saved-mark',!!r?.note);noteBtn.title=r?.note?'Edit saved note':'Add note';}
   function toggleBookmark(){const t=target();if(!t)return;try{const r=writeSaved(t,{star:!savedFor(t.repo,t.path)?.star});say(r.star?'Bookmarked':'Bookmark removed');}catch(e){fail('Bookmark not saved',e);}}
   function editNote(t=target(),after=null){if(!t)return;const overlay=el('div',undefined,'report'),box=el('textarea'),r=savedFor(t.repo,t.path);box.value=r?.note||'';box.placeholder='What is worth remembering here?';const save=()=>{try{writeSaved(t,{note:box.value.trim(),noteCommit:t.commit});overlay.remove();say(box.value.trim()?'Note saved':'Note removed');after?.();}catch(e){fail('Note not saved',e);}};overlay.append(el('div','Note · '+t.repo+(t.path?' / '+t.path:'')),box,button('Save',save),button('Delete note',()=>{box.value='';save();}),button('Cancel',()=>overlay.remove()));panel.append(overlay);box.focus();}
   function showSaved(){const overlay=el('div',undefined,'report'),list=el('div',undefined,'saved-list');function render(){list.replaceChildren();let records;try{records=readSaved();}catch(e){list.append(el('div','Saved records unavailable: '+e.message));return;}if(!records.length)list.append(el('div','No bookmarks or notes yet.'));for(const r of records){const row=el('div',undefined,'saved-row'),open=button((r.star?'★ ':'')+r.repo+(r.path?' / '+r.path:''),async()=>{overlay.remove();const input=r.repo+'@'+r.commit;if(snapshot?.repo.toLowerCase()!==r.repo.toLowerCase()||snapshot?.commit!==r.commit)await openRepo(input);if(snapshot?.repo.toLowerCase()!==r.repo.toLowerCase()||snapshot?.commit!==r.commit){say('Could not open saved revision');return;}if(r.path){const e=snapshot.entries.find(x=>x.path===r.path&&x.type==='blob');if(e)await openFile(e);else say('Saved path not present in revision');}else{atlasMode=true;renderReader();}});open.className='saved-open';row.append(open,button(r.star?'★':'☆',()=>{try{writeSaved(r,{star:!r.star});render();}catch(e){fail('Bookmark not saved',e);}},'Toggle bookmark'),button('✎',()=>editNote(r,render),'Edit note'));list.append(row);if(r.note)list.append(el('div',r.note,'saved-preview'));}}
     overlay.append(el('div','Saved bookmarks and notes'),list,button('Close',()=>overlay.remove()));panel.append(overlay);render();}
   function selectedText(){if(!current||atlasMode)return null;try{const sel=root.getSelection?.()||window.getSelection();if(!sel||sel.isCollapsed)return null;const text=sel.toString().trim();if(!text)return null;let range=sel.getComposedRanges?.({shadowRoots:[root]})?.[0];if(!range&&sel.rangeCount)range=sel.getRangeAt(0);if(range&&read.contains(range.startContainer)&&read.contains(range.endContainer))return {file:current,text};}catch(e){log('selection-read-error',{message:String(e)});}return null;}
-  function copyContext(){const s=snapshot,f=!atlasMode&&current?.text!=null?current:null,selection=pendingSelection||selectedText();pendingSelection=null;if(!s)return;const overlay=el('div',undefined,'report'),box=el('textarea'),options=el('div',undefined,'context-options'),mode=el('select'),lo=el('input'),hi=el('input'),lineCount=f?f.text.split('\n').length:0;
+  function copyContext(){if(copyBtn.disabled)return;const s=snapshot,f=!atlasMode&&current?.text!=null?current:null,selection=pendingSelection||selectedText();pendingSelection=null;if(!s)return;const overlay=el('div',undefined,'report'),box=el('textarea'),options=el('div',undefined,'context-options'),mode=el('select'),lo=el('input'),hi=el('input'),lineCount=f?f.text.split('\n').length:0;
     if(f){if(selection?.file===f)mode.append(new Option('Selected text','selection'));mode.append(new Option('Line range','range'),new Option('Entire file','file'));lo.type=hi.type='number';lo.min=hi.min='1';lo.max=hi.max=String(lineCount);lo.value=String(f.activeRegion?.start||1);hi.value=String(f.activeRegion?.end||Math.min(40,lineCount));lo.setAttribute('aria-label','First line');hi.setAttribute('aria-label','Last line');}else mode.append(new Option('Repository paths','paths'));
     function preview(){lo.hidden=hi.hidden=mode.value!=='range';let content='',url='https://github.com/'+pathURL(s.repo)+'/tree/'+s.commit,range='';if(f){url='https://github.com/'+pathURL(s.repo)+'/blob/'+s.commit+'/'+pathURL(f.entry.path);if(mode.value==='selection')content=selection.text;else if(mode.value==='file')content=f.text;else{const a=Number(lo.value),b=Number(hi.value);if(!Number.isInteger(a)||!Number.isInteger(b)||a<1||b<a||b>lineCount){box.value='';return;}range='#L'+a+'-L'+b;content=f.text.split('\n').slice(a-1,b).join('\n');}}else content=(s.truncated?'[Incomplete repository tree]\n':'')+s.entries.map(e=>e.path).join('\n');box.value='Source: '+url+range+'\nRevision: '+s.commit+'\n\n'+content;}
     mode.onchange=lo.oninput=hi.oninput=preview;options.append(mode,lo,hi);box.setAttribute('aria-label','Context to copy');overlay.append(el('div','Copy context · '+(f?.entry.path||s.repo)),options,box,button('Copy',async()=>{if(!box.value)return;if(await copy(box.value)){log('context-copy',{characters:box.value.length,scope:mode.value});overlay.remove();say('Context copied');}}),button('Close',()=>overlay.remove()));panel.append(overlay);preview();}
