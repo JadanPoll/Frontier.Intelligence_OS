@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.6
+// @version      0.2.7
 // @description  Fast public repository viewer, focused static candidates and revision-pinned Pocket context.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.2.6', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.2.7', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, MAX_CONTEXT=26000, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, focus=new Set(), generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -46,7 +46,7 @@
   .row{width:100%;border:0;border-bottom:1px solid #edf0f3;border-radius:0;text-align:left;display:flex;gap:7px;align-items:center;padding:8px;overflow-wrap:anywhere}
    .row.active{background:#e9f2ff;color:#084b94}.row.focus{box-shadow:inset 4px 0 #c88b19;background:#fff5d9}
   .file-label{flex:1;min-width:0}.file-heat{display:flex;gap:2px;height:8px;margin-top:4px;max-width:110px;min-width:70px}.file-heat i{flex:1;background:#e9e7ee;border-radius:1px}.file-heat i[data-level='1']{background:#dcd1ef}.file-heat i[data-level='2']{background:#b9a2df}.file-heat i[data-level='3']{background:#8e6cbf}.row .file-heat{flex:0 0 74px;margin-top:0}.atlas-terms{display:flex;gap:5px;flex-wrap:wrap}.atlas-terms button{min-height:32px;font-size:12px;padding:5px 8px}.atlas-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.atlas-file{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:4px 0}.atlas-file .file-heat{flex:0 0 90px}.file-summary{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}.file-words{font-size:11px;color:#655d79;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atlas-card{padding:8px 10px;border:1px solid #e0dce7;border-radius:8px;margin:7px 0;background:white}.atlas-card .atlas-file{border:0;padding:2px 0;min-height:30px;margin:0;font-weight:600}.atlas-card .atlas-terms{margin-top:7px}.atlas-card .atlas-terms button{background:#f7f4fb}.atlas-heat{display:flex;gap:3px;margin-top:5px}.atlas-heat button{flex:1;min-width:0;min-height:24px;padding:0;border:0;background:#e9e7ee;border-radius:3px}.atlas-heat button[data-level='1']{background:#dcd1ef}.atlas-heat button[data-level='2']{background:#b9a2df}.atlas-heat button[data-level='3']{background:#8e6cbf}
-  .path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
+  .nav-entry{display:flex;align-items:center;border-bottom:1px solid #edf0f3}.nav-entry>.row{flex:1;min-width:0;border-bottom:0}.nav-entry:has(.row.active){background:#e9f2ff}.nav-entry:has(.row.focus){background:#fff5d9}.source-timeline{display:flex;align-items:center;min-height:30px;border:0;background:transparent;padding:5px 7px;touch-action:manipulation;cursor:crosshair}.source-timeline.compact{flex:0 0 82px;min-width:0;padding:6px 5px}.source-timeline.wide{width:100%;min-height:25px;padding:4px 0}.timeline-track{position:relative;display:block;width:100%;height:10px;background:#e9e7ee;border-radius:3px;overflow:hidden}.wide .timeline-track{height:15px}.timeline-mark{position:absolute;top:0;height:100%;min-width:2px;background:#dcd1ef}.timeline-mark[data-level="2"]{background:#b9a2df}.timeline-mark[data-level="3"]{background:#8e6cbf}.timeline-cursor{position:absolute;top:0;height:100%;border:1.5px solid #334155;background:#ffffff20;min-width:3px;pointer-events:none}.source-timeline:focus-visible{outline:2px solid #2563a5}.vocab-strip .source-timeline.wide{max-width:none!important;min-height:25px!important;padding:4px 0!important}.path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
   pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source-jump{background:#f3e6be!important;box-shadow:inset 3px 0 #bb8b30!important}
   .vocab-region{background:#f2eef9;box-shadow:inset 3px 0 #a696ce}.vocab-region[data-selected='1']{background:#e5dcf7;box-shadow:inset 4px 0 #7856af}.vocab-strip{display:flex;flex:0 0 auto;flex-direction:column;min-width:0;max-height:144px;gap:3px;overflow:auto;padding:4px 6px;border-bottom:1px solid #e3e1eb;background:white}.overview-words{display:flex;flex-wrap:wrap;gap:3px}.overview-words button{background:#f3f5f7!important;color:#34465b;min-height:25px!important;padding:3px 6px!important;max-width:100%!important}.overview-words button[aria-pressed=true]{background:#f4e7c2!important}.overview-heat{display:flex;align-items:center;gap:4px;overflow-x:auto;flex:0 0 auto}.overview-heat>*{flex:0 0 auto}.overview-heat button{min-height:24px!important;padding:2px 6px!important}.source-gutter,.source-code{line-height:inherit;white-space:pre;font:inherit;line-height:inherit}.vocab-strip button{white-space:nowrap;font-size:12px;min-height:30px;max-height:34px;max-width:230px;overflow:hidden;text-overflow:ellipsis;padding:5px 8px;background:#f5f0fc}.vocab-strip button[aria-pressed='true']{background:#e0d7f6}
@@ -231,7 +231,7 @@
     if(filtered&&x.path.includes('/'))summary.append(el('span',x.path.split('/').slice(0,-1).join('/'),'file-words path-hint'));
     if(ix?.sourceScanned&&ix.terms.length)summary.append(el('span',fileGlossary(ix,4).map(t=>t.label||t.raw).join(' · '),'file-words'));
     if(x.type==='tree'){const preview=folderPreview(x.path);if(preview)summary.append(el('span',preview,'file-words'));}
-    b.replaceChildren(tag,summary);if(ix?.heat?.length)b.append(heatStrip(ix));container.append(b);
+    b.replaceChildren(tag,summary);const row=el('div',undefined,'nav-entry');row.append(b);if(ix?.heat?.length)row.append(timeline(ix,jump=>openFile(x,jump)));container.append(row);
   }rows.append(container);rows.scrollTop=previousScroll;
 }
   function pathWords(path){
@@ -323,9 +323,18 @@
   const rank=x=>Math.log1p(Math.min(x.count,35))*Math.log1p((scanned+1)/x.files)*(x.label.includes(' ')?1.5:1);
   return {scanned,distinct:terms.size,rows:[...terms.values()].sort((a,b)=>rank(b)-rank(a)||a.term.localeCompare(b.term))};
 }
-  function heatStrip(ix){
-  const h=el('span',undefined,'file-heat');h.title='Relative vocabulary hotspots; not execution coverage';
-  for(const level of ix.heat){const i=el('i');i.dataset.level=String(level);h.append(i);}return h;
+  function timeline(ix,onJump,kind='compact'){
+ const n=Math.max(1,ix.lines||1),regions=ix.regions||[],bar=button('',()=>{},'Source timeline: tap a position to jump; purple marks discovery candidates');
+ bar.className='source-timeline '+kind;bar.setAttribute('aria-label','Source timeline, '+n+' lines. Tap to jump; arrow keys move by one twelfth.');
+ const track=el('span',undefined,'timeline-track');bar.append(track);
+ for(const r of regions){const mark=el('span',undefined,'timeline-mark');mark.dataset.layer='lexical';mark.dataset.level=String(r.rank===1?3:r.rank<=3?2:1);mark.style.left=(100*(r.start-1)/n)+'%';mark.style.width=(100*(r.end-r.start+1)/n)+'%';mark.title='L'+r.start+'–'+r.end+' · '+r.clues.join(', ');track.append(mark);}
+ const cursor=el('span',undefined,'timeline-cursor');cursor.hidden=true;track.append(cursor);
+ let position=1;
+ bar.setPosition=(line,visible=1)=>{position=Math.max(1,Math.min(n,line));cursor.hidden=false;cursor.style.left=(100*(position-1)/n)+'%';cursor.style.width=Math.min(100,Math.max(1,100*visible/n))+'%';};
+ function choose(line){line=Math.max(1,Math.min(n,line));const r=regions.find(x=>line>=x.start&&line<=x.end);const jump={line:r?r.start:line,range:r?[r.start,r.end]:null,term:r?.clues[0]};onJump(jump);}
+ bar.onclick=e=>{e.stopPropagation();if(e.detail===0&&!e.clientX){choose(position);return;}const rect=track.getBoundingClientRect();if(rect.width)choose(1+Math.floor((e.clientX-rect.left)/rect.width*n));};
+ bar.onkeydown=e=>{let line;if(e.key==='ArrowRight'||e.key==='ArrowLeft')line=position+(e.key==='ArrowRight'?1:-1)*Math.max(1,Math.round(n/12));else if(e.key==='Home')line=1;else if(e.key==='End')line=n;else return;e.preventDefault();e.stopPropagation();choose(line);};
+ return bar;
 }
   function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
   function scanCandidates(entries,scope,index,maxFiles=24,maxBytes=2000000){
@@ -386,7 +395,7 @@
   doc.append(el('h3','Source glossary'),el('p',sg.scanned?'Candidate concepts from scanned source; tap to find matching indexed files.':'Tap Scan beside file search, or open source files.','small'));
   const q=el('div',undefined,'atlas-terms');for(const x of sg.rows.slice(0,48))q.append(button(x.label+' · '+x.files,()=>selectTerm('source',x.term),x.examples.map(([p,l])=>p+':'+l).join('\n')));doc.append(q);
   doc.append(el('h3','Scanned files'));
-  for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);const heat=el('div',undefined,'atlas-heat');for(let i=0;i<x.heat.length;i++){const line=Math.floor(i*x.lines/x.heat.length)+1,limit=Math.ceil((i+1)*x.lines/x.heat.length);const region=x.regions.find(r=>r.end>=line&&r.start<=limit);const jump=region?region.start:line;const cell=button('',()=>openFile(e,{line:jump,range:region?[region.start,region.end]:null}), 'Open '+p+' at L'+jump+(region?' · '+region.clues.join(', '):''));cell.dataset.level=String(x.heat[i]);cell.setAttribute('aria-label','Open line '+jump);heat.append(cell);}card.append(heat);const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.label,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), t.raw+' · '+(t.exact?'Lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
+  for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);card.append(timeline(x,jump=>openFile(e,jump),'wide'));const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.label,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), t.raw+' · '+(t.exact?'Lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
   read.append(doc);
 }
   function maskedSource(text,path){
@@ -557,7 +566,7 @@
  for(let i=0;i<sorted.length-1;i++){
    const a=sorted[i],b=sorted[i+1],r=regions.find(r=>a>=r.start-1&&a<r.end),isJump=jumpLine===a+1,chunk=el('span',undefined,'source-chunk'+(r?' vocab-region':'')+(isJump?' source-jump':''));
    const gutter=el('span',Array.from({length:b-a},(_,j)=>String(a+j+1)).join('\n'),'source-gutter');gutter.setAttribute('aria-hidden','true');
-   const part=lines.slice(a,b);const code=el('span',part.join('\n')+(part.at(-1)===''?'\u200b':''),'source-code');chunk.append(gutter,code);
+   const part=lines.slice(a,b);const code=el('span',part.join('\n')+(part.at(-1)===''?'\u200b':''),'source-code');chunk.style.minHeight=((b-a)*18.6)+'px';chunk.append(gutter,code);
    if(r&&f.activeRegion?.start===r.start)chunk.dataset.selected='1';nodes.set(a+1,chunk);pre.append(chunk);
  }
  read.append(pre);
@@ -566,12 +575,12 @@
  if(glossary.length||regions.length){
    vocabStrip.hidden=false;
    if(glossary.length){const group=el('div',undefined,'overview-words');for(const t of glossary){const b=button(t.label||t.raw,()=>jumpTo(t.line,t.raw),'L'+t.line+' · '+t.raw);b.setAttribute('aria-pressed',String(jumpLine===t.line&&jump?.term===t.raw));group.append(b);}vocabStrip.append(group);}
-   if(regions.length){const h=el('div',undefined,'overview-heat');h.append(el('span','Hotspots','small'));for(const r of regions.slice().sort((a,b)=>a.start-b.start)){const b=button('L'+r.start,()=>jumpTo(r.start,r.clues[0],{start:r.start,end:r.end}),'Region L'+r.start+'–'+r.end+' · '+r.clues.join(', '));b.setAttribute('aria-pressed',String(f.activeRegion?.start===r.start));h.append(b);}vocabStrip.append(h);}
+   const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');vocabStrip.append(rail);const update=()=>{const height=pre.getBoundingClientRect().height||1,top=Math.max(0,read.scrollTop-8);rail.setPosition(1+Math.floor(top/height*lines.length),Math.max(1,Math.round(read.clientHeight/height*lines.length)));};read.onscroll=update;requestAnimationFrame(()=>{if(pre.isConnected)update();});
  }
  if(jumpLine)requestAnimationFrame(()=>{if(current!==f||atlasMode||!pre.isConnected)return;scrollTo(jumpLine);say('Source · L'+jumpLine+(jump.term?' · '+jump.term:''));});
 }
   function renderReader(){
-    read.replaceChildren();related.replaceChildren();vocabStrip.replaceChildren();vocabStrip.hidden=true;related.hidden=true;native.hidden=!snapshot;rawBtn.hidden=true;atlasBtn.textContent=atlasMode?'File':'Explore';atlasBtn.setAttribute('aria-pressed',String(atlasMode));
+    read.onscroll=null;read.replaceChildren();related.replaceChildren();vocabStrip.replaceChildren();vocabStrip.hidden=true;related.hidden=true;native.hidden=!snapshot;rawBtn.hidden=true;atlasBtn.textContent=atlasMode?'File':'Explore';atlasBtn.setAttribute('aria-pressed',String(atlasMode));
     if(atlasMode&&snapshot){native.href=githubURL();renderAtlas();return;}
     if(snapshot)native.href=githubURL(current?.entry.path||'');
     if(!current){title.textContent=snapshot?'Repository overview':'Select a file';read.append(el('div',snapshot?'Search every path, open a folder or select a file. Explore reveals the repository vocabulary.':'Open a repository to begin.','content'));return;}
