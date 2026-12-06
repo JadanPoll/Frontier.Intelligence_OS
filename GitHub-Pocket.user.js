@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.40
+// @version      0.4.41
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.40', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.41', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -62,8 +62,8 @@
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
   .related button{font-size:12px;min-height:32px;max-width:100%;overflow-wrap:anywhere}
-  .report{position:absolute;inset:10% 5%;display:flex;flex-direction:column;gap:7px;background:#fff;border:1px solid #aab5c1;border-radius:10px;padding:10px;box-shadow:0 8px 50px #0003;z-index:2}
-  .local-beacons select{max-width:150px;height:25px;padding:1px 4px;font-size:13px;flex:0 0 auto}.folder-actions{display:flex;flex:0 0 auto;align-items:center;gap:2px;padding-right:4px}.folder-actions button{width:32px;min-width:32px;min-height:34px;padding:0;border:0;background:transparent;font-size:18px;color:#687482;line-height:1}.folder-actions button:focus-visible{outline:2px solid #2563a5}.folder-path-label{flex:1;min-width:0;overflow-wrap:anywhere}.folder-actions button.saved-mark{border-radius:5px}.saved-list{overflow:auto;flex:1;min-height:0}.saved-row{display:flex;gap:5px;align-items:center;border-bottom:1px solid #edf0f3;padding:6px 0}.saved-row .saved-open{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.saved-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#586675}.saved-mark{color:#a66c00!important;background:#fff5d9!important}.context-options{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.context-options input{width:7em}.report textarea{flex:1;min-height:0;font:12px monospace;white-space:pre}
+  .report{position:absolute;inset:10% 5%;display:flex;flex-direction:column;gap:7px;background:#fff;border:1px solid #aab5c1;border-radius:10px;padding:10px;box-shadow:0 8px 50px #0003;z-index:20;isolation:isolate}
+  .local-beacons select{max-width:150px;height:25px;padding:1px 4px;font-size:13px;flex:0 0 auto}.folder-actions{display:flex;flex:0 0 auto;align-items:center;gap:2px;padding-right:4px}.folder-actions button{width:32px;min-width:32px;min-height:34px;padding:0;border:0;background:transparent;font-size:18px;color:#687482;line-height:1}.folder-actions button:focus-visible{outline:2px solid #2563a5}.folder-path-label{flex:1;min-width:0;overflow-wrap:anywhere}.folder-actions button.saved-mark{border-radius:5px}.saved-list{overflow:auto;flex:1;min-height:0}.saved-row{display:flex;gap:5px;align-items:center;border-bottom:1px solid #edf0f3;padding:6px 0}.saved-row .saved-open{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}.saved-preview{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#586675}.saved-mark{color:#a66c00!important;background:#fff5d9!important}.context-options{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.context-options input{width:7em}.report textarea{flex:1;min-height:0;font:12px monospace;white-space:pre}.note-header{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:0 0 auto}.note-header>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}.note-header button[aria-pressed="true"]{background:#e0d7f6;color:#422b65;border-color:#ac8bd7}.note-header .note-icon{width:40px;min-width:40px;height:40px;padding:7px;display:grid;place-items:center}.note-header .note-icon svg{width:20px;height:20px;pointer-events:none}.note-preview{flex:1;min-height:0;overflow:auto;border:1px solid #d8dfe6;border-radius:6px;padding:0 10px;user-select:text;-webkit-user-select:text}.note-preview[hidden],.note-editor[hidden],.note-header button[hidden]{display:none!important}.report textarea.note-editor{font:14px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.note-preview .content{font:15px/1.55 system-ui,sans-serif;padding:8px 6px}.content .md-table{overflow-x:auto;margin:10px 0}.content table{border-collapse:collapse;font-size:14px;min-width:50%}.content th,.content td{border:1px solid #d8dfe6;padding:6px 10px;text-align:left;vertical-align:top}.content th{background:#eef2f6}.content pre{background:#f1f4f7;border-radius:5px;padding:10px;overflow:auto;font:13px/1.5 ui-monospace,monospace;white-space:pre}.content :not(pre)>code{background:#edf0f4;border-radius:3px;padding:1px 3px;font-size:.9em}.content blockquote{margin:8px 0;border-left:3px solid #bcc7d1;padding:2px 12px;color:#536170}.content ol{padding-left:25px}.content a{color:#245eaa}
   @media(max-width:650px){.body{grid-template-columns:1fr;grid-template-rows:minmax(100px,35%) minmax(0,1fr)}.bar{gap:4px}button{padding:7px}.content{padding:10px}}
   `;
   root.append(css);
@@ -1649,23 +1649,44 @@
     }catch(e){if(g===generation&&f===fileGeneration){current={entry,error:String(e.message||e)};renderReader();log('file-error',{path:entry.path,message:current.error});}}
   }
   function githubURL(path=''){return 'https://github.com/'+pathURL(snapshot.repo)+(path?'/blob/'+snapshot.commit+'/'+pathURL(path):'/tree/'+snapshot.commit);}
-  function inline(parent,s){
+  function inline(parent,s,base=null){
     let end=0;for(const m of s.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/g)){
       parent.append(document.createTextNode(s.slice(end,m.index)));
       if(m[3]!==undefined)parent.append(el('code',m[3]));
       else if(m[4]!==undefined)parent.append(el('strong',m[4]));
-      else{let url;try{url=new URL(m[2],githubURL(current.entry.path));}catch{}if(url&&['http:','https:'].includes(url.protocol)){const a=el('a',m[1]);a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.onclick=e=>{if(url.origin!=='https://github.com')return;const prefix='/' + snapshot.repo+'/blob/'+snapshot.commit+'/';if(!url.pathname.startsWith(prefix))return;let p;try{p=decodeURIComponent(url.pathname.slice(prefix.length));}catch{return;}const x=snapshot.entries.find(x=>x.path===p&&x.type==='blob');if(x){e.preventDefault();openFile(x);}};parent.append(a);}else parent.append(document.createTextNode(m[1]));}
+      else{let url;try{url=new URL(m[2],base||githubURL(current?.entry.path||''));}catch{}if(url&&['http:','https:'].includes(url.protocol)){const a=el('a',m[1]);a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.onclick=e=>{if(url.origin!=='https://github.com'||!snapshot)return;const prefix='/' + snapshot.repo+'/blob/'+snapshot.commit+'/';if(!url.pathname.startsWith(prefix))return;let p;try{p=decodeURIComponent(url.pathname.slice(prefix.length));}catch{return;}const x=snapshot.entries.find(x=>x.path===p&&x.type==='blob');if(x){e.preventDefault();openFile(x);}};parent.append(a);}else parent.append(document.createTextNode(m[1]));}
       end=m.index+m[0].length;
     }parent.append(document.createTextNode(s.slice(end)));
   }
-  function markdown(text){
-    const doc=el('div',undefined,'content');let fence=null,buf=[],list=null;
-    for(const l of text.split('\n')){
-      if(fence!==null){if(l.trim().startsWith(fence)){doc.append(el('pre',buf.join('\n')));fence=null;buf=[];}else buf.push(l);continue;}
-      const f=l.match(/^\s*(`{3,}|~{3,})/);if(f){fence=f[1];list=null;continue;}
-      const h=l.match(/^(#{1,6})\s+(.+)$/);if(h){const x=el('h'+Math.min(h[1].length,4));inline(x,h[2]);doc.append(x);list=null;continue;}
-      const item=l.match(/^\s*[-*+]\s+(.+)$/);if(item){if(!list){list=el('ul');doc.append(list);}const li=el('li');inline(li,item[1]);list.append(li);continue;}
-      list=null;if(!l.trim())continue;const p=el('p');inline(p,l);doc.append(p);
+  // Shared lightweight, DOM-only Markdown renderer. Raw HTML remains text.
+  function markdown(text,base=null){
+    const doc=el('div',undefined,'content'),lines=text.split(/\r?\n/);let fence=null,buf=[],list=null,listKind='';
+    const rich=(node,value)=>inline(node,value,base);
+    const cells=line=>{
+      const t=line.trim().replace(/^\|/,'').replace(/\|$/,'');const out=[];let cell='',ticks=0;
+      for(let i=0;i<t.length;i++){const c=t[i];if(c==='\\'&&t[i+1]==='|'){cell+='|';i++;continue;}if(c==='\x60'){let j=i;while(t[j]==='\x60')j++;const n=j-i;if(!ticks)ticks=n;else if(ticks===n)ticks=0;cell+=t.slice(i,j);i=j-1;continue;}if(c==='|'&&!ticks){out.push(cell.trim());cell='';}else cell+=c;}out.push(cell.trim());return out;
+    };
+    const separator=l=>l.includes('|')&&cells(l).every(v=>/^:?-{3,}:?$/.test(v));
+    for(let i=0;i<lines.length;i++){
+      const l=lines[i];
+      if(fence!==null){if(new RegExp('^\\s*'+fence[0]+'{'+fence.length+',}\\s*$').test(l)){doc.append(el('pre',buf.join('\n')));fence=null;buf=[];}else buf.push(l);continue;}
+      const f=l.match(/^\s*(\x60{3,}|~{3,})/);if(f){fence=f[1];list=null;continue;}
+      if(l.includes('|')&&i+1<lines.length&&separator(lines[i+1])){
+        const headers=cells(l),align=cells(lines[i+1]);if(headers.length===align.length){
+          const wrap=el('div',undefined,'md-table'),table=el('table'),head=el('thead'),row=el('tr'),body=el('tbody');
+          const add=(tr,tag,values)=>{for(let j=0;j<headers.length;j++){const cell=el(tag);rich(cell,values[j]||'');cell.style.textAlign=align[j].endsWith(':')?(align[j].startsWith(':')?'center':'right'):'left';tr.append(cell);}};
+          add(row,'th',headers);head.append(row);table.append(head,body);i++;
+          while(i+1<lines.length&&lines[i+1].trim()&&lines[i+1].includes('|')){const tr=el('tr');add(tr,'td',cells(lines[++i]));body.append(tr);}
+          wrap.append(table);doc.append(wrap);list=null;continue;
+        }
+      }
+      const h=l.match(/^(#{1,6})\s+(.+)$/);if(h){const x=el('h'+Math.min(h[1].length,4));rich(x,h[2]);doc.append(x);list=null;continue;}
+      const item=l.match(/^\s*(?:([-*+])|(\d+)[.)])\s+(.+)$/);
+      if(item){const kind=item[2]?'ol':'ul';if(!list||listKind!==kind){list=el(kind);listKind=kind;if(item[2])list.start=Number(item[2]);doc.append(list);}const li=el('li');rich(li,item[3]);list.append(li);continue;}
+      list=null;if(!l.trim())continue;
+      if(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(l)){doc.append(el('hr'));continue;}
+      if(/^\s*>/.test(l)){const q=el('blockquote');rich(q,l.replace(/^\s*>\s?/,''));doc.append(q);continue;}
+      const p=el('p');rich(p,l);doc.append(p);
     }if(fence!==null)doc.append(el('pre',buf.join('\n')));return doc;
   }
   function glossaryMarks(parent,lines,a,b,glossary){
@@ -1930,7 +1951,26 @@
   function writeSaved(t,patch){const list=readSaved(),i=list.findIndex(r=>r.repo.toLowerCase()===t.repo.toLowerCase()&&r.path===t.path),old=i<0?{}:list[i],next={...old,...t,...patch,updated:Date.now()};if(i>=0)list.splice(i,1);if(next.star||next.note)list.unshift(next);localStorage.setItem(SAVED_KEY,JSON.stringify(list));log('saved-write',{path:t.path,star:!!next.star,hasNote:!!next.note});paintSaved();if(snapshot)renderNav();return next;}
   function paintSaved(){const t=target(),r=t?savedFor(t.repo,t.path):null;starBtn.disabled=noteBtn.disabled=!t;copyBtn.disabled=!t||(!atlasMode&&!!current&&current.text==null);starBtn.textContent=r?.star?'★':'☆';starBtn.classList.toggle('saved-mark',!!r?.star);starBtn.setAttribute('aria-pressed',String(!!r?.star));starBtn.setAttribute('aria-label',r?.star?'Remove bookmark':'Bookmark');noteBtn.classList.toggle('saved-mark',!!r?.note);noteBtn.title=r?.note?'Edit saved note':'Add note';}
   function toggleBookmark(t=target()){if(!t)return;try{const old=savedFor(t.repo,t.path),r=writeSaved(old?.star?old:t,{star:!old?.star,bookmarkLine:old?.star?old.bookmarkLine:t.kind==='folder'?undefined:current?.visibleRange?.[0]||current?.jump?.line||1});say(r.star?'Bookmarked':'Bookmark removed');}catch(e){fail('Bookmark not saved',e);}}
-  function editNote(t=target(),after=null){if(!t)return;const overlay=el('div',undefined,'report'),box=el('textarea'),r=savedFor(t.repo,t.path);box.value=r?.note||'';box.placeholder='What is worth remembering here?';const save=()=>{try{writeSaved(t,{note:box.value.trim(),noteCommit:t.commit,noteLine:t.kind==='folder'?undefined:current?.entry.path===t.path&&snapshot?.commit===t.commit?current?.visibleRange?.[0]||current?.jump?.line||1:r?.noteLine||1});overlay.remove();say(box.value.trim()?'Note saved':'Note removed');after?.();}catch(e){fail('Note not saved',e);}};overlay.append(el('div','Note · '+t.repo+(t.path?' / '+t.path:'')),box,button('Save',save),button('Delete note',()=>{box.value='';save();}),button('Cancel',()=>overlay.remove()));panel.append(overlay);box.focus();}
+  function noteIcon(kind,label,action){
+    const b=button('',action,label);b.className='note-icon';b.setAttribute('aria-label',label);
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+    p.setAttribute('d',({save:'M4 12l5 5L20 6',close:'M6 6l12 12M18 6L6 18',delete:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'})[kind]);svg.append(p);b.append(svg);return b;
+  }
+  function editNote(t=target(),after=null){
+    if(!t)return;
+    const overlay=el('div',undefined,'report note-dialog'),header=el('div',undefined,'note-header'),box=el('textarea',undefined,'note-editor'),preview=el('div',undefined,'note-preview'),r=savedFor(t.repo,t.path),original=r?.note||'';
+    box.value=original;box.placeholder='What is worth remembering here?';box.setAttribute('aria-label','Edit note text');
+    const base='https://github.com/'+pathURL(t.repo)+(t.kind==='file'||!t.kind&&t.path?'/blob/':'/tree/')+(r?.noteCommit||t.commit)+(t.path?'/'+pathURL(t.path)+(t.kind==='folder'?'/':''):'/');
+    const save=()=>{try{writeSaved(t,{note:box.value,noteCommit:t.commit,noteLine:t.kind==='folder'?undefined:current?.entry.path===t.path&&snapshot?.commit===t.commit?current?.visibleRange?.[0]||current?.jump?.line||1:r?.noteLine||1});overlay.remove();say(box.value?'Note saved':'Note removed');after?.();}catch(e){fail('Note not saved',e);}};
+    const close=()=>{if(box.value!==original&&!window.confirm('Discard unsaved changes?'))return;overlay.remove();};
+    const md=button('Markdown',()=>setMode(true),'Rendered Markdown'),txt=button('TXT',()=>setMode(false),'Edit original Markdown text'),saveBtn=noteIcon('save','Save note',save),deleteBtn=noteIcon('delete','Delete note',()=>{if(window.confirm('Delete this note?')){box.value='';save();}}),closeBtn=noteIcon('close','Close / cancel',close);
+    function setMode(rendered){md.setAttribute('aria-pressed',String(rendered));txt.setAttribute('aria-pressed',String(!rendered));box.hidden=rendered;preview.hidden=!rendered;if(rendered){preview.replaceChildren(box.value?markdown(box.value,base):el('p','No note yet. Tap TXT to write.'));preview.scrollTop=0;}else box.focus();}
+    function changed(){saveBtn.disabled=box.value===original;deleteBtn.disabled=!original&&!box.value;}
+    box.addEventListener('input',changed);
+    header.append(el('span','Note · '+t.repo+(t.path?' / '+t.path:'')),md,txt,saveBtn,deleteBtn,closeBtn);
+    overlay.append(header,preview,box);panel.append(overlay);changed();setMode(!!original);
+  }
   function showSymbols(){const overlay=el('div',undefined,'report'),list=el('div',undefined,'saved-list');overlay.append(el('strong','Reading symbols'));for(const [glyph,meaning] of Object.values(SYMBOLATURE)){const row=el('div',undefined,'saved-row');const key=el('strong',glyph);key.style.cssText='width:32px;text-align:center;font-size:20px;flex:0 0 32px';row.append(key,el('span',meaning));list.append(row);}overlay.append(list,el('div','Arrows describe source-backed relationships, not verified execution. ? marks ambiguity. Containment is not proof of functional composition.','small'),button('Close',()=>overlay.remove()));panel.append(overlay);}
   function showSaved(){const overlay=el('div',undefined,'report'),list=el('div',undefined,'saved-list');function render(){list.replaceChildren();let records;try{records=readSaved();}catch(e){list.append(el('div','Saved records unavailable: '+e.message));return;}if(!records.length)list.append(el('div','No bookmarks or notes yet.'));for(const r of records){const row=el('div',undefined,'saved-row'),open=button((r.star?'★ ':'')+r.repo+(r.path?' / '+r.path+(r.kind==='folder'?'/':''):''),async()=>{overlay.remove();const input=r.repo+'@'+r.commit;if(snapshot?.repo.toLowerCase()!==r.repo.toLowerCase()||snapshot?.commit!==r.commit)await openRepo(input);if(snapshot?.repo.toLowerCase()!==r.repo.toLowerCase()||snapshot?.commit!==r.commit){say('Could not open saved revision');return;}if(r.kind==='folder'){if(!snapshot.entries.some(x=>x.path===r.path&&x.type==='tree'||x.path.startsWith(r.path+'/'))){say('Saved folder not present in revision');return;}++fileGeneration;current=null;atlasMode=false;raw=false;setDir(r.path);renderReader();say('Saved folder · '+r.path);return;}if(r.path){const e=snapshot.entries.find(x=>x.path===r.path&&x.type==='blob');if(e){setDir(e.path.split('/').slice(0,-1).join('/'));await openFile(e,{line:r.star?r.bookmarkLine||1:r.noteLine||1,term:'Saved location'});}else say('Saved path not present in revision');}else{atlasMode=true;renderReader();}});open.className='saved-open';row.append(open,button(r.star?'★':'☆',()=>{try{writeSaved(r,{star:!r.star});render();}catch(e){fail('Bookmark not saved',e);}},'Toggle bookmark'),button('✎',()=>editNote(r,render),'Edit note'));list.append(row);if(r.note)list.append(el('div',r.note+(r.noteCommit&&r.noteCommit!==r.commit?'\nNote recorded at '+r.noteCommit.slice(0,8):''),'saved-preview'));}}
     overlay.append(el('div','Saved bookmarks and notes'),list,button('Close',()=>overlay.remove()));panel.append(overlay);render();}
