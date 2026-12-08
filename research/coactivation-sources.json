@@ -402,6 +402,40 @@
         "timer"
       ],
       "hierarchy": true
+    },
+    {
+      "name": "FPGAs and ASICs",
+      "domain": "DigitalHardware",
+      "glossary": "https://github.com/JadanPoll/Frontier.FPGAS_and_ASICs/blob/main/glossary.json",
+      "anchors": [
+        "FPGA",
+        "ASIC",
+        "VLSI",
+        "Vivado",
+        "Quartus",
+        "Yosys",
+        "nextpnr",
+        "OpenROAD",
+        "OpenLane",
+        "Xilinx",
+        "Altera",
+        "F4PGA"
+      ],
+      "recognition": [
+        "RTL",
+        "Verilog",
+        "SystemVerilog",
+        "VHDL",
+        "logic synthesis",
+        "netlist",
+        "bitstream",
+        "standard cell",
+        "place and route",
+        "timing closure",
+        "physical design",
+        "tapeout",
+        "PDK"
+      ]
     }
   ],
   "routingVersion": 2
