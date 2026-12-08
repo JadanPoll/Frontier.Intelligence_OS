@@ -1,0 +1,42 @@
+# Neural Coactivation
+
+## Functional intent
+
+Ordinary browsing becomes a context query against accumulated intellectual exploration. Existing concepts, equations, questions, projects and resources resurface without requiring a search. Familiarity and recognition are not mastery. Sparse activation may mean a corpus gap or retrieval failure, not ignorance.
+
+## Sources and retrieval
+
+- [FKEN Ecosystem](https://github.com/JadanPoll/FKEN.Ecosystem): domain vocabularies and named resource/project paths.
+- [Kami Library](https://github.com/JadanPoll/FKEN.Kami_Library/blob/main/GLOSSARY_SCHEMA.md): permanent term IDs, aliases, explicit relations, linked question IDs.
+- [Symbolic Fast](https://github.com/JadanPoll/Study.Symbolic_Fast): equation identities and individual LaTeX records.
+- [Specification Problem Book](https://github.com/JadanPoll/Study.Specification_Problem_Book/blob/main/src/pbg_minimal/wikipedia.py): boundary-safe lexical matching and independent distinctive word evidence for ambiguous concepts; adapted to a local domain bag of words, not a live Wikipedia crawl.
+- [Source catalog](coactivation-sources.json): derived paths, not a second knowledge owner. Paths are fetched from main at runtime; catalog revisions document enumeration, not pinned file content. New files need a regenerated catalog.
+
+Viewport and document title have higher weight than broad page text. Domain scores combine distinctive token overlap and specific phrase evidence, normalized by domain vocabulary size. Exact phrase matches, explicit associations, heuristic overlap and unresolved senses are distinguishable. Domain-qualified display names are not new canonical IDs. Related terms remain distinct; FKEN seed groups are associations, not synonym sets. Matching labels in the same named domain may be suppressed in a chip group but source identities remain separate.
+
+A star adds two ranking points to a candidate, never creates an irrelevant match. Favorites also have a dedicated view. Independent titled notes and local captures use GM storage. No browsing history is sent to a model, no GitHub writes occur from the script. A local capture has a domain-qualified identity and joins future lexical matches. Export via diagnostics; do not put secrets into notes intended for later publication. Concurrent edits in multiple tabs are not atomic.
+
+## Initial evidence
+
+The v0.1.0 engine was executed on 1,859 records from five actual glossary files. Representative authored passages gave the following:
+
+| Passage | Leading activated domain / examples |
+|---|---|
+| Robot localization | Robotics: configuration space, mobile robot, occupancy grid, particle filter |
+| CUDA parallel programming | GPU.CUDA: global memory, shared memory, memory bandwidth, streaming multiprocessor |
+| OS virtual memory | Operating systems: translation lookaside buffer, page fault, page table |
+| Botany | mathematics.symmetry only |
+
+These are authored context probes, not results from live webpages or a validated relevance benchmark. The v0.1.1 committed script was syntax-checked and exported its pure engine successfully. No claim of Safari end-to-end validation.
+
+## Live acceptance
+
+1. Open a long robotics or CUDA article. Open FKEN, wait for source counts, scroll between technical sections. Relevant terms should change without disturbing the reading surface. Check that unrelated page chrome and broad article context do not swamp the viewport.
+2. Open a glossary item, star it, create two notes with different titles. Open a different domain in another tab and open Favorites and Notes. Both notes and their owning concept should still be accessible. Edit one without changing the other. Revisit the concept and observe the bounded preference without unrelated favorite injection.
+3. Capture a selected missing term locally with a domain. Verify it activates on another page containing the term. Confirm no GitHub write.
+4. Open Equations, Questions, and Resources on a relevant article; inspect their source links. Switch Ambient and observe cycling; close and verify cycling stops. Check unresolved senses separately.
+5. Copy diagnostics for any failures. On an unfamiliar topic, sparse activation should be visible, not filled with invented relevance.
+
+## Known boundaries
+
+Initial discovery catalog: 19 glossary paths, 14 question files, 308 equation paths, 221 project/resource paths. Question corpus is loaded when its tab is opened. Equations and resources are initially matched by path-derived names, with full source detail loaded on demand. LaTeX is shown as text; formatted mathematics, video playback, speech, and semantic noun extraction beyond visible linked terms or selected text are deferred. Exploratory mode uses bounded cross-domain preference, not a learned cognitive model. Notes preserve Markdown source as text; no formatted Markdown renderer yet. No real neural activity is measured. 
