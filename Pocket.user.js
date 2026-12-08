@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.73
+// @version      0.7.74
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -27,7 +27,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.73';
+  const VERSION='0.7.74';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1093,7 +1093,12 @@
     // Recover only a recognized language, a multiline body and a closing tick.
     function legacyCodeAt(lines,i){
       const open=lines[i].match(/^\s*(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)\s*(\x60{1,2})(?!\x60)(.*)$/i);
-      if(!open||open[2].includes('\x60'))return null;
+      if(!open)return null;
+      if(/^[ \t]*[a-z][a-z0-9_+#.-]*\x60/i.test(lines[i])&&open[2].endsWith(open[1])){
+        const raw=open[2].slice(0,-open[1].length);
+        if(raw.trim()&&!raw.includes('\x60'))return {raw:raw.trim(),end:i+1};
+      }
+      if(open[2].includes('\x60'))return null;
       const body=[open[2].replace(/^ /,'')];
       const ticks=open[1];
       for(let j=i+1;j<lines.length&&j<i+500;j++){
@@ -2617,42 +2622,44 @@
     const clone = last.cloneNode(true);
         const preBlocks = [];
 
-        // Code content is separate from its surrounding toolbar and language label.
-        const candidates=[...clone.querySelectorAll('pre,.cm-content,code')].filter(n=>{
-            if(n.parentElement?.closest('pre,.cm-content'))return false;
-            if(n.matches('pre,.cm-content'))return true;
-            return /\n/.test(n.textContent||'')||!!n.querySelector('br');
-        });
+        // Classify block CODE before stripping native language/copy toolbars.
+        function codeHeader(n){
+            for(let branch=n,depth=0;branch.parentElement&&depth<5;branch=branch.parentElement,depth++){
+                const header=branch.previousElementSibling,wrapper=branch.parentElement;
+                if(!header||header.matches('pre,code,.cm-content,p,h1,h2,h3,h4,h5,h6,ul,ol,table')||header.querySelector('pre,code,.cm-content,p,h1,h2,h3,ul,ol,table')){if(wrapper===clone)break;continue;}
+                const copy=header.cloneNode(true);
+                const controls=copy.querySelectorAll('button,[role="button"]');
+                const copyControl=[...controls].some(b=>/copy/i.test([b.textContent,b.getAttribute('aria-label'),b.getAttribute('title'),b.getAttribute('data-testid')].join(' ')));
+                controls.forEach(x=>x.remove());
+                copy.querySelectorAll('svg,.sr-only,[hidden],[aria-hidden="true"]').forEach(x=>x.remove());
+                const label=(copy.textContent||'').trim();
+                const language=/^[a-z][a-z0-9_+#.-]{0,30}$/i.test(label);
+                const explicit=header.matches('[data-language],.font-medium')||!!header.querySelector('[data-language],.font-medium');
+                if((language&&(copyControl||explicit&&wrapper.matches('.rounded-3xl,.border-token-border-light')))||(!label&&copyControl)){
+                    if(branch!==n&&(branch.querySelector('p,h1,h2,h3,h4,h5,h6,ul,ol,table')||branch.querySelectorAll('code').length>1))break;
+                    return {header,lang:language?label.toLowerCase():''};
+                }
+                if(wrapper===clone)break;
+            }
+            return null;
+        }
         function codeText(n){
             const code=n.querySelector('code')||n;
             const cm=code.querySelectorAll('.cm-line');
             const plain=x=>{const copy=x.cloneNode(true);copy.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));return copy.textContent||'';};
             return cm.length?[...cm].map(x=>plain(x).replace(/\n$/,'')).join('\n'):plain(code);
         }
-        function removeCodeHeader(n){
-            // Remove only a nearby toolbar, not the entire rounded message wrapper.
-            for(let branch=n,depth=0;branch.parentElement&&branch.parentElement!==clone&&depth<5;branch=branch.parentElement,depth++){
-                const header=branch.previousElementSibling;
-                if(!header||header.matches('pre,code,.cm-content')||header.querySelector('pre,code,.cm-content,p,h1,h2,h3,ul,ol,table'))continue;
-                const copy=header.cloneNode(true);
-                const controls=copy.querySelectorAll('button,[role="button"]');
-                controls.forEach(x=>x.remove());
-                copy.querySelectorAll('svg,.sr-only,[hidden],[aria-hidden="true"]').forEach(x=>x.remove());
-                const label=(copy.textContent||'').trim();
-                const knownWrapper=branch.parentElement.matches('.rounded-3xl,.border-token-border-light')||!!branch.parentElement.closest('.rounded-3xl,.border-token-border-light');
-                const language=/^[a-z][a-z0-9_+#.-]{0,30}$/i.test(label);
-                const explicit=header.matches('.font-medium,[data-language]')||!!header.querySelector('.font-medium,[data-language]');
-                const knownLanguage=/^(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|cs|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)$/i.test(label);
-                if((controls.length&&(!label||language))||(knownWrapper&&language&&(explicit||knownLanguage))){header.remove();return;}
-            }
-        }
+        const candidates=[...clone.querySelectorAll('pre,.cm-content,code')].filter(n=>!n.parentElement?.closest('pre,.cm-content,code'));
         for(const pre of candidates){
             if(!clone.contains(pre))continue;
-            const raw=codeText(pre);
+            const header=codeHeader(pre),raw=codeText(pre);
+            const structural=pre.matches('pre,.cm-content')||!!pre.closest('[data-language],[data-code-block]')||!!header;
+            if(!structural&&!/\n/.test(raw)&&!pre.querySelector('br'))continue;
+            const lang=header?.lang||(String((pre.querySelector('code')||pre).className||'').match(/(?:^|\s)language-([A-Za-z0-9_+#.-]+)/)||[])[1]||'';
             const fence='\x60'.repeat(Math.max(3,1+(raw.match(/\x60+/g)||[]).reduce((m,v)=>Math.max(m,v.length),0)));
             const sentinel='\x00PRE_'+preBlocks.length+'\x00';
-            preBlocks.push(fence+'\n'+raw+'\n'+fence);
-            removeCodeHeader(pre);
+            preBlocks.push(fence+lang+'\n'+raw+'\n'+fence);
+            header?.header.remove();
             pre.replaceWith(document.createTextNode('\n'+sentinel+'\n'));
         }
 
