@@ -186,7 +186,7 @@ const makeEngine=function engine(){
    const affinity=titleAffinity(r.domain),genericMatch=h.n===1&&generic.has(h.key);
    const explicitQuery=ctx.extraction==='manual search'&&norm(ctx.local)===h.key;
    const weak=!explicitQuery&&(amb||h.key.length<4||genericMatch||h.n===1&&!distinctiveSingle(h.alias))&&!independent&&!domainEvidence&&!affinity;
-   const components={phrase:h.strength,overlap:Math.min(8,o.score),domain:Math.min(5,d),title:affinity*4,favorite:favorite(r),genericPenalty:genericMatch?-5:0,gradePriority:gradePriority(r,true)};
+   const components={phrase:h.strength,exactSearch:explicitQuery?12:0,overlap:Math.min(8,o.score),domain:Math.min(5,d),title:affinity*4,favorite:favorite(r),genericPenalty:genericMatch?-5:0,gradePriority:gradePriority(r,true)};
    const entry={...r,score:Object.values(components).reduce((a,b)=>a+b,0),evidence:h.zone===2?'Visible phrase':h.origin==='overview'?'Article overview phrase':'Nearby phrase',origin:h.origin,matched:h.alias,contextHits:o.matched,weak,why:{rule:explicitQuery?'Exact search term or alias':weak?'Unresolved sense':'Exact term or alias',origin:h.origin,matched:h.alias,contextWords:o.matched,domainScore:d,titleAffinity:affinity,components}};
    if(weak){ambiguous.push(entry);continue;}hits.push(entry);
    if((h.zone===2||h.origin==='overview'&&affinity===1)&&!genericMatch)for(const rid of r.related||[]){explicit.set(rid,Math.max(explicit.get(rid)||0,entry.score*.42));if(!relationFrom.has(rid))relationFrom.set(rid,[]);relationFrom.get(rid).push(r.label);}
@@ -206,7 +206,8 @@ const makeEngine=function engine(){
    const linkedIds=(r.termIds||[]).filter(t=>hitIds.has(t)),linked=linkedIds.length;
    if(r.kind==='Glossary'){
     const affinity=titleAffinity(r.domain),specific=lw.filter(w=>!generic.has(w)&&(local.has(w)||heading.has(w)||broad.has(w)));
-    if(!rel&&(o.matched.length<2||!labelLocal)&&!(affinity&&specific.length))continue;
+    if(!rel&&(o.matched.length<2||!labelLocal||!specific.length)&&!(affinity&&specific.length))continue;
+    if(!rel&&!affinity&&!visibleHits.some(h=>h.domain===r.domain)&&labelLocal<2)continue;
     related.push({...r,score:rel+Math.min(8,o.score)+Math.min(3,d)+affinity*3+favorite(r)+gradePriority(r)+(explore&&r.domain!==ds[0]?.[0]?2:0),evidence:rel?'Stored relation':'Word overlap',contextHits:o.matched,why:{rule:rel?'Stored relation':'Word overlap',from:relationFrom.get(id)||[],contextWords:o.matched,titleAffinity:affinity,domainScore:d,gradePriority:gradePriority(r)}});
    }else{
     const name=norm(r.label),exact=bag(name).size>=2&&(hasPhrase(ltext,name)||hasPhrase(htext,name));
@@ -231,7 +232,7 @@ const makeEngine=function engine(){
     other.push({...r,score:score+favorite(r),evidence,contextHits:[...new Set([...linkedStrong.map(id=>idx.byId.get(id)?.label||id),...bridges.map(h=>h.label),...localDistinct])].slice(0,8),why:{rule:evidence,exact,phrases:bridges.map(h=>h.label),contextWords:localDistinct,topic,domain:r.domain,favorite:favorite(r)}});
    }
   }
-  if(ctx.extraction==='manual search'){const q=norm(ctx.local);if(q.length>=2){const found=new Set(hits.map(r=>r.id));const prefix=[];for(const r of idx.byId.values()){if(r.kind!=='Glossary'||!displayable(r)||found.has(r.id))continue;const a=[r.label,...(r.aliases||[])].find(a=>{const k=norm(a);return k.startsWith(q)&&k!==q||q.length>=3&&!q.includes(' ')&&k.split(' ').some(w=>w.startsWith(q)&&w!==q);});if(a)prefix.push({...r,score:5+Math.min(3,q.length/Math.max(1,norm(a).length)*3),evidence:'Search prefix',origin:'query',matched:a,contextHits:[],why:{rule:'Manual search prefix',matched:a}});}prefix.sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));for(const h of prefix.slice(0,50)){hits.push(h);for(const list of [related,ambiguous]){const i=list.findIndex(x=>x.id===h.id);if(i>=0)list.splice(i,1);}}}}
+  if(ctx.extraction==='manual search'){const q=norm(ctx.local);if(q.length>=3){const found=new Set(hits.map(r=>r.id));const prefix=[];for(const r of idx.byId.values()){if(r.kind!=='Glossary'||!displayable(r)||found.has(r.id))continue;const a=[r.label,...(r.aliases||[])].find(a=>{const k=norm(a);return k.startsWith(q)&&k!==q||q.length>=3&&!q.includes(' ')&&k.split(' ').some(w=>w.startsWith(q)&&w!==q);});if(a)prefix.push({...r,score:5+Math.min(3,q.length/Math.max(1,norm(a).length)*3),evidence:'Search prefix',origin:'query',matched:a,contextHits:[],why:{rule:'Manual search prefix',matched:a}});}prefix.sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));for(const h of prefix.slice(0,50)){hits.push(h);for(const list of [related,ambiguous]){const i=list.findIndex(x=>x.id===h.id);if(i>=0)list.splice(i,1);}}}}
   other.push(...rankEquations(idx,ctx,hits.filter(h=>h.evidence!=='Search prefix'),favorites));
   const sort=(a,b)=>b.score-a.score||a.label.localeCompare(b.label)||a.domain.localeCompare(b.domain);
   return {direct:hits.sort(sort),related:related.sort(sort),ambiguous:ambiguous.sort(sort),other:other.sort(sort),domains:ds.filter(x=>x[1]>0).slice(0,5),recognition:recognitionEvidence};
@@ -256,7 +257,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const clearPrivateCache=()=>{privateBlobs={};privateShas.clear();return safeSet('privateBlobCache',null);};
  const PRIVATE='FKEN.Ecosystem',WEEK=7*86400000;
  const validAuth=()=>auth&&typeof auth.token==='string'&&auth.expires>Date.now();
- async function readAuth(){const previous=auth;auth=await safeGet('githubReadAuth',null);if(!validAuth()){if(auth){await safeSet('githubReadAuth',null);privateState='Expired';}else privateState='Locked';auth=null;if(previous||privateShas.size)await clearPrivateCache();}return auth;}
+ async function readAuth(){const previous=auth;auth=await safeGet('githubReadAuth',null);if(!validAuth()){if(auth){await safeSet('githubReadAuth',null);privateState='Expired';}else privateState='Locked';auth=null;if(previous||privateShas.size||privateState==='Expired')await clearPrivateCache();}return auth;}
  function request(url,token=null,accept='application/vnd.github+json'){return new Promise((resolve,reject)=>{
   const fn=typeof GM!=='undefined'&&GM.xmlHttpRequest?GM.xmlHttpRequest.bind(GM):typeof GM_xmlhttpRequest==='function'?GM_xmlhttpRequest:null;
   if(!fn){if(token){reject(Error('Authenticated access requires GM.xmlHttpRequest'));return;}fetch(url,{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(resolve,reject);return;}
