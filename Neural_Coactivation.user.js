@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.20
+// @version      0.1.21
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -42,27 +42,43 @@ const makeEngine=function engine(){
     for(const t of terms){const label=t.label,neighbors=terms.filter(x=>x.label!==label&&x.grade!==0).map(x=>x.label);out.push({...base,id:repo+':'+p+':'+norm(label),label,grade:t.grade,aliases:[],related:neighbors.map(x=>repo+':'+p+':'+norm(x)),context:neighbors.join(' ')});}
    }return out;
   }
-  return (data.terms||[]).filter(t=>t.id&&t.label).map(t=>({...base,id:repo+':'+t.id,label:t.label,grade:validGrade(t.grade),aliases:(t.aliases||[]).filter(a=>typeof a==='string'),related:(t.related_ids||[]).map(id=>repo+':'+(data.redirects?.[id]||id)),context:t.category||'',termId:t.id,...(domainOverride?{delegated:true,description:typeof t.description==='string'?t.description:'',sourceNotes:typeof t.notes==='string'?t.notes:''}:{})}));
+  return (data.terms||[]).filter(t=>t.id&&t.label).map(t=>({...base,id:repo+':'+t.id,label:t.label,grade:validGrade(t.grade),aliases:(t.aliases||[]).filter(a=>typeof a==='string'),related:(t.related_ids||[]).map(id=>repo+':'+(data.redirects?.[id]||id)),context:t.category||'',termId:t.id,scope:typeof t.scope==='string'?t.scope:'',...(domainOverride?{delegated:true,description:typeof t.description==='string'?t.description:'',sourceNotes:typeof t.notes==='string'?t.notes:''}:{})}));
  }
  function parseDelegate(d){
   if(!d||typeof d.name!=='string'||typeof d.domain!=='string'||typeof d.glossary!=='string')return null;
   const m=d.glossary.match(/^https:\/\/github\.com\/JadanPoll\/([A-Za-z0-9_.-]+)\/blob\/main\/([A-Za-z0-9_.\/-]+\.json)$/);
   if(!m||m[2].split('/').some(p=>!p||p==='.'||p==='..')||m[1]==='FKEN.Ecosystem')return null;
   const list=x=>Array.isArray(x)?[...new Set(x.filter(t=>typeof t==='string').map(t=>t.trim()).filter(Boolean))].slice(0,100):[];
-  return {name:d.name,domain:d.domain,glossary:d.glossary,repo:m[1],path:m[2],key:m[1]+':'+m[2],anchors:list(d.anchors),recognition:list(d.recognition)};
+  return {name:d.name,domain:d.domain,glossary:d.glossary,repo:m[1],path:m[2],key:m[1]+':'+m[2],anchors:list(d.anchors),recognition:list(d.recognition),hierarchy:d.hierarchy===true};
+ }
+ function childDelegates(parent,data){
+  const dir=parent.path.includes('/')?parent.path.slice(0,parent.path.lastIndexOf('/')+1):'',stem=parent.path.slice(dir.length,-5);
+  if((parent.depth||0)>=4)return [];
+  return (Array.isArray(data.includes)?data.includes:[]).slice(0,100).flatMap(d=>{
+   if(!d||typeof d.path!=='string'||typeof d.scope!=='string'||!d.scope.trim()||!d.path.startsWith(stem+'.')||!/^glossary(?:\.[A-Za-z0-9_-]+)+\.json$/.test(d.path))return [];
+   const child=parseDelegate({name:d.name||d.scope,domain:parent.domain+'.'+d.scope.replace(/[^A-Za-z0-9_.-]/g,''),glossary:'https://github.com/JadanPoll/'+parent.repo+'/blob/main/'+dir+d.path,anchors:d.anchors,recognition:d.recognition});
+   return child?[{...child,parent:parent.key,depth:(parent.depth||0)+1,scope:d.scope}]:[];
+  });
  }
  function routeMatches(routes,ctx,loaded=new Map()){
   const title=norm(ctx.title+' '+(ctx.githubPath||'')),local=norm(ctx.local+' '+ctx.section),near=norm(ctx.broad);
   const match=(words,text)=>words.filter(w=>hasPhrase(text,norm(w)));
-  return routes.map(route=>{
+  const scored=routes.map(route=>{
    const named=match(route.anchors,title),visible=match(route.anchors,local),nearby=match(route.anchors,near),cues=match(route.recognition,local),titleCues=match(route.recognition,title);
    const explicit=ctx.extraction==='manual search';
-   const own=(ctx.githubPath||'').toLowerCase().startsWith('jadanpoll/'+route.repo.toLowerCase()+'/')||(ctx.githubPath||'').toLowerCase()==='jadanpoll/'+route.repo.toLowerCase();
+   const own=!route.parent&&((ctx.githubPath||'').toLowerCase().startsWith('jadanpoll/'+route.repo.toLowerCase()+'/')||(ctx.githubPath||'').toLowerCase()==='jadanpoll/'+route.repo.toLowerCase());
    const cachedMatches=explicit?(loaded.get(route.key)||[]).filter(r=>[r.label,...(r.aliases||[])].some(a=>norm(a)===norm(ctx.local))).map(r=>r.label).slice(0,8):[];
    const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2+cachedMatches.length*8;
    const qualifies=own||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0)||cachedMatches.length>0;
    return {...route,score,qualifies,evidence:{named,visible,nearby,cues,titleCues,own,explicit,cachedMatches}};
-  }).filter(x=>x.qualifies).sort((a,b)=>b.score-a.score).slice(0,4);
+  });
+  const byKey=new Map(scored.map(x=>[x.key,x])),selected=new Map();
+  for(const hit of scored.filter(x=>x.qualifies).sort((a,b)=>b.score-a.score)){
+   const chain=[];let x=hit;while(x&&!selected.has(x.key)&&!chain.some(y=>y.key===x.key)){chain.unshift(x);x=x.parent?byKey.get(x.parent):null;}
+   if(selected.size+chain.length>4)continue;
+   for(const item of chain)selected.set(item.key,item.qualifies?item:{...item,evidence:{...item.evidence,child:hit.name}});
+  }
+  return [...selected.values()];
  }
  function pathRecord(repo,p,kind){
   const file=p.split('/').pop().replace(/\.json$/,''), parts=file.split('.');
@@ -218,13 +234,13 @@ const makeEngine=function engine(){
   const sort=(a,b)=>b.score-a.score||a.label.localeCompare(b.label)||a.domain.localeCompare(b.domain);
   return {direct:hits.sort(sort),related:related.sort(sort),ambiguous:ambiguous.sort(sort),other:other.sort(sort),domains:ds.filter(x=>x[1]>0).slice(0,5),recognition:recognitionEvidence};
  }
- return {tokens,norm,bag,pretty,url,qualified,parseTerm,displayable,gradePriority,glossary,parseDelegate,routeMatches,pathRecord,equationRecord,questions,build,rank};
+ return {tokens,norm,bag,pretty,url,qualified,parseTerm,displayable,gradePriority,glossary,parseDelegate,childDelegates,routeMatches,pathRecord,equationRecord,questions,build,rank};
 };
 const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.20',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.21',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -286,7 +302,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  async function refreshPersonal(){const p=await safeGet('personal',null);if(p)personal={favorites:p.favorites||{},notes:p.notes||{},captures:p.captures||{}};}
  let writes=Promise.resolve();
  function change(fn){writes=writes.catch(()=>{}).then(async()=>{await refreshPersonal();const next=JSON.parse(JSON.stringify(personal));fn(next);if(await safeSet('personal',next)){personal=next;signature='';if(index)rebuild();return true;}status('Save failed · '+storageError);return false;});return writes;}
- const snapshot=r=>({id:r.id,label:r.label,domain:r.domain,kind:r.kind,url:r.url||'',repo:r.repo||'',path:r.path||'',termId:r.termId||'',grade:r.grade??null,delegated:!!r.delegated,description:r.description||'',sourceNotes:r.sourceNotes||''});
+ const snapshot=r=>({id:r.id,label:r.label,domain:r.domain,kind:r.kind,url:r.url||'',repo:r.repo||'',path:r.path||'',termId:r.termId||'',scope:r.scope||'',grade:r.grade??null,delegated:!!r.delegated,description:r.description||'',sourceNotes:r.sourceNotes||''});
  function rebuild(){index=E.build([...records,...delegateActive.flatMap(x=>delegateStates.get(x.key)?.records||[])]);signature='';}
  function recountDelegates(){counts.delegatedTerms=delegateActive.reduce((n,x)=>n+(delegateStates.get(x.key)?.records?.length||0),0);}
  function updateDelegates(next){
@@ -294,13 +310,15 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const active=E.routeMatches(delegateRoutes,next,loaded),previous=delegateActive.map(x=>x.key).join('|');delegateActive=active;
   const changed=previous!==active.map(x=>x.key).join('|');if(changed)rebuild();recountDelegates();
   for(const x of active){if(delegateStates.has(x.key)||delegateInFlight>=4)continue;const epoch=delegateEpoch;delegateInFlight++;delegateStates.set(x.key,{state:'loading'});
-   json(x.repo,x.path,delegateForce).then(data=>{if(epoch!==delegateEpoch)return;if(!Array.isArray(data?.terms)||data.domain!==x.domain)throw Error('Invalid delegated glossary domain or schema');const list=E.glossary(x.repo,x.path,data,x.domain);if(!list.length||new Set(list.map(t=>t.id)).size!==list.length)throw Error('Empty glossary or duplicate IDs');delegateStates.set(x.key,{state:'loaded',records:list});}).catch(e=>{if(epoch===delegateEpoch){delegateStates.set(x.key,{state:'failed',error:String(e)});errors.push(x.repo+'/'+x.path+': '+String(e));}}).finally(()=>{delegateInFlight=Math.max(0,delegateInFlight-1);if(epoch===delegateEpoch){rebuild();recountDelegates();}if(opened&&!draftOpen&&!loading)scan(true,'delegated glossary');});
+   json(x.repo,x.path,delegateForce).then(async data=>{if(x.hierarchy&&!Array.isArray(data?.includes)&&!delegateForce)data=await json(x.repo,x.path,true);if(epoch!==delegateEpoch)return;if(!Array.isArray(data?.terms)||data.domain!==x.domain)throw Error('Invalid delegated glossary domain or schema');const list=E.glossary(x.repo,x.path,data,x.domain);if(!list.length||new Set(list.map(t=>t.id)).size!==list.length)throw Error('Empty glossary or duplicate IDs');
+    const children=E.childDelegates(x,data);for(const child of children)if(!delegateRoutes.some(r=>r.key===child.key))delegateRoutes.push(child);
+    delegateStates.set(x.key,{state:'loaded',records:list});}).catch(e=>{if(epoch===delegateEpoch){delegateStates.set(x.key,{state:'failed',error:String(e)});errors.push(x.repo+'/'+x.path+': '+String(e));}}).finally(()=>{delegateInFlight=Math.max(0,delegateInFlight-1);if(epoch===delegateEpoch){rebuild();recountDelegates();}if(opened&&!draftOpen&&!loading)scan(true,'delegated glossary');});
   }return changed;
  }
  async function load(force=false){
   if(loading)return;loading=true;delegateEpoch++;delegateForce=force;delegateStates.clear();delegateActive=[];delegateRoutes=[];delegateOpen.clear();errors=[];network=cacheHits=0;status('Loading source catalog…');
   try{
-   let m=await json(HOME,'research/coactivation-sources.json',force);if(!force&&!Array.isArray(m.delegates))m=await json(HOME,'research/coactivation-sources.json',true);if(m.schema!==1||!Array.isArray(m.sources))throw Error('Invalid source catalog');
+   let m=await json(HOME,'research/coactivation-sources.json',force);if(!force&&(!Array.isArray(m.delegates)||m.routingVersion!==2))m=await json(HOME,'research/coactivation-sources.json',true);if(m.schema!==1||!Array.isArray(m.sources))throw Error('Invalid source catalog');
    delegateRoutes=(Array.isArray(m.delegates)?m.delegates:[]).map(E.parseDelegate).filter(Boolean);
    m.sources=m.sources.filter(s=>s.repo!==PRIVATE);await readAuth();privateCount=0;
    if(validAuth()){try{const source=await privateSource();if(source){m.sources.push(source);privateState='Connected';}}catch(e){privateState='Access failed';errors.push('Private FKEN: '+String(e));}}
@@ -426,7 +444,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(r.repo==='FKEN.Kami_Library')return 'Kami · '+(dir.replace(/^Investigations\//,'')||r.domain);
   if(r.repo==='FKEN.Ecosystem')return 'FKEN · '+(p.startsWith('Domains/')?file.replace(/\.glossary\.json$/,''):p.replace(/\.json$/,''));
   if(r.repo==='Study.Symbolic_Fast')return 'Symbolic · '+(dir.replace(/^taxonomy\//,'')||r.domain);
-  if(r.delegated||delegateRoutes.some(x=>x.repo===r.repo))return r.repo;
+  if(r.delegated||delegateRoutes.some(x=>x.repo===r.repo))return r.repo+(r.scope&&r.scope!=='General'?' · '+r.scope:'');
   return r.domain||'Saved item';
  }
  function fullSource(r){return r.repo&&r.path?r.repo+'/'+r.path:r.domain||'';}
@@ -467,10 +485,10 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   body.scrollTop=top;
  }
  function renderTerritories(){
-  for(const route of delegateActive){const state=delegateStates.get(route.key),d=el('details',undefined,'territory');d.open=delegateOpen.has(route.key);const summary=el('summary');const name=el('strong',route.name);summary.append(name,el('span',route.repo+' · '+(state?.state==='loaded'?state.records.length+' terms':state?.state==='failed'?'Unavailable':'Loading…'),'provenance'));d.append(summary);
+  for(const route of delegateActive){const state=delegateStates.get(route.key),d=el('details',undefined,'territory');d.open=delegateOpen.has(route.key);const summary=el('summary');const name=el('strong',route.parent?'↳ '+route.name:route.name);summary.append(name,el('span',route.repo+(route.parent?' · '+route.path:'')+' · '+(state?.state==='loaded'?state.records.length+' terms':state?.state==='failed'?'Unavailable':'Loading…'),'provenance'));d.append(summary);
    d.addEventListener('toggle',()=>{if(!d.isConnected||d.open===delegateOpen.has(route.key))return;if(draftOpen){d.open=delegateOpen.has(route.key);return;}if(d.open)delegateOpen.add(route.key);else delegateOpen.delete(route.key);render();});
    const inner=el('div',undefined,'territory-body'),a=el('a','Source glossary','source-link');a.href=route.glossary;a.target='_blank';a.rel='noopener noreferrer';inner.append(a);
-   const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues,...route.evidence.cachedMatches])].slice(0,8).join(', ')+(route.evidence.own?' · source repository':''),'meta');inner.append(why);
+   const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues,...route.evidence.cachedMatches])].slice(0,8).join(', ')+(route.evidence.own?' · source repository':'')+(route.evidence.child?' · via '+route.evidence.child:''),'meta');inner.append(why);
    if(state?.state==='loaded'){const matches=[...result.direct,...result.related].filter(x=>x.repo===route.repo&&x.path===route.path);const selected=matches.length?matches.slice(0,12):state.records.filter(x=>x.grade>=2&&x.grade<=3).slice(0,12);if(!matches.length)inner.append(el('div','Browse collection · not a contextual match','meta'));if(d.open)chips(selected,'',inner);}
    else if(state?.state==='failed')inner.append(el('div',state.error||'Could not load glossary','warn'));
    d.append(inner);body.append(d);
@@ -670,7 +688,7 @@ SOFTWARE.
  function formula(tex){const node=el('div',undefined,'formula');try{const k=getMath();if(!k?.render)throw Error('Math renderer unavailable');k.render(String(tex),node,{output:'mathml',displayMode:true,throwOnError:true,trust:false});}catch(e){mathFallbacks++;node.textContent=String(tex);}return node;}
 
  function matchSnippet(r,c){if(!c)return '';const words=[r.matched,...(r.why?.from||[]),...(r.contextHits||[])].filter(Boolean);const source=r.origin==='title'?c.title:r.origin==='section'?c.section:r.origin==='nearby'?c.broad:r.origin==='overview'?c.overview:c.local;for(const w of words){const i=String(source||'').toLowerCase().indexOf(w.toLowerCase());if(i>=0)return '“'+source.slice(Math.max(0,i-55),i+w.length+85).replace(/\s+/g,' ')+'”';}return '';}
- function compactEvidence(r){return {id:r.id,label:r.label,kind:r.kind,domain:r.domain,repo:r.repo,path:r.path,grade:r.grade??null,score:r.score,evidence:r.evidence,matched:r.matched,origin:r.origin,contextHits:r.contextHits,why:r.why};}
+ function compactEvidence(r){return {id:r.id,label:r.label,kind:r.kind,domain:r.domain,repo:r.repo,path:r.path,scope:r.scope||'',grade:r.grade??null,score:r.score,evidence:r.evidence,matched:r.matched,origin:r.origin,contextHits:r.contextHits,why:r.why};}
  function activationReport(r){return {version:V,page:location.origin+location.pathname,tab,glossaryView,context:ctx,domains:result?.domains,recognition:result?.recognition,delegates:delegateActive.map(x=>({repo:x.repo,path:x.path,domain:x.domain,score:x.score,evidence:x.evidence,state:delegateStates.get(x.key)?.state,terms:delegateStates.get(x.key)?.records?.length||0})),scanCount,lastScanAt,lastScanReason,counts,item:r?compactEvidence(r):undefined,results:result?Object.fromEntries(['direct','related','ambiguous','other'].map(k=>[k,result[k].filter(x=>k!=='other'||tab==='Glossary'||x.kind===tab||tab==='Resources'&&x.kind==='Projects').slice(0,40).map(compactEvidence)])):null};}
  async function copyText(value){try{await navigator.clipboard.writeText(value);status('Copied');}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}}
  function report(){
