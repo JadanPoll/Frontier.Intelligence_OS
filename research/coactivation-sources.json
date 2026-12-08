@@ -353,5 +353,45 @@
       "resources": [],
       "domains": []
     }
+  ],
+  "delegates": [
+    {
+      "name": "Microcontrollers",
+      "domain": "Embedded.Microcontrollers",
+      "glossary": "https://github.com/JadanPoll/Study.Microcontroller_Maxxing/blob/main/glossary.json",
+      "anchors": [
+        "microcontroller",
+        "microcontrollers",
+        "MCU",
+        "Arduino",
+        "ArduinoCore",
+        "ArduinoCore-avr",
+        "ATmega",
+        "STM32",
+        "Cortex-M",
+        "RP2040",
+        "RP2350",
+        "ESP32",
+        "nRF52",
+        "AVR"
+      ],
+      "recognition": [
+        "firmware",
+        "bare metal",
+        "GPIO",
+        "bootloader",
+        "peripheral",
+        "interrupt",
+        "flash programming",
+        "register access",
+        "pin multiplexing",
+        "PWM",
+        "ADC",
+        "DMA",
+        "SWD",
+        "embedded system",
+        "timer"
+      ]
+    }
   ]
 }
