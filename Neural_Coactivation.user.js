@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.17
+// @version      0.1.18
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -51,16 +51,17 @@ const makeEngine=function engine(){
   const list=x=>Array.isArray(x)?[...new Set(x.filter(t=>typeof t==='string').map(t=>t.trim()).filter(Boolean))].slice(0,100):[];
   return {name:d.name,domain:d.domain,glossary:d.glossary,repo:m[1],path:m[2],key:m[1]+':'+m[2],anchors:list(d.anchors),recognition:list(d.recognition)};
  }
- function routeMatches(routes,ctx){
+ function routeMatches(routes,ctx,loaded=new Map()){
   const title=norm(ctx.title+' '+(ctx.githubPath||'')),local=norm(ctx.local+' '+ctx.section),near=norm(ctx.broad);
   const match=(words,text)=>words.filter(w=>hasPhrase(text,norm(w)));
   return routes.map(route=>{
    const named=match(route.anchors,title),visible=match(route.anchors,local),nearby=match(route.anchors,near),cues=match(route.recognition,local),titleCues=match(route.recognition,title);
    const explicit=ctx.extraction==='manual search';
    const own=(ctx.githubPath||'').toLowerCase().startsWith('jadanpoll/'+route.repo.toLowerCase()+'/')||(ctx.githubPath||'').toLowerCase()==='jadanpoll/'+route.repo.toLowerCase();
-   const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2;
-   const qualifies=own||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0);
-   return {...route,score,qualifies,evidence:{named,visible,nearby,cues,titleCues,own,explicit}};
+   const cachedMatches=explicit?(loaded.get(route.key)||[]).filter(r=>[r.label,...(r.aliases||[])].some(a=>norm(a)===norm(ctx.local))).map(r=>r.label).slice(0,8):[];
+   const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2+cachedMatches.length*8;
+   const qualifies=own||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0)||cachedMatches.length>0;
+   return {...route,score,qualifies,evidence:{named,visible,nearby,cues,titleCues,own,explicit,cachedMatches}};
   }).filter(x=>x.qualifies).sort((a,b)=>b.score-a.score).slice(0,4);
  }
  function pathRecord(repo,p,kind){
@@ -222,7 +223,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.17',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.18',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -288,11 +289,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  function rebuild(){index=E.build([...records,...delegateActive.flatMap(x=>delegateStates.get(x.key)?.records||[])]);signature='';}
  function recountDelegates(){counts.delegatedTerms=delegateActive.reduce((n,x)=>n+(delegateStates.get(x.key)?.records?.length||0),0);}
  function updateDelegates(next){
-  const active=E.routeMatches(delegateRoutes,next),previous=delegateActive.map(x=>x.key).join('|');delegateActive=active;
-  if(previous!==active.map(x=>x.key).join('|'))rebuild();recountDelegates();
+  const loaded=next.extraction==='manual search'?new Map([...delegateStates].filter(([,v])=>v.state==='loaded').map(([k,v])=>[k,v.records])):undefined;
+  const active=E.routeMatches(delegateRoutes,next,loaded),previous=delegateActive.map(x=>x.key).join('|');delegateActive=active;
+  const changed=previous!==active.map(x=>x.key).join('|');if(changed)rebuild();recountDelegates();
   for(const x of active){if(delegateStates.has(x.key)||delegateInFlight>=4)continue;const epoch=delegateEpoch;delegateInFlight++;delegateStates.set(x.key,{state:'loading'});
-   json(x.repo,x.path,delegateForce).then(data=>{if(epoch!==delegateEpoch)return;if(!Array.isArray(data?.terms)||data.domain!==x.domain)throw Error('Invalid delegated glossary domain or schema');const list=E.glossary(x.repo,x.path,data,x.domain);if(!list.length||new Set(list.map(t=>t.id)).size!==list.length)throw Error('Empty glossary or duplicate IDs');delegateStates.set(x.key,{state:'loaded',records:list});}).catch(e=>{if(epoch===delegateEpoch){delegateStates.set(x.key,{state:'failed',error:String(e)});errors.push(x.repo+'/'+x.path+': '+String(e));}}).finally(()=>{delegateInFlight=Math.max(0,delegateInFlight-1);if(epoch!==delegateEpoch)return;rebuild();recountDelegates();if(opened&&!draftOpen)scan(true,'delegated glossary');});
-  }
+   json(x.repo,x.path,delegateForce).then(data=>{if(epoch!==delegateEpoch)return;if(!Array.isArray(data?.terms)||data.domain!==x.domain)throw Error('Invalid delegated glossary domain or schema');const list=E.glossary(x.repo,x.path,data,x.domain);if(!list.length||new Set(list.map(t=>t.id)).size!==list.length)throw Error('Empty glossary or duplicate IDs');delegateStates.set(x.key,{state:'loaded',records:list});}).catch(e=>{if(epoch===delegateEpoch){delegateStates.set(x.key,{state:'failed',error:String(e)});errors.push(x.repo+'/'+x.path+': '+String(e));}}).finally(()=>{delegateInFlight=Math.max(0,delegateInFlight-1);if(epoch===delegateEpoch){rebuild();recountDelegates();}if(opened&&!draftOpen&&!loading)scan(true,'delegated glossary');});
+  }return changed;
  }
  async function load(force=false){
   if(loading)return;loading=true;delegateEpoch++;delegateForce=force;delegateStates.clear();delegateActive=[];delegateRoutes=[];delegateOpen.clear();errors=[];network=cacheHits=0;status('Loading source catalog…');
@@ -340,7 +342,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  head.append(title,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
  const tabs=el('div',undefined,'tabs'),glossaryNav=el('div',undefined,'glossary-nav'),body=el('div',undefined,'body'),foot=el('div',undefined,'foot'),statusText=el('span','Not loaded');
  foot.append(statusText);
- const searchRow=el('div',undefined,'search-row'),searchInput=el('input');searchInput.type='search';searchInput.placeholder='Search your knowledge';searchInput.setAttribute('aria-label','Search your knowledge');searchRow.hidden=true;searchRow.append(searchInput);
+ const searchRow=el('div',undefined,'search-row'),searchInput=el('input');searchInput.type='search';searchInput.autocomplete='off';searchInput.spellcheck=false;searchInput.placeholder='Search your knowledge';searchInput.setAttribute('aria-label','Search your knowledge');searchRow.hidden=true;searchRow.append(searchInput);
  searchInput.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>applySearch(),180);});searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(searchTimer);applySearch();}else if(e.key==='Escape'){e.preventDefault();toggleSearch(false);}});
  panel.append(resizeGrip,head,searchRow,tabs,glossaryNav,body,foot);root.append(style,launch,panel);(document.body||document.documentElement).append(host);
  const labels={Glossary:'Glossary',Equations:'Equations',Questions:'Questions',Resources:'Resources',Favorites:'★',Notes:'▤'};
@@ -398,7 +400,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  let scanCount=0,lastScanAt=0,lastScanReason='',lastRoute='',lastPageTitle='';
  function scan(force=false,reason='manual'){
   if(expire()&&opened){counts.terms=records.filter(r=>r.kind==='Glossary').length;status('Private FKEN access expired');}
-  if(!opened||!ready)return;
+  if(!opened||!ready||loading)return;
   if(draftOpen)return;
   const next=manualQuery?{local:manualQuery,broad:manualQuery,heading:manualQuery,title:manualQuery,section:'',overview:'',extraction:'manual search',anchors:[]}:reading();
   if(!manualQuery&&location.hostname==='github.com')next.githubPath=decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g,'');
@@ -406,12 +408,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(!force&&sig===signature)return;
   const changedRoute=lastRoute!==location.href||lastPageTitle!==document.title;lastRoute=location.href;lastPageTitle=document.title;
   if(changedRoute){detailEpoch++;if(detail?.id!=='__report'){detail=null;inlineAnchor=null;}body.scrollTop=0;}
-  const previous=result;ctx=next;updateDelegates(next);signature=sig;result=E.rank(index,ctx,personal.favorites,false);
+  const previous=result;ctx=next;const routesChanged=updateDelegates(next);signature=sig;result=E.rank(index,ctx,personal.favorites,false);
   const visibleKey=tab==='Glossary'?glossaryView:'other',view=x=>(x?.[visibleKey]||[]).filter(r=>visibleKey!=='other'||r.kind===tab||tab==='Resources'&&r.kind==='Projects');
   const before=view(previous),after=view(result),prior=new Set(before.slice(0,12).map(r=>r.id));
   if(!detail&&before.length&&after.length&&after.slice(0,12).filter(r=>prior.has(r.id)).length<Math.min(before.length,after.length,12)*.25)body.scrollTop=0;
   const fingerprint=items=>JSON.stringify(items.map(r=>[r.id,r.evidence,r.origin,r.matched,r.contextHits]));
-  const changed=changedRoute||!previous||fingerprint(before)!==fingerprint(after)||tab==='Glossary'&&['direct','related','ambiguous'].some(k=>previous[k]?.length!==result[k]?.length);
+  const changed=routesChanged||changedRoute||!previous||fingerprint(before)!==fingerprint(after)||tab==='Glossary'&&['direct','related','ambiguous'].some(k=>previous[k]?.length!==result[k]?.length);
   if(detail?.id!=='__report'&&(force||changed))render();
   scanCount++;lastScanAt=Date.now();lastScanReason=reason;
   status((counts.terms+(counts.delegatedTerms||0))+' terms · '+(result.domains[0]?.[0]||'no strong domain')+(privateState==='Connected'&&privateCount?'':' · FKEN '+privateState.toLowerCase())+(errors.length?' · '+errors.length+' warnings':'')+(storageError?' · storage warning':''));
@@ -464,11 +466,11 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   body.scrollTop=top;
  }
  function renderTerritories(){
-  for(const route of delegateActive){const state=delegateStates.get(route.key),d=el('details',undefined,'territory');d.open=delegateOpen.has(route.key);const summary=el('summary');const name=el('strong','▱ '+route.name);summary.append(name,el('span',route.repo+' · '+(state?.state==='loaded'?state.records.length+' terms':state?.state==='failed'?'Unavailable':'Loading…'),'provenance'));d.append(summary);
-   d.addEventListener('toggle',()=>{if(!d.isConnected)return;if(d.open)delegateOpen.add(route.key);else delegateOpen.delete(route.key);});
+  for(const route of delegateActive){const state=delegateStates.get(route.key),d=el('details',undefined,'territory');d.open=delegateOpen.has(route.key);const summary=el('summary');const name=el('strong',route.name);summary.append(name,el('span',route.repo+' · '+(state?.state==='loaded'?state.records.length+' terms':state?.state==='failed'?'Unavailable':'Loading…'),'provenance'));d.append(summary);
+   d.addEventListener('toggle',()=>{if(!d.isConnected||d.open===delegateOpen.has(route.key))return;if(draftOpen){d.open=delegateOpen.has(route.key);return;}if(d.open)delegateOpen.add(route.key);else delegateOpen.delete(route.key);render();});
    const inner=el('div',undefined,'territory-body'),a=el('a','Source glossary','source-link');a.href=route.glossary;a.target='_blank';a.rel='noopener noreferrer';inner.append(a);
-   const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues])].slice(0,8).join(', '),'meta');inner.append(why);
-   if(state?.state==='loaded'){const matches=[...result.direct,...result.related].filter(x=>x.repo===route.repo&&x.path===route.path);const selected=matches.length?matches.slice(0,12):state.records.filter(x=>x.grade>=2&&x.grade<=3).slice(0,12);if(!matches.length)inner.append(el('div','Browse collection · not a contextual match','meta'));if(d.open)chips(selected,'',inner);else{d.addEventListener('toggle',()=>{if(d.open&&d.isConnected&&!inner.querySelector('.chips')){const saved=renderedIds;renderedIds=new Set();chips(selected,'',inner);renderedIds=saved;}});}}
+   const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues,...route.evidence.cachedMatches])].slice(0,8).join(', ')+(route.evidence.own?' · source repository':''),'meta');inner.append(why);
+   if(state?.state==='loaded'){const matches=[...result.direct,...result.related].filter(x=>x.repo===route.repo&&x.path===route.path);const selected=matches.length?matches.slice(0,12):state.records.filter(x=>x.grade>=2&&x.grade<=3).slice(0,12);if(!matches.length)inner.append(el('div','Browse collection · not a contextual match','meta'));if(d.open)chips(selected,'',inner);}
    else if(state?.state==='failed')inner.append(el('div',state.error||'Could not load glossary','warn'));
    d.append(inner);body.append(d);
   }
