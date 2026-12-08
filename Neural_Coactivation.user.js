@@ -62,11 +62,11 @@ const makeEngine=function engine(){
   });
  }
  function routeMatches(routes,ctx,loaded=new Map()){
-  const title=norm(ctx.title+' '+(ctx.githubPath||'')),local=norm(ctx.local+' '+ctx.section),near=norm(ctx.broad);
+  const title=norm(ctx.title+' '+(ctx.githubPath||'')),local=norm(ctx.local+' '+ctx.section),near=norm(ctx.broad),page=norm(ctx.page||'');
   const match=(words,text)=>words.filter(w=>hasPhrase(text,norm(w)));
   const scored=routes.map(route=>{
    const named=match(route.anchors,title),visible=match(route.anchors,local),nearby=match(route.anchors,near),cues=match(route.recognition,local),titleCues=match(route.recognition,title);
-   const explicit=ctx.extraction==='manual search',page=norm(ctx.page||''),pageAnchors=match(route.anchors,page),pageCues=match(route.recognition,page);
+   const explicit=ctx.extraction==='manual search',pageAnchors=match(route.anchors,page),pageCues=match(route.recognition,page);
    const own=!route.parent&&((ctx.githubPath||'').toLowerCase().startsWith('jadanpoll/'+route.repo.toLowerCase()+'/')||(ctx.githubPath||'').toLowerCase()==='jadanpoll/'+route.repo.toLowerCase());
    const cachedMatches=explicit?(loaded.get(route.key)||[]).filter(r=>[r.label,...(r.aliases||[])].some(a=>norm(a)===norm(ctx.local))).map(r=>r.label).slice(0,8):[];
    const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2+cachedMatches.length*8+Math.min(4,pageAnchors.length)+Math.min(2,pageCues.length*.4);
@@ -254,10 +254,12 @@ const makeEngine=function engine(){
    for(const seed of distinct){const key=seed.repo+':'+seed.path;if(!territories.has(key))territories.set(key,seed);}
    if(territories.size<=3){
     for(const seed of territories.values()){
-     const pool=[...idx.byId.values()].filter(r=>r.repo===seed.repo&&r.path===seed.path&&r.kind==='Glossary'&&r.grade>=2&&r.grade<=4&&!seen.has(r.id)&&!candidates.has(r.id));
-     const groups=new Map();for(const r of pool){const key=r.context?norm(r.context.split(' ').slice(0,4).join(' ')):norm(r.label);if(!groups.has(key))groups.set(key,r);}
-     const representatives=[...groups.values()];const stride=Math.max(1,Math.ceil(representatives.length/16));
-     for(let i=0;i<representatives.length;i+=stride)put(representatives[i],8+gradePriority(representatives[i]),'Same knowledge territory',[seed.label]);
+     const domains=[seed.domain,...[...idx.domains.keys()].filter(d=>d.startsWith(seed.domain+'.'))].slice(0,3);
+     for(const domain of domains){const pool=[...idx.byId.values()].filter(r=>r.repo===seed.repo&&r.domain===domain&&r.kind==='Glossary'&&!seen.has(r.id)&&!candidates.has(r.id));
+      const topic=norm(domain.split('.').pop());for(const r of pool.filter(r=>norm(r.label)===topic||r.aliases?.some(a=>norm(a)===topic)))put(r,22,'Same knowledge territory',[seed.label]);
+      const groups=new Map();for(const r of pool.filter(r=>r.grade>=2&&r.grade<=4)){const key=r.related?.length?[r.id,...r.related].sort().join('|'):r.context||r.id;const old=groups.get(key);if(!old||gradePriority(r)>gradePriority(old))groups.set(key,r);}
+      const representatives=[...groups.values()],stride=Math.max(1,Math.ceil(representatives.length/(domains.length>1?10:16)));for(let i=0;i<representatives.length;i+=stride)put(representatives[i],8+gradePriority(representatives[i]),'Same knowledge territory',[seed.label]);
+     }
     }
    }
    const associated=[...candidates.values()].sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label));
@@ -379,11 +381,11 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   finally{loading=false;if(ready&&opened){scan(true);loadQuestions();}else render();}
  }
  async function loadQuestions(){
-  if(questionBusy||!manifest)return;
-  const jobs=manifest.sources.flatMap(s=>(s.questions||[]).map(p=>[s.repo,p])).filter(([r,p])=>!questionLoaded.has(r+':'+p));
+  if(questionBusy||loading||!manifest)return;
+  const generation=delegateEpoch;const jobs=manifest.sources.flatMap(s=>(s.questions||[]).map(p=>[s.repo,p])).filter(([r,p])=>!questionLoaded.has(r+':'+p));
   if(!jobs.length){updateTabCounts();return;}questionBusy=true;updateTabCounts();
-  await pool(jobs,async ([r,p])=>{const data=await json(r,p);records=records.concat(E.questions(r,p,data,index.byId));questionLoaded.add(r+':'+p);});
-  questionBusy=false;rebuild();counts.questions=records.filter(r=>r.kind==='Questions').length;if(opened){scan(true);updateTabCounts();}
+  await pool(jobs,async ([r,p])=>{const data=await json(r,p);if(generation!==delegateEpoch)return;records=records.concat(E.questions(r,p,data,index.byId));questionLoaded.add(r+':'+p);});
+  questionBusy=false;if(generation!==delegateEpoch){if(opened&&!loading)loadQuestions();return;}rebuild();counts.questions=records.filter(r=>r.kind==='Questions').length;if(opened){scan(true);updateTabCounts();}
  }
  const host=document.createElement('div');host.id='fken-coactivation';
  const pageStyle=document.createElement('style');pageStyle.textContent='html[data-fken-docked]{box-sizing:border-box!important;width:calc(100% - var(--fken-sidebar-width))!important;margin-right:var(--fken-sidebar-width)!important;}';
@@ -416,7 +418,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  searchInput.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>applySearch(),180);});searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(searchTimer);applySearch();}else if(e.key==='Escape'){e.preventDefault();toggleSearch(false);}});
  panel.append(resizeGrip,head,searchRow,tabs,glossaryNav,body,foot);root.append(style,launch,panel);(document.body||document.documentElement).append(host);
  const labels={Glossary:'Glossary',Equations:'Equations',Questions:'Questions',Resources:'Resources',Favorites:'★',Notes:'▤'},tabButtons=new Map();
- function updateTabCounts(){for(const [t,b] of tabButtons){const n=t==='Glossary'?result?new Set([...result.direct,...result.related,...result.ambiguous].map(r=>r.id)).size:null:t==='Questions'&&(!manifest||questionBusy||manifest.sources.some(s=>(s.questions||[]).some(p=>!questionLoaded.has(s.repo+':'+p))))?null:t==='Notes'?Object.values(personal.notes).reduce((n,g)=>n+(g.items?.length||0),0):t==='Favorites'?Object.keys(personal.favorites).length:result?listForTab(t).length:null;const sup=b.querySelector('sup');sup.textContent=n===null?'…':String(n);sup.classList.toggle('zero',n===0);b.setAttribute('aria-label',t+' · '+(n===null?'not yet counted':n));}}
+ function updateTabCounts(){for(const [t,b] of tabButtons){const n=t==='Glossary'?result?new Set([...result.direct,...result.related,...result.ambiguous].map(r=>r.id)).size:null:t==='Questions'&&(!manifest||questionBusy)?null:t==='Notes'?Object.values(personal.notes).reduce((n,g)=>n+(g.items?.length||0),0):t==='Favorites'?Object.keys(personal.favorites).length:result?listForTab(t).length:null;const sup=b.querySelector('sup');const incomplete=t==='Questions'&&n!==null&&manifest?.sources.some(s=>(s.questions||[]).some(p=>!questionLoaded.has(s.repo+':'+p)));sup.textContent=n===null?'…':String(n)+(incomplete?'+':'');sup.classList.toggle('zero',n===0);b.setAttribute('aria-label',t+' · '+(n===null?'not yet counted':n));}}
  function status(s){statusText.textContent=s;}
  function applySearch(){if(draftOpen)return;const q=searchInput.value.trim().slice(0,500);if(q===manualQuery)return;manualQuery=q;draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;body.scrollTop=0;scan(true,'manual search');}
  function toggleSearch(next=searchRow.hidden){if(!allowLeave())return;draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;searchRow.hidden=!next;searchBtn.setAttribute('aria-pressed',String(next));clearTimeout(searchTimer);if(next){tab='Glossary';glossaryView='direct';mode='Contextual';controls();searchInput.focus();render();}else{searchInput.value='';manualQuery='';controls();scan(true,'resume page context');}}
@@ -780,7 +782,7 @@ SOFTWARE.
  window.addEventListener('scroll',e=>{if(e.target===host||e.composedPath?.().includes(host))return;schedule('scroll');},{capture:true,passive:true});window.addEventListener('resize',()=>schedule('resize'),{passive:true});document.addEventListener('selectionchange',()=>schedule('selection'));
  // Detect SPA navigation and late-rendered article content even without scroll events.
  let observedRoute='',observedTitle='',observedMain=null,articleObserver=null;
- function observeArticle(){if(!opened)return;const base=main(),route=location.href,title=document.title;if(base!==observedMain){pageDirty=true;pageSnapshot=null;articleObserver?.disconnect();observedMain=base;if(base){articleObserver=new MutationObserver(ms=>{if(document.visibilityState==='visible'&&ms.some(m=>m.target!==host&&!host.contains(m.target))){pageDirty=true;schedule('article mutation');}});articleObserver.observe(base,{childList:true,subtree:true,characterData:true});}schedule('article root');}if(route!==observedRoute||title!==observedTitle){observedRoute=route;observedTitle=title;pageDirty=true;pageSnapshot=null;schedule('article navigation');}}
+ function observeArticle(){if(!opened)return;const base=main(),route=location.href,title=document.title;if(base!==observedMain){pageDirty=true;pageSnapshot=null;articleObserver?.disconnect();observedMain=base;if(base){articleObserver=new MutationObserver(ms=>{if(document.visibilityState==='visible'&&ms.some(m=>m.target!==host&&!host.contains(m.target))){pageDirty=true;schedule('article mutation');}});articleObserver.observe(base,{childList:true,subtree:true,characterData:true});}schedule('article root');}if(route!==observedRoute||title!==observedTitle){observedRoute=route;observedTitle=title;pageDirty=true;pageSnapshot=null;schedule('article navigation');}else if(!manualQuery&&pageDirty&&pageSnapshot&&Date.now()-pageSnapshot.at>=1500)schedule('page landscape refresh');}
  setInterval(()=>{if(opened&&!draftOpen&&document.visibilityState==='visible')observeArticle();},900);
  window.addEventListener('popstate',observeArticle);window.addEventListener('hashchange',observeArticle);
  window.addEventListener('focus',async()=>{if(opened&&!draftOpen&&!authBusy){const before=validAuth()?auth.token:null;await readAuth();await refreshPersonal();if(authBusy)return;if(before!==(validAuth()?auth.token:null)||(!validAuth()&&privateCount)){records=records.filter(r=>r.repo!==PRIVATE);privateCount=0;await load();}signature='';scan(true);}});
