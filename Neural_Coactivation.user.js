@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.18
+// @version      0.1.19
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -223,7 +223,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.18',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.19',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -299,7 +299,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  async function load(force=false){
   if(loading)return;loading=true;delegateEpoch++;delegateForce=force;delegateStates.clear();delegateActive=[];delegateRoutes=[];delegateOpen.clear();errors=[];network=cacheHits=0;status('Loading source catalog…');
   try{
-   const m=await json(HOME,'research/coactivation-sources.json',force);if(m.schema!==1||!Array.isArray(m.sources))throw Error('Invalid source catalog');
+   let m=await json(HOME,'research/coactivation-sources.json',force);if(!force&&!Array.isArray(m.delegates))m=await json(HOME,'research/coactivation-sources.json',true);if(m.schema!==1||!Array.isArray(m.sources))throw Error('Invalid source catalog');
    delegateRoutes=(Array.isArray(m.delegates)?m.delegates:[]).map(E.parseDelegate).filter(Boolean);
    m.sources=m.sources.filter(s=>s.repo!==PRIVATE);await readAuth();privateCount=0;
    if(validAuth()){try{const source=await privateSource();if(source){m.sources.push(source);privateState='Connected';}}catch(e){privateState='Access failed';errors.push('Private FKEN: '+String(e));}}
@@ -403,7 +403,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(!opened||!ready||loading)return;
   if(draftOpen)return;
   const next=manualQuery?{local:manualQuery,broad:manualQuery,heading:manualQuery,title:manualQuery,section:'',overview:'',extraction:'manual search',anchors:[]}:reading();
-  if(!manualQuery&&location.hostname==='github.com')next.githubPath=decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g,'');
+  if(!manualQuery&&location.hostname==='github.com'){try{next.githubPath=decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g,'');}catch{next.githubPath=location.pathname;}}
   const sig=(manualQuery?'search:':'page:'+location.href)+'\n'+next.local+'\n'+next.heading+'\n'+next.broad+'\n'+next.overview;
   if(!force&&sig===signature)return;
   const changedRoute=lastRoute!==location.href||lastPageTitle!==document.title;lastRoute=location.href;lastPageTitle=document.title;
