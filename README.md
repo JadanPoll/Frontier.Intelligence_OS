@@ -6,15 +6,17 @@ AI Pill OS is an attempt to asymptotically collapse the distance between human i
 
 The ambition is not simply to make clicking faster, put an AI chatbot on every webpage, or maximize autonomous execution. It is to make intelligence and computational capabilities available at the point of intention, without requiring the human to constantly switch applications, reconstruct context, remember interface conventions, or manage the underlying machinery.
 
-## FKEN Neural Coactivation (v0.1.4)
+## FKEN Neural Coactivation (v0.1.8)
 
 [Install / update userscript](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Neural_Coactivation.user.js) · [Source](Neural_Coactivation.user.js) · [Design and validation](research/Neural_Coactivation.md)
 
-A draggable purple FKEN pill turns the current reading viewport into a query against existing FKEN vocabularies, equations, questions and resources. Direct and related vocabulary are distinct. Tap a term for its source, favorite, or new-note icon. Notes are independently titled; favorites and notes remain available across sites. Vocabulary is authored in GitHub, not the userscript. Existing legacy captures remain exportable but no longer participate in retrieval.
+A docked, resizable right-hand reading sidebar activates existing FKEN vocabularies, equations, questions and resources from the viewport. Drag the left edge to resize, pull the title left to float, drag near the right edge to re-dock, or use ⋯ → Dock sidebar / Float panel. Close to restore the page. Narrow screens use an overlay rather than squeezing the article excessively.
 
-Use ⋯ to paste a repository-scoped fine-grained token (FKEN.Ecosystem only, Contents: read) directly from the clipboard, refresh sources, enable optional Autoplay, copy diagnostics, or export notes and favorites. Tap ⋯ again to dismiss settings. Clipboard denial offers manual entry on GitHub as a fallback. Tokens are stored locally for up to seven days, subject to GitHub validity; private source files are not persistently cached. No inference API is required. Drag the launcher or expanded title.
+Tap items to expand inline; provenance is always visible. Favorites and independently titled Markdown notes persist locally. Notes render with Pocket's DOM-only Markdown renderer. Vocabulary is authored in GitHub; no local vocabulary editing.
 
-Retrieval is adapted from [Specification Problem Book's WikiMatcher](https://github.com/JadanPoll/Study.Specification_Problem_Book/blob/main/src/pbg_minimal/wikipedia.py). Safari reports public-source loading; clipboard authentication and the revised interface still need live verification.
+Equations use [Symbolic Fast's generated canonical index](https://github.com/JadanPoll/Study.Symbolic_Fast/blob/main/coactivation-index.json), not just filenames. Explicit existing glossary IDs, shared technical phrases, and distinctive local evidence qualify equations; a generic matching word does not. KaTeX is bundled from Symbolic Fast and lazily converts formulas to native MathML, with a text fallback. No inference API is required.
+
+Use ⋯ → Paste token & unlock for private FKEN.Ecosystem (fine-grained token, Contents: read). Credentials expire locally after seven days; private sources are not persistently cached. Settings also contain refresh, autoplay, diagnostics, and export.
 
 ## What would operating at the speed of thought look like?
 
