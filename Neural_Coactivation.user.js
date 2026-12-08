@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.2
+// @version      0.1.3
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -123,7 +123,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.2',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.3',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -134,7 +134,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  let auth=null,privateState='Locked',privateCount=0;
  const PRIVATE='FKEN.Ecosystem',WEEK=7*86400000;
  const validAuth=()=>auth&&typeof auth.token==='string'&&auth.expires>Date.now();
- async function readAuth(){auth=await safeGet('githubReadAuth',null);if(!validAuth()){auth=null;privateState='Locked';}return auth;}
+ async function readAuth(){auth=await safeGet('githubReadAuth',null);if(!validAuth()){if(auth){await safeSet('githubReadAuth',null);privateState='Expired';}else privateState='Locked';auth=null;}return auth;}
  function request(url,token=null,accept='application/vnd.github+json'){return new Promise((resolve,reject)=>{
   const fn=typeof GM!=='undefined'&&GM.xmlHttpRequest?GM.xmlHttpRequest.bind(GM):typeof GM_xmlhttpRequest==='function'?GM_xmlhttpRequest:null;
   if(!fn){if(token){reject(Error('Authenticated access requires GM.xmlHttpRequest'));return;}fetch(url,{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(resolve,reject);return;}
@@ -157,8 +157,10 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  async function connect(){
   if(loading||questionBusy||draftOpen)return;
   if(location.hostname!=='github.com'){window.alert('Open FKEN on github.com to enter a GitHub read-only token. It is stored by the userscript, not the webpage.');return;}
-  const value=window.prompt('GitHub fine-grained read-only token for FKEN.Ecosystem (Contents: read). Saved locally for up to seven days.');if(value===null||!value.trim())return;
-  const token=value.trim();auth={token,expires:Date.now()+WEEK};
+  detail={id:'__report'};body.replaceChildren();label('CONNECT PRIVATE FKEN');body.append(el('div','Fine-grained GitHub token · FKEN.Ecosystem only · Contents: read · up to seven days','meta'));
+  const field=el('input');field.type='password';field.autocomplete='off';field.placeholder='GitHub read-only token';body.append(field);
+  const token=await new Promise(resolve=>{const row=el('div',undefined,'row');row.append(button('Connect',()=>{const value=field.value.trim();if(value){field.value='';resolve(value);}}),button('Cancel',()=>{field.value='';resolve(null);}));body.append(row);field.focus();});
+  if(!token){report();return;}auth={token,expires:Date.now()+WEEK};
   try{privateState='Checking';status('Checking GitHub access…');await privateSource();if(!await safeSet('githubReadAuth',auth))throw Error('Could not save credential');privateState='Connected';detail=null;await load(true);}catch(e){auth=null;privateState='Locked';await safeSet('githubReadAuth',null);status('GitHub access failed · '+String(e));report();}
  }
  async function disconnect(){if(loading||questionBusy)return;auth=null;privateState='Locked';await safeSet('githubReadAuth',null);records=records.filter(r=>r.repo!==PRIVATE);privateCount=0;if(index)rebuild();detail=null;await load();}
@@ -178,10 +180,11 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    const next=[],jobs=[];
    for(const s of m.sources){for(const p of s.glossaries||[])jobs.push([s.repo,p]);for(const p of s.equations||[])next.push(E.pathRecord(s.repo,p,'Equations'));for(const p of s.resources||[])next.push(E.pathRecord(s.repo,p,p.startsWith('Projects/')?'Projects':'Resources'));}
    let done=0;await pool(jobs,async ([repo,p])=>{try{next.push(...E.glossary(repo,p,await json(repo,p,force)));}finally{status('Loading vocabulary '+(++done)+'/'+jobs.length);}});
+   if(!validAuth())for(let i=next.length-1;i>=0;i--)if(next[i].repo===PRIVATE)next.splice(i,1);
    if(!next.some(r=>r.kind==='Glossary'))throw Error('No glossary available');
    records=next;manifest=m;questionLoaded.clear();privateCount=next.filter(r=>r.repo===PRIVATE).length;rebuild();ready=true;
    counts={glossaryFiles:jobs.length,terms:records.filter(r=>r.kind==='Glossary').length,equations:records.filter(r=>r.kind==='Equations').length,resources:records.filter(r=>['Projects','Resources'].includes(r.kind)).length};
-  }catch(e){errors.push(String(e));status('Load failed · open report');}
+  }catch(e){if(!validAuth()){records=records.filter(r=>r.repo!==PRIVATE);privateCount=0;if(index)rebuild();}errors.push(String(e));status('Load failed · open report');}
   finally{loading=false;if(ready&&opened)scan(true);else render();}
  }
  async function loadQuestions(){
@@ -237,14 +240,14 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   return {local:selection?selection.slice(0,4000)+'\n'+local:local,broad:all.join('\n').slice(0,14000),heading:document.title+' '+heading,anchors:[...new Set(anchors)].slice(0,50)};
  }
  function scan(force=false){
-  if(expire()&&opened)status('Private FKEN access expired');
+  if(expire()&&opened){counts.terms=records.filter(r=>r.kind==='Glossary').length;status('Private FKEN access expired');}
   if(!opened||!ready||freeze&&!force)return;
   if(draftOpen)return;
   const next=reading(),sig=location.href+'\n'+next.local+'\n'+next.heading;
   if(!force&&sig===signature)return;
   ctx=next;signature=sig;result=E.rank(index,ctx,personal.favorites,mode==='Exploratory');
   if(!detail)render();
-  status(counts.terms+' terms · '+(result.domains[0]?.[0]||'no strong domain')+(errors.length?' · '+errors.length+' warnings':'')+(storageError?' · storage warning':''));
+  status(counts.terms+' terms · '+(result.domains[0]?.[0]||'no strong domain')+(privateState==='Connected'&&privateCount?'':' · FKEN '+privateState.toLowerCase())+(errors.length?' · '+errors.length+' warnings':'')+(storageError?' · storage warning':''));
  }
  function label(s){body.append(el('div',s,'label'));}
  function empty(s){body.append(el('div',s,'empty'));}
@@ -331,7 +334,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const access=el('div',privateState==='Connected'?'Private FKEN connected · '+privateCount+' indexed records':('Private FKEN · '+privateState),'meta');body.append(access);
   if(validAuth())body.append(el('div','Local credential expires '+new Date(auth.expires).toLocaleString(),'meta'),button('Disconnect private FKEN',()=>disconnect()));else body.append(button('Connect private FKEN',()=>connect()));
   body.append(button('Refresh sources',()=>{detail=null;load(true);}),button(freeze?'Resume reading updates':'Freeze reading updates',()=>{freeze=!freeze;detail=null;if(!freeze)scan(true);render();}));label('DIAGNOSTICS');
-  const data={version:V,ready,loading,counts,privateState,privateCount,network,cacheHits,errors:errors.slice(-40),storageError,domains:result?.domains||[],sourceCatalog:manifest?.sources.map(s=>({repo:s.repo,revision:s.repo===PRIVATE?undefined:s.revision})),favorites:Object.keys(personal.favorites).length,notes:Object.values(personal.notes).reduce((s,g)=>s+g.items.length,0),captures:Object.keys(personal.captures).length};
+  const data={version:V,ready,loading,counts,privateState,privateCount,network,cacheHits,errors:errors.slice(-40).map(e=>e.startsWith(PRIVATE+'/')?'Private FKEN file request failed':e),storageError,domains:result?.domains||[],sourceCatalog:manifest?.sources.map(s=>({repo:s.repo,revision:s.repo===PRIVATE?undefined:s.revision})),favorites:Object.keys(personal.favorites).length,notes:Object.values(personal.notes).reduce((s,g)=>s+g.items.length,0),captures:Object.keys(personal.captures).length};
   const pre=el('textarea');pre.readOnly=true;pre.value=JSON.stringify(data,null,2);pre.style.minHeight='200px';body.append(pre);
   const copy=async value=>{try{await navigator.clipboard.writeText(value);status('Copied');}catch(e){const t=el('textarea');t.value=value;body.append(t);t.select();status('Select and copy manually');}};
   body.append(button('Copy report',()=>copy(pre.value)),button('Export favorites / notes / captures',()=>copy(JSON.stringify(personal,null,2))),button('Back',()=>{detail=null;render();}));
@@ -340,7 +343,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  async function toggle(next=!opened){
   if(!next&&draftOpen&&!window.confirm('Discard unsaved note?'))return;
   opened=next;panel.hidden=!opened;launch.hidden=opened;draftOpen=false;restorePosition();if(!opened){detail=null;clearInterval(ambientTimer);clearTimeout(timer);return;}
-  await refreshPersonal();const wasConnected=validAuth();await readAuth();if(index)rebuild();controls();render();if(!ready||wasConnected!==!!validAuth()||validAuth()&&!privateCount)await load();else scan(true);startAmbient();if(tab==='Questions')loadQuestions();
+  await refreshPersonal();const wasConnected=validAuth();await readAuth();if(index)rebuild();controls();render();if(!ready||wasConnected!==!!validAuth()||validAuth()&&!privateCount||!validAuth()&&privateCount)await load();else scan(true);startAmbient();if(tab==='Questions')loadQuestions();
  }
  function schedule(){if(!opened||freeze||draftOpen)return;clearTimeout(timer);timer=setTimeout(()=>scan(),300);}
  window.addEventListener('scroll',schedule,{capture:true,passive:true});window.addEventListener('resize',schedule,{passive:true});document.addEventListener('selectionchange',schedule);
