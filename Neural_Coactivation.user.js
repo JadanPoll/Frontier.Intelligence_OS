@@ -274,7 +274,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(!validAuth())return null;
   const token=auth.token,expires=auth.expires;const data=await request('https://api.github.com/repos/'+OWNER+'/'+PRIVATE+'/git/trees/main?recursive=1',token);network++;if(!validAuth()||auth.token!==token||auth.expires!==expires)throw Error('Private FKEN access changed');
   if(data.truncated||!Array.isArray(data.tree))throw Error('Private source tree incomplete');
-  privateShas=new Map(data.tree.filter(x=>x.type==='blob').map(x=>[x.path,x.sha]));const paths=[...privateShas.keys()];const cached=await safeGet('privateBlobCache',null);privateBlobs={};if(cached?.expires===expires&&cached.blobs)for(const [p,b] of Object.entries(cached.blobs))if(privateShas.get(p)===b.sha&&/^Domains\/.*\.glossary\.json$/.test(p))privateBlobs[p]=b;
+  privateShas=new Map(data.tree.filter(x=>x.type==='blob').map(x=>[x.path,x.sha]));const paths=[...privateShas.keys()];const cached=await safeGet('privateBlobCache',null);if(!validAuth()||auth.token!==token||auth.expires!==expires)throw Error('Private FKEN access changed');privateBlobs={};if(cached?.expires===expires&&cached.blobs)for(const [p,b] of Object.entries(cached.blobs))if(privateShas.get(p)===b.sha&&/^Domains\/.*\.glossary\.json$/.test(p))privateBlobs[p]=b;
   return {repo:PRIVATE,revision:data.sha,glossaries:paths.filter(p=>/^Domains\/.*\.glossary\.json$/.test(p)),resources:paths.filter(p=>/^(Resources|Projects)\/.*\.json$/.test(p)&&!/(legacy|seed|index\.json|rsm\.json|\.Survey\.json)/i.test(p)),equations:[],questions:[]};
  }
  let authBusy=false;
@@ -325,7 +325,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   try{
    let m=await json(HOME,'research/coactivation-sources.json',force);if(!force&&(!Array.isArray(m.delegates)||m.routingVersion!==2))m=await json(HOME,'research/coactivation-sources.json',true);if(m.schema!==1||!Array.isArray(m.sources))throw Error('Invalid source catalog');
    delegateRoutes=(Array.isArray(m.delegates)?m.delegates:[]).map(E.parseDelegate).filter(Boolean);
-   m.sources=m.sources.filter(s=>s.repo!==PRIVATE);sourceRevisions=new Map(m.sources.filter(s=>s.revision).map(s=>[s.repo,s.revision]));await readAuth();privateCount=0;
+   m.sources=m.sources.filter(s=>s.repo!==PRIVATE);sourceRevisions=new Map(m.sources.filter(s=>s.revision).map(s=>[s.repo,s.revision]));await readAuth();privateCount=0;privateShas.clear();privateBlobs={};
    if(validAuth()){try{const source=await privateSource();if(source){m.sources.push(source);privateState='Connected';}}catch(e){privateState='Access failed';errors.push('Private FKEN: '+String(e));}}
    const next=[],jobs=[];
    for(const s of m.sources){for(const p of s.glossaries||[])jobs.push([s.repo,p]);for(const p of s.equations||[])next.push(E.pathRecord(s.repo,p,'Equations'));for(const p of s.resources||[])next.push(E.pathRecord(s.repo,p,p.startsWith('Projects/')?'Projects':'Resources'));}
