@@ -152,7 +152,7 @@ const makeEngine=function engine(){
  }
  function rankCore(idx,ctx,favorites={},explore=false){
   const local=bag(ctx.local), heading=bag(ctx.heading), broad=bag(ctx.broad), all=new Set([...local,...heading,...broad]);
-  const pageWords=topicBag(ctx.title||ctx.heading),titleAffinity=d=>{const ws=[...domainBag(d)];if(!ws.length)return 0;const n=ws.filter(w=>pageWords.has(w)).length;return n===ws.length?1:n/ws.length>=.5?.5:0;};
+  const pageWords=topicBag(ctx.title||ctx.heading),languageDomains=new Set(ctx.languageDomains||[]),titleAffinity=d=>{if(languageDomains.has(d))return 1;const ws=[...domainBag(d)];if(!ws.length)return 0;const n=ws.filter(w=>pageWords.has(w)).length;return n===ws.length?1:n/ws.length>=.5?.5:0;};
   const weight=w=>Math.log(1+(idx.domains.size+1)/(1+(idx.df.get(w)||0)));
   const direct=new Map(), candidates=new Set(), support=new Map(), supportKeys=new Map(), explicit=new Map(), relationFrom=new Map(),recognition=new Map(),recognitionEvidence=[];
   for(const w of all)for(const id of idx.inverted.get(w)||[])candidates.add(id);
@@ -271,9 +271,9 @@ const makeEngine=function engine(){
    return {...focal,related:associated,ambiguous:focal.ambiguous.filter(r=>!ids.has(r.id))};
   }
   if(!ctx.page)return focal;
-  let cached=pageCache.get(idx);if(!cached||cached.page!==ctx.page||cached.title!==ctx.title||cached.favorites!==favorites||cached.explore!==explore){
-   const landscape=rankCore(idx,{local:ctx.page,broad:'',title:ctx.title,heading:ctx.title,section:'',overview:'',extraction:'page landscape'},favorites,explore);
-   cached={page:ctx.page,title:ctx.title,favorites,explore,landscape};pageCache.set(idx,cached);
+  let cached=pageCache.get(idx);if(!cached||cached.page!==ctx.page||cached.title!==ctx.title||cached.languages!==(ctx.languageDomains||[]).join('|')||cached.favorites!==favorites||cached.explore!==explore){
+   const landscape=rankCore(idx,{local:ctx.page,broad:'',title:ctx.title,heading:ctx.title,section:'',overview:'',languageDomains:ctx.languageDomains,extraction:'page landscape'},favorites,explore);
+   cached={page:ctx.page,title:ctx.title,languages:(ctx.languageDomains||[]).join('|'),favorites,explore,landscape};pageCache.set(idx,cached);
   }
   const p=cached.landscape,convert=(r)=>({...r,origin:'page',evidence:r.evidence==='Visible phrase'?'Elsewhere on page':r.evidence==='Equation named here'?'Equation named on page':r.evidence,why:{...r.why,origin:'page'}});
   const direct=[...focal.direct],seen=new Set(direct.map(r=>r.id));for(const r of p.direct)if(!seen.has(r.id)){seen.add(r.id);direct.push(convert(r));}
@@ -493,7 +493,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(!force&&sig===signature)return;
   const changedRoute=lastRoute!==location.href||lastPageTitle!==document.title;lastRoute=location.href;lastPageTitle=document.title;
   if(changedRoute){otherLimit=35;detailEpoch++;if(detail?.id!=='__report'){detail=null;inlineAnchor=null;}body.scrollTop=0;}
-  const previous=result;ctx=next;const routesChanged=updateDelegates(next);signature=sig;result=E.rank(index,ctx,personal.favorites,false);updateTabCounts();
+  const previous=result;ctx=next;const routesChanged=updateDelegates(next);next.languageDomains=delegateActive.filter(x=>x.extensions?.length&&x.extensions.some(ext=>[next.githubPath,next.title].some(v=>String(v||'').toLowerCase().split(/[^a-z0-9_.-]+/).some(w=>w.endsWith(ext.toLowerCase()))))).map(x=>x.domain);signature=sig;result=E.rank(index,ctx,personal.favorites,false);updateTabCounts();
   const visibleKey=tab==='Glossary'?glossaryView:'other',view=x=>(x?.[visibleKey]||[]).filter(r=>visibleKey!=='other'||r.kind===tab||tab==='Resources'&&r.kind==='Projects');
   const before=view(previous),after=view(result),prior=new Set(before.slice(0,12).map(r=>r.id));
   if(!detail&&before.length&&after.length&&after.slice(0,12).filter(r=>prior.has(r.id)).length<Math.min(before.length,after.length,12)*.25)body.scrollTop=0;
