@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.24
+// @version      0.1.25
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -50,7 +50,7 @@ const makeEngine=function engine(){
   const m=d.glossary.match(/^https:\/\/github\.com\/JadanPoll\/([A-Za-z0-9_.-]+)\/blob\/main\/([A-Za-z0-9_.\/-]+\.json)$/);
   if(!m||m[2].split('/').some(p=>!p||p==='.'||p==='..')||m[1]==='FKEN.Ecosystem')return null;
   const list=x=>Array.isArray(x)?[...new Set(x.filter(t=>typeof t==='string').map(t=>t.trim()).filter(Boolean))].slice(0,100):[];
-  return {name:d.name,domain:d.domain,glossary:d.glossary,repo:m[1],path:m[2],key:m[1]+':'+m[2],anchors:list(d.anchors),recognition:list(d.recognition),hierarchy:d.hierarchy===true};
+  return {name:d.name,domain:d.domain,glossary:d.glossary,repo:m[1],path:m[2],key:m[1]+':'+m[2],anchors:list(d.anchors),recognition:list(d.recognition),extensions:list(d.extensions).filter(x=>/^\.[a-z0-9]+$/i.test(x)),hierarchy:d.hierarchy===true};
  }
  function childDelegates(parent,data){
   const dir=parent.path.includes('/')?parent.path.slice(0,parent.path.lastIndexOf('/')+1):'',stem=parent.path.slice(dir.length,-5);
@@ -67,11 +67,15 @@ const makeEngine=function engine(){
   const scored=routes.map(route=>{
    const named=match(route.anchors,title),visible=match(route.anchors,local),nearby=match(route.anchors,near),cues=match(route.recognition,local),titleCues=match(route.recognition,title);
    const explicit=ctx.extraction==='manual search',pageAnchors=match(route.anchors,page),pageCues=match(route.recognition,page);
-   const own=!route.parent&&((ctx.githubPath||'').toLowerCase().startsWith('jadanpoll/'+route.repo.toLowerCase()+'/')||(ctx.githubPath||'').toLowerCase()==='jadanpoll/'+route.repo.toLowerCase());
+   const gp=(ctx.githubPath||'').toLowerCase(),repoPath='jadanpoll/'+route.repo.toLowerCase(),dir=route.path.split('/').slice(0,-1).join('/').toLowerCase();
+   const own=!route.parent&&(gp===repoPath||gp.startsWith(repoPath+'/')&&(!dir||gp.includes('/'+dir+'/')||gp.endsWith('/'+dir)));
+   const raw=[ctx.githubPath,ctx.title,ctx.local,ctx.section,ctx.page].filter(Boolean).join('\n').toLowerCase();const extensionHits=(route.extensions||[]).filter(ext=>new RegExp('\\'+ext+'(?=$|[^a-z0-9_])','i').test(raw));
+   const explicitName=(explicit&&norm(ctx.local)===norm(route.name))||((route.extensions||[]).length>0&&norm(ctx.title)===norm(route.name));
+   const languageCue=(route.extensions||[]).length>0&&hasPhrase(local,norm(route.name))&&cues.length>=1;
    const cachedMatches=explicit?(loaded.get(route.key)||[]).filter(r=>[r.label,...(r.aliases||[])].some(a=>norm(a)===norm(ctx.local))).map(r=>r.label).slice(0,8):[];
-   const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2+cachedMatches.length*8+Math.min(4,pageAnchors.length)+Math.min(2,pageCues.length*.4);
-   const qualifies=own||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0)||cachedMatches.length>0||pageAnchors.length>=1||pageCues.length>=3;
-   return {...route,score,qualifies,evidence:{named,visible,nearby,cues,titleCues,own,explicit,cachedMatches,pageAnchors,pageCues}};
+   const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2+cachedMatches.length*8+Math.min(4,pageAnchors.length)+Math.min(2,pageCues.length*.4)+extensionHits.length*8+(explicitName?10:0);
+   const qualifies=own||explicitName||languageCue||extensionHits.length>0||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0)||cachedMatches.length>0||pageAnchors.length>=1||pageCues.length>=3;
+   return {...route,score,qualifies,evidence:{named,visible,nearby,cues,titleCues,own,explicit,cachedMatches,pageAnchors,pageCues,extensionHits,explicitName,languageCue}};
   });
   const byKey=new Map(scored.map(x=>[x.key,x])),selected=new Map();
   for(const hit of scored.filter(x=>x.qualifies).sort((a,b)=>b.score-a.score)){
@@ -284,7 +288,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.24',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.25',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -550,7 +554,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   for(const route of delegateActive){const state=delegateStates.get(route.key),d=el('details',undefined,'territory');d.open=delegateOpen.has(route.key);const summary=el('summary');const name=el('strong',route.parent?'↳ '+route.name:route.name);summary.append(name,el('span',route.repo+(route.parent?' · '+route.path:'')+' · '+(state?.state==='loaded'?state.records.length+' terms':state?.state==='failed'?'Unavailable':'Loading…'),'provenance'));d.append(summary);
    d.addEventListener('toggle',()=>{if(!d.isConnected||d.open===delegateOpen.has(route.key))return;if(draftOpen){d.open=delegateOpen.has(route.key);return;}if(d.open)delegateOpen.add(route.key);else delegateOpen.delete(route.key);render();});
    const inner=el('div',undefined,'territory-body'),a=el('a','Source glossary','source-link');a.href=route.glossary;a.target='_blank';a.rel='noopener noreferrer';inner.append(a);
-   const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues,...route.evidence.cachedMatches,...(route.evidence.pageAnchors||[]),...(route.evidence.pageCues||[])])].slice(0,8).join(', ')+(route.evidence.own?' · source repository':'')+(route.evidence.child?' · via '+route.evidence.child:''),'meta');inner.append(why);
+   const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues,...route.evidence.cachedMatches,...(route.evidence.pageAnchors||[]),...(route.evidence.pageCues||[]),...(route.evidence.extensionHits||[]),...(route.evidence.explicitName||route.evidence.languageCue?[route.name]:[])])].slice(0,8).join(', ')+(route.evidence.own?' · source repository':'')+(route.evidence.child?' · via '+route.evidence.child:''),'meta');inner.append(why);
    if(state?.state==='loaded'){const matches=[...result.direct,...result.related].filter(x=>x.repo===route.repo&&x.path===route.path);const selected=matches.length?matches.slice(0,12):state.records.filter(x=>x.grade>=2&&x.grade<=3).slice(0,12);if(!matches.length)inner.append(el('div','Browse collection · not a contextual match','meta'));if(d.open)chips(selected,'',inner);}
    else if(state?.state==='failed')inner.append(el('div',state.error||'Could not load glossary','warn'));
    d.append(inner);body.append(d);

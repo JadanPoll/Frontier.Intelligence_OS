@@ -436,6 +436,53 @@
         "tapeout",
         "PDK"
       ]
+    },
+    {
+      "name": "Rust",
+      "domain": "Software.ProgrammingLanguages.Rust",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Rust/glossary.json",
+      "anchors": [
+        "Rust programming",
+        "Rust language",
+        "rustlang",
+        "rust-lang",
+        "rustc",
+        "Cargo.toml"
+      ],
+      "extensions": [
+        ".rs"
+      ],
+      "recognition": [
+        "borrow checker",
+        "ownership",
+        "lifetime parameter",
+        "trait bound",
+        "cargo build"
+      ]
+    },
+    {
+      "name": "Lean",
+      "domain": "Software.ProgrammingLanguages.Lean",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Lean/glossary.json",
+      "anchors": [
+        "Lean 4",
+        "Lean theorem prover",
+        "Lean programming language",
+        "leanprover",
+        "mathlib4",
+        "mathlib",
+        "lakefile.lean"
+      ],
+      "extensions": [
+        ".lean"
+      ],
+      "recognition": [
+        "tactic mode",
+        "proof term",
+        "inductive type",
+        "typeclass",
+        "lake build"
+      ]
     }
   ],
   "routingVersion": 2
