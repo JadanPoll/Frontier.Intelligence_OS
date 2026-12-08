@@ -440,7 +440,7 @@
     {
       "name": "Rust",
       "domain": "Software.ProgrammingLanguages.Rust",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Rust/glossary.json",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Rust.glossary.json",
       "anchors": [
         "Rust programming",
         "Rust language",
@@ -463,7 +463,7 @@
     {
       "name": "Lean",
       "domain": "Software.ProgrammingLanguages.Lean",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Lean/glossary.json",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Lean.glossary.json",
       "anchors": [
         "Lean 4",
         "Lean theorem prover",
