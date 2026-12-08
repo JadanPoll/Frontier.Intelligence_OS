@@ -6,7 +6,7 @@ AI Pill OS is an attempt to asymptotically collapse the distance between human i
 
 The ambition is not simply to make clicking faster, put an AI chatbot on every webpage, or maximize autonomous execution. It is to make intelligence and computational capabilities available at the point of intention, without requiring the human to constantly switch applications, reconstruct context, remember interface conventions, or manage the underlying machinery.
 
-## FKEN Neural Coactivation (v0.1.14)
+## FKEN Neural Coactivation (v0.1.20)
 
 [Install / update userscript](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Neural_Coactivation.user.js) · [Source](Neural_Coactivation.user.js) · [Design and validation](research/Neural_Coactivation.md)
 
@@ -306,3 +306,5 @@ Judge progress by the total human effort from intention to useful outcome, inclu
 ## Current status
 
 Vision, capability atlas, and a first browser userscript are committed. No automatic inference transport or iPad acceptance has yet been demonstrated in this repository. The first implementation is an inference canary, not a complete operating system.
+
+Neural Coactivation now supports public delegated glossaries via `delegates` in [the source catalog](research/coactivation-sources.json). Matching territories appear as dashed expandable cards; their vocabulary joins the normal graded results only when relevant. The header magnifier opens an explicit-context search; clearing or closing it resumes webpage context. Exact aliases in already loaded specialized glossaries can also reactivate them. No subtitle extraction or external inference service is used.
