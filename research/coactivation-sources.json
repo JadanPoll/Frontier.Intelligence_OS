@@ -373,7 +373,31 @@
         "RP2350",
         "ESP32",
         "nRF52",
-        "AVR"
+        "AVR",
+        "STMicroelectronics",
+        "STM32Cube",
+        "STM32CubeH7",
+        "STM32CubeF4",
+        "STM32CubeG4",
+        "STM32CubeMX",
+        "STM32CubeIDE",
+        "STM32CubeProgrammer",
+        "STM32H7",
+        "STM32F4",
+        "STM32G4",
+        "STM32F103",
+        "STM32H743",
+        "stm32h7xx-hal-driver",
+        "stm32cube-mcu-component",
+        "ST-LINK",
+        "DMAMUX",
+        "BSRR",
+        "HAL_ADC_Start_DMA",
+        "Arduino CLI",
+        "arduino-cli",
+        "avrdude",
+        "UPDI",
+        "PROGMEM"
       ],
       "recognition": [
         "firmware",
@@ -391,7 +415,9 @@
         "SWD",
         "embedded system",
         "timer"
-      ]
+      ],
+      "hierarchy": true
     }
-  ]
+  ],
+  "routingVersion": 2
 }
