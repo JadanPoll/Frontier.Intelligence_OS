@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.21
+// @version      0.1.22
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -240,7 +240,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.21',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.22',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -343,6 +343,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const host=document.createElement('div');host.id='fken-coactivation';
  const pageStyle=document.createElement('style');pageStyle.textContent='html[data-fken-docked]{box-sizing:border-box!important;width:calc(100% - var(--fken-sidebar-width))!important;margin-right:var(--fken-sidebar-width)!important;}';
  (document.head||document.documentElement).append(pageStyle);const root=host.attachShadow({mode:'closed'});
+ // Keep panel keyboard/input events inside the shadow tree. Bubble phase preserves
+ // native editing and target-level Enter/Escape handlers, unlike preventDefault.
+ for(const type of ['keydown','keypress','keyup','beforeinput','input','compositionstart','compositionupdate','compositionend','paste','cut','copy']){
+  root.addEventListener(type,e=>e.stopPropagation());
+ }
+
  const el=(tag,text,cl)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cl)e.className=cl;return e;};
  const button=(text,fn,title)=>{const b=el('button',text);b.type='button';b.title=title||text;b.setAttribute('aria-label',title||text);b.onclick=fn;return b;};
  const style=el('style');style.textContent=`
