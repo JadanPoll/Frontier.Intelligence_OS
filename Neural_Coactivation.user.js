@@ -273,7 +273,7 @@ const makeEngine=function engine(){
   }
   const p=cached.landscape,convert=(r)=>({...r,origin:'page',evidence:r.evidence==='Visible phrase'?'Elsewhere on page':r.evidence==='Equation named here'?'Equation named on page':r.evidence,why:{...r.why,origin:'page'}});
   const direct=[...focal.direct],seen=new Set(direct.map(r=>r.id));for(const r of p.direct)if(!seen.has(r.id)){seen.add(r.id);direct.push(convert(r));}
-  const related=[];for(const r of [...focal.related,...p.related.map(convert)])if(!seen.has(r.id)){seen.add(r.id);related.push(r);}
+  const related=[];const localRelated=focal.direct.length?focal.related:focal.related.filter(r=>r.evidence==='Stored relation');for(const r of [...localRelated,...p.related.map(convert)])if(!seen.has(r.id)){seen.add(r.id);related.push(r);}
   const ambiguous=[];for(const r of [...focal.ambiguous,...p.ambiguous.map(convert)])if(!seen.has(r.id)){seen.add(r.id);ambiguous.push(r);}
   const other=[],otherIds=new Set();for(const r of [...focal.other,...p.other.map(convert)])if(!otherIds.has(r.id)){otherIds.add(r.id);other.push(r);}
   return {...focal,direct,related,ambiguous,other,domains:focal.direct.length?focal.domains:p.domains};
@@ -291,7 +291,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  let storageError='',network=0,cacheHits=0,errors=[],counts={},manifest=null,records=[],index=null,result=null,ctx=null,loading=false,ready=false,opened=false,mode='Contextual',tab='Glossary',signature='',timer=null,ambientTimer=null,ambientAt=0,detail=null,detailEpoch=0,draftOpen=false,questionLoaded=new Set(),questionBusy=false;
  let personal={favorites:{},notes:{},captures:{}};
  let delegateRoutes=[],delegateActive=[],delegateStates=new Map(),delegateEpoch=0,delegateOpen=new Set(),delegateInFlight=0,delegateForce=false,manualQuery='',searchTimer=null;
- let inlineAnchor=null,inlineHost=null,renderedIds=new Set(),glossaryView='direct',openEvidenceId=null;
+ let inlineAnchor=null,inlineHost=null,renderedIds=new Set(),glossaryView='direct',openEvidenceId=null,otherLimit=35;
  const safeGet=async(k,d)=>{try{return await get(k,d)}catch(e){storageError=String(e);return d}};
  const safeSet=async(k,v)=>{try{await set(k,v);return true}catch(e){storageError=String(e);return false}};
  let auth=null,privateState='Locked',privateCount=0,privateBlobs={},privateShas=new Map(),sourceRevisions=new Map();
@@ -420,7 +420,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const labels={Glossary:'Glossary',Equations:'Equations',Questions:'Questions',Resources:'Resources',Favorites:'★',Notes:'▤'},tabButtons=new Map();
  function updateTabCounts(){for(const [t,b] of tabButtons){const n=t==='Glossary'?result?new Set([...result.direct,...result.related,...result.ambiguous].map(r=>r.id)).size:null:t==='Questions'&&(!manifest||questionBusy)?null:t==='Notes'?Object.values(personal.notes).reduce((n,g)=>n+(g.items?.length||0),0):t==='Favorites'?Object.keys(personal.favorites).length:result?listForTab(t).length:null;const sup=b.querySelector('sup');const incomplete=t==='Questions'&&n!==null&&manifest?.sources.some(s=>(s.questions||[]).some(p=>!questionLoaded.has(s.repo+':'+p)));sup.textContent=n===null?'…':String(n)+(incomplete?'+':'');sup.classList.toggle('zero',n===0);b.setAttribute('aria-label',t+' · '+(n===null?'not yet counted':n));}}
  function status(s){statusText.textContent=s;}
- function applySearch(){if(draftOpen)return;const q=searchInput.value.trim().slice(0,500);if(q===manualQuery)return;manualQuery=q;draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;body.scrollTop=0;scan(true,'manual search');}
+ function applySearch(){if(draftOpen)return;const q=searchInput.value.trim().slice(0,500);if(q===manualQuery)return;manualQuery=q;glossaryView='direct';draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;body.scrollTop=0;scan(true,'manual search');}
  function toggleSearch(next=searchRow.hidden){if(!allowLeave())return;draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;searchRow.hidden=!next;searchBtn.setAttribute('aria-pressed',String(next));clearTimeout(searchTimer);if(next){tab='Glossary';glossaryView='direct';mode='Contextual';controls();searchInput.focus();render();}else{searchInput.value='';manualQuery='';controls();scan(true,'resume page context');}}
  function allowLeave(){return !draftOpen||window.confirm('Discard unsaved note?');}
  function glossaryControls(){
@@ -434,7 +434,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  function controls(){
   searchInput.disabled=draftOpen;
   menuBtn.setAttribute('aria-pressed',String(detail?.id==='__report'));
-  tabs.replaceChildren();tabButtons.clear();for(const t of Object.keys(labels)){let b=button(labels[t],()=>{if(!allowLeave())return;tab=t;detail=null;inlineAnchor=null;draftOpen=false;ambientAt=0;controls();body.scrollTop=0;scan(true);render();if(t==='Questions')loadQuestions();},t);b.setAttribute('aria-pressed',String(tab===t&&detail?.id!=='__report'));if(t==='Favorites'||t==='Notes')b.classList.add('personal-tab');b.append(el('sup','','tab-count'));tabButtons.set(t,b);tabs.append(b);}updateTabCounts();
+  tabs.replaceChildren();tabButtons.clear();for(const t of Object.keys(labels)){let b=button(labels[t],()=>{if(!allowLeave())return;tab=t;otherLimit=35;detail=null;inlineAnchor=null;draftOpen=false;ambientAt=0;controls();body.scrollTop=0;scan(true);render();if(t==='Questions')loadQuestions();},t);b.setAttribute('aria-pressed',String(tab===t&&detail?.id!=='__report'));if(t==='Favorites'||t==='Notes')b.classList.add('personal-tab');b.append(el('sup','','tab-count'));tabButtons.set(t,b);tabs.append(b);}updateTabCounts();
   panel.classList.toggle('ambient',mode==='Ambient');glossaryControls();
  }
  function main(){return document.querySelector('#mw-content-text .mw-parser-output')||(location.hostname.endsWith('youtube.com')?document.querySelector('ytd-watch-flexy #primary'):null)||document.querySelector('article')||document.querySelector('main,[role=main]')||document.body;}
@@ -488,7 +488,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const sig=(manualQuery?'search:':'page:'+location.href)+'\n'+next.local+'\n'+next.heading+'\n'+next.broad+'\n'+next.overview+'\n'+(next.page||'');
   if(!force&&sig===signature)return;
   const changedRoute=lastRoute!==location.href||lastPageTitle!==document.title;lastRoute=location.href;lastPageTitle=document.title;
-  if(changedRoute){detailEpoch++;if(detail?.id!=='__report'){detail=null;inlineAnchor=null;}body.scrollTop=0;}
+  if(changedRoute){otherLimit=35;detailEpoch++;if(detail?.id!=='__report'){detail=null;inlineAnchor=null;}body.scrollTop=0;}
   const previous=result;ctx=next;const routesChanged=updateDelegates(next);signature=sig;result=E.rank(index,ctx,personal.favorites,false);updateTabCounts();
   const visibleKey=tab==='Glossary'?glossaryView:'other',view=x=>(x?.[visibleKey]||[]).filter(r=>visibleKey!=='other'||r.kind===tab||tab==='Resources'&&r.kind==='Projects');
   const before=view(previous),after=view(result),prior=new Set(before.slice(0,12).map(r=>r.id));
@@ -574,13 +574,13 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    if(glossaryView==='direct')renderTerritories();
    const items=result[glossaryView]||[],cls=glossaryView==='related'?'related':glossaryView==='ambiguous'?'weak':'';
    if(glossaryView==='direct'){
-    const focal=items.filter(r=>r.origin!=='page'),page=items.filter(r=>r.origin==='page');if(focal.length){label(manualQuery?'MATCHES':'IN FOCUS');chips(focal,cls);}if(page.length){label('ELSEWHERE ON PAGE · '+page.length);chips(page,cls);}
+    const focal=items.filter(r=>r.origin!=='page'),page=items.filter(r=>r.origin==='page');if(focal.length){label(manualQuery?'MATCHES':'IN FOCUS / NEARBY');chips(focal,cls);}if(page.length){label('ELSEWHERE ON PAGE · '+page.length);chips(page,cls);}
     const related=result.related.filter(r=>r.evidence!=='Same knowledge territory'),territory=result.related.filter(r=>r.evidence==='Same knowledge territory');if(related.length){label('RELATED CONCEPTS · '+related.length);chips(related.slice(0,manualQuery?30:12),'related');}if(manualQuery&&territory.length){label('EXPLORE KNOWLEDGE TERRITORY');chips(territory,'related');}
    }else if(items.length)chips(items,cls);
    if(glossaryView==='direct'){const sources=new Map();for(const r of [...items,...result.related])if(r.sources?.length&&!sources.has(r.repo+':'+r.path))sources.set(r.repo+':'+r.path,r);if(sources.size){const d=el('details');d.append(el('summary','Glossary survey sources · '+sources.size,'meta'));for(const r of sources.values()){d.append(el('div',fullSource(r),'label'));for(const source of r.sources){const name=typeof source==='string'?source:source.name||source.title||source.url||'Source';const u=typeof source==='string'?source:source.url;if(/^https?:\/\//.test(u||'')){const a=el('a',name,'source-link');a.href=u;a.target='_blank';a.rel='noopener noreferrer';d.append(a);}else d.append(el('div',name,'meta'));if(source.coverage)d.append(el('div',source.coverage,'meta'));}}body.append(d);}}
    if(!items.length&&!(glossaryView==='direct'&&(result.related.length||delegateActive.length)))empty(glossaryView==='direct'?'No vocabulary matches here.':glossaryView==='related'?'No strong related concepts here.':'No unresolved senses here.');
   }else{
-   const items=listForTab();label(tab.toUpperCase());if(items.length)rows(items.slice(0,35));else empty(questionBusy?'Loading question corpus…':tab==='Equations'?'No strongly relevant equations in this passage.':'No relevant indexed items.');
+   const items=listForTab();label(tab.toUpperCase());if(items.length){const limit=Math.min(items.length,otherLimit);rows(items.slice(0,limit));if(items.length>limit)body.append(button('Show '+Math.min(35,items.length-limit)+' more · '+(items.length-limit)+' remaining',()=>{if(draftOpen)return;otherLimit+=35;render();}));}else empty(questionBusy?'Loading question corpus…':tab==='Equations'?'No strongly relevant equations in this passage.':'No relevant indexed items.');
   }
  }
  async function showDetail(r,anchor=r.id){
