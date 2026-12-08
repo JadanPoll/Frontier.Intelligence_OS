@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.10
+// @version      0.1.11
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -145,7 +145,7 @@ const makeEngine=function engine(){
   const technicalWords=new Set(strong.flatMap(r=>[...bag(r.matched||r.label)]));
   const subjectWord=w=>w.replace(/^robotics?$/,'robot').replace(/([a-z]{4,})s$/,'$1');
   const headingWords=new Set([...heading].map(subjectWord));
-  const domainMatch=r=>{const ws=[...bag(r.domain)].map(subjectWord);return ws.length>0&&ws.every(w=>headingWords.has(w));};
+  const domainMatch=r=>{const domain=/^os$/i.test(r.domain)?'operating systems':r.domain;const ws=[...bag(domain)].map(subjectWord);return ws.length>0&&ws.every(w=>headingWords.has(w));};
   for(const id of candidates){
    if(direct.has(id))continue;const r=idx.byId.get(id);if(!r)continue;
    const o=overlap(r),rel=explicit.get(id)||0,d=domainScores.get(r.domain)||0, lw=[...bag(r.label)],labelHits=lw.filter(w=>all.has(w)),labelLocal=labelHits.filter(w=>local.has(w)||heading.has(w)).length;
@@ -182,7 +182,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.10',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.11',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -337,7 +337,9 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const visibleKey=tab==='Glossary'?glossaryView:'other',view=x=>(x?.[visibleKey]||[]).filter(r=>visibleKey!=='other'||r.kind===tab||tab==='Resources'&&r.kind==='Projects');
   const before=view(previous),after=view(result),prior=new Set(before.slice(0,12).map(r=>r.id));
   if(!detail&&before.length&&after.length&&after.slice(0,12).filter(r=>prior.has(r.id)).length<Math.min(before.length,after.length,12)*.25)body.scrollTop=0;
-  if(detail?.id!=='__report')render();
+  const fingerprint=items=>JSON.stringify(items.map(r=>[r.id,r.evidence,r.matched,r.contextHits]));
+  const changed=changedRoute||!previous||fingerprint(before)!==fingerprint(after)||tab==='Glossary'&&['direct','related','ambiguous'].some(k=>previous[k]?.length!==result[k]?.length);
+  if(detail?.id!=='__report'&&(force||changed))render();
   scanCount++;lastScanAt=Date.now();lastScanReason=reason;
   status(counts.terms+' terms · '+(result.domains[0]?.[0]||'no strong domain')+(privateState==='Connected'&&privateCount?'':' · FKEN '+privateState.toLowerCase())+(errors.length?' · '+errors.length+' warnings':'')+(storageError?' · storage warning':''));
  }
@@ -572,7 +574,7 @@ SOFTWARE.
  function startAmbient(){clearInterval(ambientTimer);ambientTimer=null;if(opened&&mode==='Ambient')ambientTimer=setInterval(()=>{if(expire()){scan(true);render();}if(!detail&&!draftOpen&&document.visibilityState==='visible'){ambientAt++;render();}},6500);}
  async function toggle(next=!opened){
   if(!next&&draftOpen&&!window.confirm('Discard unsaved note?'))return;
-  opened=next;panel.hidden=!opened;launch.hidden=opened;draftOpen=false;applyLayout();if(!opened){detail=null;inlineAnchor=null;clearInterval(ambientTimer);clearTimeout(timer);return;}
+  opened=next;panel.hidden=!opened;launch.hidden=opened;draftOpen=false;applyLayout();if(!opened){detail=null;inlineAnchor=null;clearInterval(ambientTimer);clearTimeout(timer);queuedAt=0;return;}
   await refreshPersonal();const wasConnected=validAuth();await readAuth();if(index)rebuild();controls();render();if(!ready||wasConnected!==!!validAuth()||validAuth()&&!privateCount||!validAuth()&&privateCount)await load();else scan(true);startAmbient();if(tab==='Questions')loadQuestions();
  }
  let queuedAt=0;
