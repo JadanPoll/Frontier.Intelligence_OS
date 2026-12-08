@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.19
+// @version      0.1.20
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -141,11 +141,11 @@ const makeEngine=function engine(){
     let key=ws.slice(i,i+n).join(' '), ms=idx.phrases.get(key);
     if(!ms&&key.length>4&&key.endsWith('s'))ms=idx.phrases.get(key.slice(0,-1));
     if(!ms)continue;
-    for(const m of ms){if(origin==='overview'&&(!titleAffinity(idx.byId.get(m.id).domain)||(n===1&&generic.has(key))))continue;const strength=(origin==='viewport'?8:origin==='title'?6:origin==='section'?4:origin==='overview'?0.5:2)+Math.min(5,n*1.5),old=direct.get(m.id);
+    for(const m of ms){if(origin==='overview'&&(!titleAffinity(idx.byId.get(m.id).domain)||(n===1&&generic.has(key))))continue;const strength=(origin==='viewport'||origin==='query'?8:origin==='title'?6:origin==='section'?4:origin==='overview'?0.5:2)+Math.min(5,n*1.5),old=direct.get(m.id);
      if(!old||strength>old.strength)direct.set(m.id,{...m,zone,origin,strength,n,key:norm(m.alias)});candidates.add(m.id);}
    }
   }
-  scan(ctx.local,2,'viewport');scan(ctx.title||ctx.heading,2,'title');if(ctx.section)scan(ctx.section,2,'section');scan(ctx.broad,1,'nearby');
+  scan(ctx.local,2,ctx.extraction==='manual search'?'query':'viewport');scan(ctx.title||ctx.heading,2,'title');if(ctx.section)scan(ctx.section,2,'section');scan(ctx.broad,1,'nearby');
   if([...direct.values()].filter(h=>h.origin==='viewport'&&displayable(idx.byId.get(h.id))).length<10)scan(ctx.overview||'',0,'overview');
   for(const [id,h] of direct){const r=idx.byId.get(id),amb=new Set((idx.phrases.get(h.key)||[]).map(m=>idx.byId.get(m.id).domain)).size>1;
    if(r.grade===0){if(h.origin!=='overview'){const nDomains=new Set((idx.phrases.get(h.key)||[]).map(m=>idx.byId.get(m.id).domain)).size;
@@ -167,9 +167,10 @@ const makeEngine=function engine(){
    const independent=o.matched.filter(w=>local.has(w)||heading.has(w)).length;
    const domainEvidence=d>0&&d>=top*.5&&(support.get(r.domain)||0)>=1.5;
    const affinity=titleAffinity(r.domain),genericMatch=h.n===1&&generic.has(h.key);
-   const weak=(amb||h.key.length<4||genericMatch)&&!independent&&!domainEvidence&&!affinity;
+   const explicitQuery=ctx.extraction==='manual search'&&norm(ctx.local)===h.key;
+   const weak=!explicitQuery&&(amb||h.key.length<4||genericMatch)&&!independent&&!domainEvidence&&!affinity;
    const components={phrase:h.strength,overlap:Math.min(8,o.score),domain:Math.min(5,d),title:affinity*4,favorite:favorite(r),genericPenalty:genericMatch?-5:0,gradePriority:gradePriority(r,true)};
-   const entry={...r,score:Object.values(components).reduce((a,b)=>a+b,0),evidence:h.zone===2?'Visible phrase':h.origin==='overview'?'Article overview phrase':'Nearby phrase',origin:h.origin,matched:h.alias,contextHits:o.matched,weak,why:{rule:weak?'Unresolved sense':'Exact term or alias',origin:h.origin,matched:h.alias,contextWords:o.matched,domainScore:d,titleAffinity:affinity,components}};
+   const entry={...r,score:Object.values(components).reduce((a,b)=>a+b,0),evidence:h.zone===2?'Visible phrase':h.origin==='overview'?'Article overview phrase':'Nearby phrase',origin:h.origin,matched:h.alias,contextHits:o.matched,weak,why:{rule:explicitQuery?'Exact search term or alias':weak?'Unresolved sense':'Exact term or alias',origin:h.origin,matched:h.alias,contextWords:o.matched,domainScore:d,titleAffinity:affinity,components}};
    if(weak){ambiguous.push(entry);continue;}hits.push(entry);
    if((h.zone===2||h.origin==='overview'&&affinity===1)&&!genericMatch)for(const rid of r.related||[]){explicit.set(rid,Math.max(explicit.get(rid)||0,entry.score*.42));if(!relationFrom.has(rid))relationFrom.set(rid,[]);relationFrom.get(rid).push(r.label);}
   }
@@ -223,7 +224,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.19',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.20',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
