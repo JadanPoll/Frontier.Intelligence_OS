@@ -6,13 +6,13 @@ AI Pill OS is an attempt to asymptotically collapse the distance between human i
 
 The ambition is not simply to make clicking faster, put an AI chatbot on every webpage, or maximize autonomous execution. It is to make intelligence and computational capabilities available at the point of intention, without requiring the human to constantly switch applications, reconstruct context, remember interface conventions, or manage the underlying machinery.
 
-## FKEN Neural Coactivation (v0.1.1)
+## FKEN Neural Coactivation (v0.1.3)
 
 [Install / update userscript](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Neural_Coactivation.user.js) · [Source](Neural_Coactivation.user.js) · [Design and validation](research/Neural_Coactivation.md)
 
-A purple, draggable FKEN pill turns the current reading viewport into a query against the persistent FKEN ecosystem. Direct vocabulary activation, associative activation and unresolved senses are distinct. Contextual mode follows reading; Ambient cycles through relevant items; Exploratory increases cross-domain associations. Equations, questions, projects and resources are additional views of the same context.
+A purple, draggable FKEN pill turns the current reading viewport into a query against the persistent FKEN ecosystem. Direct vocabulary activation, associative activation and unresolved senses are distinct. Contextual mode follows reading; the play and diamond toggles enable ambient cycling and exploratory associations. Drag the launcher or the expanded title bar. Equations, questions, projects and resources are additional views of the same context.
 
-Star an item to keep it accessible independently of the current page and give it a bounded ranking preference when relevant. Each item supports multiple individually titled notes. Local vocabulary captures participate in future matches. Favorites, notes and captures stay in cross-site userscript storage, not GitHub; export them from diagnostics. Refresh reloads the catalog and glossary files. No account token or inference API is required.
+Star an item to keep it accessible independently of the current page and give it a bounded ranking preference when relevant. Each item supports multiple individually titled notes. Local vocabulary captures participate in future matches. Favorites, notes and captures stay in cross-site userscript storage, not GitHub; export them from diagnostics. Public sources need no account token or inference API. For private FKEN.Ecosystem, open the pill on github.com, choose ⋯ → Connect private FKEN, and provide a fine-grained token restricted to that repository with Contents: read. The token is saved in userscript storage for at most seven days; GitHub controls its actual validity. Private source files are read directly through the authenticated API and are not written to the public catalog or persistent source cache. Favorites and notes remain local, including intentionally saved private-source items. Refresh and diagnostics live in ⋯.
 
 Initial retrieval is adapted from [Specification Problem Book's WikiMatcher](https://github.com/JadanPoll/Study.Specification_Problem_Book/blob/main/src/pbg_minimal/wikipedia.py). Safari live acceptance remains outstanding.
 
