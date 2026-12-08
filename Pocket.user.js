@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.72
+// @version      0.7.73
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -27,7 +27,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.72';
+  const VERSION='0.7.73';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1089,6 +1089,30 @@
     const item=line=>line.match(/^([ \t]*)([-+*]|\d{1,9}[.)])(?:[ \t]+(.*)|$)/);
     const rule=line=>/^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line);
     const table=(lines,i)=>i+1<lines.length&&lines[i].includes('|')&&lines[i+1].includes('|')&&cells(lines[i]).length>0&&cells(lines[i]).length===cells(lines[i+1]).length&&cells(lines[i+1]).every(x=>/^:?-{3,}:?$/.test(x));
+    // Older captures serialized a language header plus multiline inline CODE.
+    // Recover only a recognized language, a multiline body and a closing tick.
+    function legacyCodeAt(lines,i){
+      const open=lines[i].match(/^\s*(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)\s*(\x60{1,2})(?!\x60)(.*)$/i);
+      if(!open||open[2].includes('\x60'))return null;
+      const body=[open[2].replace(/^ /,'')];
+      const ticks=open[1];
+      for(let j=i+1;j<lines.length&&j<i+500;j++){
+        const line=lines[j];
+        if(fence(line)||heading(line))return null;
+        const trimmed=line.trimEnd();
+        if(trimmed.endsWith(ticks)&&!trimmed.endsWith('\x60'+ticks)){
+          const last=trimmed.slice(0,-ticks.length);
+          if(last.includes('\x60'))return null;
+          body.push(last);
+          if(!body[0].trim())body.shift();
+          if(!body.at(-1)?.trim())body.pop();
+          return {raw:body.join('\n'),end:j+1};
+        }
+        if(line.includes('\x60'))return null;
+        body.push(line);
+      }
+      return null;
+    }
     function displayAt(lines,i){
       const open=lines[i].match(/^\s*(\$\$|\\\[)(.*)$/);
       if(!open)return null;
@@ -1103,7 +1127,7 @@
     }
     function block(lines,parent,depth=0){
       if(depth>7){parent.append(lines.join('\n'));return;}
-      const starts=i=>fence(lines[i])||displayAt(lines,i)||heading(lines[i])||item(lines[i])||rule(lines[i])||/^\s{0,3}>/.test(lines[i])||table(lines,i);
+      const starts=i=>fence(lines[i])||legacyCodeAt(lines,i)||displayAt(lines,i)||heading(lines[i])||item(lines[i])||rule(lines[i])||/^\s{0,3}>/.test(lines[i])||table(lines,i);
       for(let i=0;i<lines.length;){
         const line=lines[i];if(!line.trim()){i++;continue;}
         const f=fence(line),h=heading(line);
@@ -1112,6 +1136,7 @@
           while(i<lines.length){const end=fence(lines[i]);if(end&&end[1][0]===f[1][0]&&end[1].length>=f[1].length&&!end[2].trim()){i++;break;}raw.push(lines[i++]);}
           el('code',el('pre',parent)).textContent=raw.join('\n');continue;
         }
+        const legacy=legacyCodeAt(lines,i);if(legacy){el('code',el('pre',parent)).textContent=legacy.raw;i=legacy.end;continue;}
         const equation=displayAt(lines,i);if(equation){math(parent,equation.tex,true,equation.original);i=equation.end;continue;}
         if(h){inline(el('h'+h[1].length,parent),h[2].replace(/\s+#+\s*$/,''));i++;continue;}
         if(rule(line)){el('hr',parent);i++;continue;}
