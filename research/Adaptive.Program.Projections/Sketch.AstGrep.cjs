@@ -3,7 +3,7 @@
 // Upstream: https://github.com/ast-grep/ast-grep (MIT).
 // Grammar packages: https://github.com/ast-grep/langs (ISC).
 const {parse,registerDynamicLanguage}=require('@ast-grep/napi');
-const c=require('@ast-grep/lang-c'),cpp=require('@ast-grep/lang-cpp');
+const c=require('@ast-grep/lang-c'),cpp=require('@ast-grep/lang-cpp'),ir=require('./Sketch.IR.cjs');
 registerDynamicLanguage({c:c.default||c,cpp:cpp.default||cpp});
 function lang(filename){return /\.(?:c|h)$/i.test(filename)?'c':'cpp';}
 function start(n){return n.range().start.line+1;}
@@ -65,9 +65,19 @@ function inspect(source,filename){
  }));
  const errorNodes=root.findAll({rule:{kind:'ERROR'}});
  return {functions:funcs,syntaxErrors:errorNodes.length,
-  query:pattern=>root.findAll(pattern).map(n=>({
-   text:n.text(),start:start(n),end:end(n)
-  }))};
+  query:pattern=>{
+   const direct=pattern?.directActions;
+   const matcher=direct?{rule:pattern.rule}:pattern;
+   const hits=root.findAll(matcher).filter(n=>{
+    if(!direct)return true;
+    // A native ast-grep rule selects the candidate. Its direct named AST
+    // children must exactly satisfy the source-backed oracle action order.
+    const structure=statement(n)[0],first=structure?.kind==='choice'?structure.children[0]:null;
+    const actual=first?.children.map(x=>ir.operation(x))||[];
+    return actual.length===direct.length&&actual.every((op,i)=>op===direct[i]);
+   });
+   return hits.map(n=>({text:n.text(),start:start(n),end:end(n)}));
+  }};
 }
 function functions(source,filename){return inspect(source,filename).functions;}
 function probe(source,filename,pattern){return inspect(source,filename).query(pattern);}

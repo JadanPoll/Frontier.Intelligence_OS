@@ -16,4 +16,4 @@ Where appropriate, add `astPatterns` as an array of ast-grep pattern strings or 
 
 An oracle without `astPatterns` continues to participate in the cheap shape-signature catalog. Keep source-pinned examples and check each query against them in `Sketch.AstGrep.test.cjs`. Reject patterns that only describe accidental adjacency.
 
-For annotated source, use a native object such as `{ "rule": { "pattern": { "context": "if ($COND) { $CALL($$$ARGS); return; }", "strictness": "relaxed" } } }`. Relaxed matching skips comments, **not additional named operations**. The negative contrast is tested in CI.
+For a source fragment containing comments and an indirect member call, the stored oracle uses native ast-grep `rule: {kind: 'if_statement', has: {kind: 'return_statement', stopBy: 'end'}}` and `directActions: ['call', 'exit.return']`. The upstream rule finds candidates; the ordered AST-child contract rejects nested or extra operations without inventing a text preprocessor. Tested on the pinned libuv callback/return snippet and a negative with a second call.

@@ -18,11 +18,16 @@
   "astPatterns": [
     {
       "rule": {
-        "pattern": {
-          "context": "if ($COND) { $OBJECT->$MEMBER($$$ARGS); return; }",
-          "strictness": "relaxed"
+        "kind": "if_statement",
+        "has": {
+          "kind": "return_statement",
+          "stopBy": "end"
         }
-      }
+      },
+      "directActions": [
+        "call",
+        "exit.return"
+      ]
     }
   ]
 }

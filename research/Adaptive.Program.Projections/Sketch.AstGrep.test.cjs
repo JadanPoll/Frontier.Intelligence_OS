@@ -43,7 +43,7 @@ for(const oracle of db.load().filter(x=>x.astPatterns?.length)){
  }
 }
 
-const relaxed=db.load().find(o=>o.id==='guard-call-return').astPatterns[0];
-assert.equal(ast.probe('void f(){if(ok){a(); b(); return;}}','test.c',relaxed).length,0,
- 'relaxed oracle must not silently ignore a second real call');
+const precise=db.load().find(o=>o.id==='guard-call-return').astPatterns[0];
+assert.equal(ast.probe('void f(){if(ok){a(); b(); return;}}','test.c',precise).length,0,
+ 'ordered AST oracle must reject an extra real call');
 console.log('Upstream Tree-sitter C/C++ parsing, normalized source witnesses, and structural metavariable query passed');
