@@ -66,12 +66,13 @@ IDs resolve through Corpus.index.json to the exact original source URLs. Example
 
 ## Next prototype order (provisional)
 
-- **Directly available authored diagrams:** surface source-backed ASCII comments as landmarks when reliably identified, without reconstructing or interpreting them. Investigate actual comment extraction before coding.
+All prototypes must generate their sketches from implementation evidence even when comments contain no drawings. The corpus informs design, not the runtime feature. ASCII-comment extraction is explicitly excluded. Prioritize broad, recurring code patterns over narrow diagram-specific heuristics.
+
 - **Explicit state transition inventory:** a narrow state-switch pattern, rows = from state, event/guard, assigned next state. Test across Linux and emulator source; preserve unknown/unchanged paths.
 - **Explicit memory/field/bit layout:** reuse current bitfield/table renderers for witnessed masks, shifts and offsets. Distinguish physical layout from a declared logical structure.
 - **Aligned repeated structures:** use source-token templates and measured variation for DMA/timer channels. Do not assume equivalence.
 - **Guarded convergence:** CPUUpdateTicks, alternative candidates and conditions; no unordered-minimum claim unless verified.
 - **Data and control transfer:** direct call/reference witnesses first, then richer data flow only with stronger analysis. The existing role filters can route attention, not authorize a sketch.
-- **Time, lifetime and geometry:** investigate independently; defer automatic synthesis until evidence supports it. Human-authored diagrams and actual traces may already be sufficient.
+- **Time, lifetime and geometry:** investigate independently; defer automatic synthesis until evidence supports it. Use authored diagrams as research references only; generate static constraints where witnessed and use actual traces only for explicitly runtime-dependent claims.
 
 Current engineering priority is a broad source-linked sketch catalog and discriminating examples, not a new parser/DSL or implementation of every shape. This folder remains part of Intelligence OS.
