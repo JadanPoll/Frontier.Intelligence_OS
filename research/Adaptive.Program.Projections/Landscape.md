@@ -101,3 +101,42 @@ No comment drawings used. Two new local projections reuse the existing structura
 The battle state machines are important near misses: source has more complex branches, state updates and preprocessing. Investigate these before broadening the recognizer. Do not measure effectiveness from recognition count alone. Convergence is a narrow but clear win on the motivating example; recurrence across other repositories remains unestablished. Eight additional simulated rendering/source checks pass, including clickable candidate line witnesses, reversible Structure mode and ambiguous guard rejection. Live Safari unverified. Commits: 63167f5612016574f2fe3aa7ef9a80d10d8ec227 and 4f31ce7daff24febc4bc5f021611209f15c90177.
 
 Next high-leverage family: aligned repeated structures (DMA/timer channel siblings) using a shared token skeleton plus exact variation and explicit structural exceptions. Explore compact aligned representations before adopting an algorithm; do not hide channel-specific behavior in a similarity score.
+
+
+## Breadth implementation pass — v0.4.64–66
+
+The goal of this pass is a working experimental landscape before pruning. All projections are generated from source tokens and structural witnesses; no comment diagrams, LLM calls or new dependencies. Existing flat glossary and Structure mode remain available.
+
+| Projection | Source contract | Actual motivating witness |
+|---|---|---|
+| Aligned variants | Three or more consecutive conditional siblings with numeric variation in the same guard shape. Ordered LCS alignment of witnessed operation labels and depth; exact differing numeric slots and unmatched rows retained. | VBA-M CPUCheckDMA: 4 variants, 58 aligned rows, 32 shared-shape rows; applyTimer: 4, 20, 8; CPULoop: 3, 27, 23. |
+| Register/array transfers | Switch with ordered simple path assignments, shared source expressions and optional preceding calls. Explicit destination cells; no inferred swap semantics. | CPUSwitchMode L2919; 6 grouped cases, 4 source columns, CPUSwap calls retained. |
+| Bit decoding | Three or more disjoint single-bit Boolean tests on the same named value, explicit polarity. | CPUUpdateFlags L2846 (6 fields), computeBgFetchMask L312 (4 fields). |
+| Repeated reads | Consecutive assignments to distinct or repeated named destinations from the identical call expression. Display separate calls in source order. | CPUReadState L1411 and L1647, 3 calls each. |
+| Mask sets | Three or more successive same-target and same-operator mask expressions. Retain exact masks and order. | xv6 virtio_disk_init L87, 8 cleared feature masks. |
+| Direct/shifted writes | Three or more adjacent pairs with the same exact input expression within each pair, second write shifts by the same literal amount. No physical address width inferred. | xv6 virtio_disk_init L134, 3 pairs of queue address writes. |
+| Transformation table | Repeated one-argument call expressions assigned to related explicit field/index paths. | Linux rtc-ds1307.c: 6 regions in read/set time and alarm routines; FireRed field_screen_effect.c: 1. |
+| Producer–consumer pairs | Consecutive assignment to a named temporary followed by a call taking that temporary (or its address) at a fixed argument position; factor common args. | FireRed CreateBoxMon L1838/L1847 and CreateBattleTowerMon L2007. |
+| Guarded exits | Three or more successive single-branch guards containing only an exit of the same kind. Preserve guard order and target. | xv6 walkaddr L131; VBA-M CPUIsGBAImage/CPUIsGBABios; FireRed GetBattleBGM and ShouldIgnoreDeoxysForm. |
+
+Numeric alignment is not semantic equivalence. Exact string literals are not replaced by numeric holes. Repeated numeric slots with identical value vectors share a single placeholder. Alignment has bounded input sizes, and recognition (including negative results) is memoized by the lifetime of each structural node array. Source order per variant is retained. Large comparison tables are an explicit UX experiment; they may prove worse than aligned deltas or flat glossary.
+
+### Integration sweep (v0.4.66)
+
+| File | Blob | Detected / parsed functions | Selected sequence sketches + transfer matrices |
+|---|---|---:|---:|
+| VBA-M src/core/gba/gba.cpp | 9d128b298eba6088f761cc195baa4e973247b1bd | 91 / 90 | 31 |
+| xv6 kernel/virtio_disk.c | 2a00dde115cbbf80bec6cecdf15c27070007893c | 7 / 7 | 3 |
+| xv6 kernel/vm.c | f50650b41622188f656f0680b1f1ec08d579365e | 20 / 20 | 2 |
+| FireRed src/pokemon.c | 66a5c3d233e8b1b85fe5045aeb6667332cd61d4c | 140 / 139 | 16 |
+| Linux drivers/rtc/rtc-ds1307.c | 8ab28cc2f1815d771fa5878cc207958c6a748ca0 | 58 / 58 | 6 |
+| FireRed src/field_screen_effect.c | af00120974fad2cf9a461c6b7c0094e61cad36e5 | 19 / 19 | 5 |
+| Total | | 335 / 333 | 63 |
+
+This sweep counts 26 selected regions of the nine new families and 37 selected older sequence regions; it excludes the other switch matrix, case-inventory and state-write recognizers. Not an exhaustive total of all displayed sketches. Recognition counts are not comprehension measurements. Nine new sketch families were individually exercised in the simulated rendering contract: rendered output, source-jump callback within the selected source region, and Structure-mode bypass; syntax and memoization checks also passed (11 checks). Source recognition verified in preceding v0.4.64 and v0.4.65 passes. Live Safari rendering and human comprehension untested in this pass.
+
+A simple adjacent-assignment lexical pipeline recognizer was tried but found no real witnesses in this integration corpus; not committed. Richer pipelines, general dependency graphs, lifetimes, runtime timing and geometric layouts remain research areas requiring stronger evidence, not features to claim from this sweep. Existing caller/callee navigation is not a resolved data-flow graph. No speculative comment-sketch extraction.
+
+Commits: c66c29461948f326ce0ad46dd909ee3cc412aefd (v0.4.64), b691b0d585cc338cd5788fe45193d39c2026c4b9 (v0.4.65), 9b8c4fb4aab938117d2c5ca6a8f49ebfb22e5fcc (v0.4.66).
+
+Next phase is actual reading and pruning: compare the same regions in flat, Structure, and Sketch views, inspect whether the new shape makes the relationship obvious, and retain the projections that earn screen space and maintenance cost. No separate repository.
