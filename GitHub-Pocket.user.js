@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.44
+// @version      0.4.45
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.44', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.45', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -714,13 +714,11 @@
       parens+=(part.match(/\(/g)||[]).length-(part.match(/\)/g)||[]).length;
     }return null;};
     if(swift){
-      const mods=/^(?:(?:@[A-Za-z_]\w*(?:\([^)]*\))?|(?:public|private|fileprivate|internal|package|open|final|static|class|override|required|convenience|mutating|nonmutating|nonisolated|isolated|distributed|indirect|dynamic|optional|lazy|weak|unowned)(?:\(set\))?)\s+)*/;
+      const mods=/^(?:(?:@[A-Za-z_]\w*(?:\([^)]*\))?|(?:public|private|fileprivate|internal|package|open|final|static|class(?=\s+(?:func|var|subscript)\b)|override|required|convenience|mutating|nonmutating|nonisolated|isolated|distributed|indirect|dynamic|optional|lazy|weak|unowned)(?:\(set\))?)\s+)*/;
       const decl=t=>t.trim().replace(mods,'');
       const stop=/^(?:@|(?:(?:public|private|fileprivate|internal|open|final|static|class|override|required|convenience|mutating|nonmutating)\s+)*(?:func|init|deinit|subscript|var|let|class|struct|enum|actor|protocol|extension)\b)/;
       for(let i=0;i<n;i++){
         const raw=code[i].trim();let t=decl(raw);
-        // 'class' is both a type keyword and a member modifier.
-        if(/^(?:(?:public|private|fileprivate|internal|open|final)\s+)*class\s+\w+/.test(raw)&&!/^class\s+(?:func|var|subscript)\b/.test(raw.replace(/^(?:(?:public|private|fileprivate|internal|open|final)\s+)*/,'')))t=raw.replace(/^(?:(?:public|private|fileprivate|internal|open|final)\s+)*/,'');
         let m=t.match(/^(class|struct|enum|actor|protocol|extension)\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/);
         if(m){const h=header(i,stop);if(h)put('type',m[2],i,h.end,{declaration:m[1]});continue;}
         m=t.match(/^func\s+([A-Za-z_]\w*)\s*(?:<|\()/)||t.match(/^(init|deinit|subscript)\b/);
@@ -802,7 +800,7 @@
    const t=code[i].trim();if(!t||special[i]||spans.some(x=>x.name&&x.kind==='function'&&x.start<=i&&x.end>=i))continue;
    const type=typeHead.test(t)||/^type\s+\w+\s+(?:struct|interface)\b/.test(t)||/^impl(?:\s|<)/.test(t);
    const explicit=/^(?:(?:export|default|async|pub(?:\([^)]*\))?|unsafe|const|extern|static|public|private|protected|final|override|virtual|inline)\s+)*(?:fn|func|function)\s+(?:\([^)]*\)\s*)?[A-Za-z_$][\w$]*/.test(t);
-   const cLike=/^(?:(?:[\w:<>*&~]+\s+)+)?(?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*\s*\(/.test(t)&&! /^(?:if|else|for|while|switch|catch|return|throw|assert|sizeof|match|with|do|new)\b/.test(t);
+   const cLike=(/^(?:(?:[\w:<>*&~]+\s+)+)?(?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*\s*\(/.test(t)||/\.mm$/i.test(path)&&/^[\w:<>]+(?:\s+[\w:<>]+)*\s*[*&]+\s*(?:[A-Za-z_]\w*::)*[A-Za-z_]\w*\s*\(/.test(t))&&! /^(?:if|else|for|while|switch|catch|return|throw|assert|sizeof|match|with|do|new)\b/.test(t);
    const arrow=/^(?:(?:export|default)\s+)*(?:const|let|var)\s+[\w$]+\s*=\s*(?:async\s+)?(?:\([^)]*\)|[\w$]+)\s*=>/.test(t);
    if(!type&&!explicit&&!arrow&&!cLike)continue;
    // Bare calls inside a body are not definitions: require a declaration-like header
@@ -1448,7 +1446,7 @@
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return /\.(?:swift|m|mm|h)$/i.test(path)?29:expertDomain(path)==='rtl'?28:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return /\.(?:swift|m|mm|h)$/i.test(path)?30:expertDomain(path)==='rtl'?28:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
