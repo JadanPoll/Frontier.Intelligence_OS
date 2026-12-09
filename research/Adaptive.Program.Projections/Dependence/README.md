@@ -15,3 +15,14 @@ docker run --rm -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" 
 The smoke test intentionally verifies **positive and negative** cases *and* checks that our old structural IR cannot distinguish them. Passing it establishes only that the *upstream dependency engine* can distinguish this small source-level contrast; it does not demonstrate general code understanding or an optimal Pocket visualization. Keep Joern optional and offline. Do not install its JVM dependencies into the Safari userscript or run it on every normal sketch scan.
 
 A separate GitHub Actions workflow validates the actual Joern execution, uploads inspectable raw evidence, and commits a small, validated JSON observation record (source-located paths). The bot's generated-only commit does not retrigger the workflow. Once stable, extend to source-pinned representative real functions, and only then connect dependency witnesses to oracles.
+
+## Use Joern's own normalized graph JSON
+
+Instead of writing a new graph exporter, the experiment also runs the upstream [`joern-slice` CLI](https://docs.joern.io/cpg-slicing/) in two modes:
+
+```sh
+joern-slice data-flow /app/source.c --slice-depth 12 -o /app/data-flow.json
+joern-slice usages /app/source.c -o /app/usages.json
+```
+
+`data-flow.json` supplies Joern-created nodes with `code`, `lineNumber`, `parentMethod`, `parentFile` and directed `edges`; `usages.json` contains parameter/local variable interaction slices. These are **real existing output formats** that Pocket can directly use when designing source-linked whiteboard views. The GitHub Actions artifact contains both raw files; the smaller validated `observed.json` is committed to the repository. The slicer may omit unsupported constructs or emit incomplete graphs; the upstream data-flow verdict remains separately validated.

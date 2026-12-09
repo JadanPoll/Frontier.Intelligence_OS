@@ -34,13 +34,24 @@ jobs:
             -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
             -w /app ghcr.io/joernio/joern:master \
             joern --script /app/Compare.sc --param inputPath=/app/source.c --param outFile=/app/observed.tsv
+      - name: Export native Joern data-flow and variable-usage slices
+        run: |
+          docker run --rm --memory=5g \
+            -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
+            -w /app ghcr.io/joernio/joern:master \
+            bash -lc 'joern-slice data-flow /app/source.c --slice-depth 12 -o /app/data-flow.json && joern-slice usages /app/source.c -o /app/usages.json'
+      - name: Check native Joern JSON output
+        run: node research/Adaptive.Program.Projections/Dependence/VerifySlice.cjs
       - name: Verify source-to-sink distinction
         run: node research/Adaptive.Program.Projections/Dependence/Verify.cjs
       - name: Upload evidence
         uses: actions/upload-artifact@v4
         with:
           name: joern-dependence-evidence
-          path: research/Adaptive.Program.Projections/Dependence/observed.*
+          path: |
+            research/Adaptive.Program.Projections/Dependence/observed.*
+            research/Adaptive.Program.Projections/Dependence/data-flow.json
+            research/Adaptive.Program.Projections/Dependence/usages.json
       - name: Persist verified Joern evidence
         run: |
           git add -- research/Adaptive.Program.Projections/Dependence/observed.json
