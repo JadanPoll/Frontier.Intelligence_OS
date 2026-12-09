@@ -39,7 +39,7 @@ jobs:
           docker run --rm --memory=5g \
             -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
             -w /app ghcr.io/joernio/joern:master \
-            bash -lc 'joern-slice data-flow /app/source.c --slice-depth 12 -o /app/data-flow.json && joern-slice usages /app/source.c -o /app/usages.json'
+            bash -lc 'test -f /app/workspace/pocket-dependence-probe/cpg.bin && joern-slice data-flow --slice-depth 12 -o /app/data-flow.json /app/workspace/pocket-dependence-probe/cpg.bin && joern-slice usages -o /app/usages.json /app/workspace/pocket-dependence-probe/cpg.bin'
       - name: Check native Joern JSON output
         run: node research/Adaptive.Program.Projections/Dependence/VerifySlice.cjs
       - name: Verify source-to-sink distinction

@@ -21,8 +21,8 @@ A separate GitHub Actions workflow validates the actual Joern execution, uploads
 Instead of writing a new graph exporter, the experiment also runs the upstream [`joern-slice` CLI](https://docs.joern.io/cpg-slicing/) in two modes:
 
 ```sh
-joern-slice data-flow /app/source.c --slice-depth 12 -o /app/data-flow.json
-joern-slice usages /app/source.c -o /app/usages.json
+joern-slice data-flow --slice-depth 12 -o /app/data-flow.json /app/workspace/pocket-dependence-probe/cpg.bin
+joern-slice usages -o /app/usages.json /app/workspace/pocket-dependence-probe/cpg.bin
 ```
 
-`data-flow.json` supplies Joern-created nodes with `code`, `lineNumber`, `parentMethod`, `parentFile` and directed `edges`; `usages.json` contains parameter/local variable interaction slices. These are **real existing output formats** that Pocket can directly use when designing source-linked whiteboard views. The GitHub Actions artifact contains both raw files; the smaller validated `observed.json` is committed to the repository. The slicer may omit unsupported constructs or emit incomplete graphs; the upstream data-flow verdict remains separately validated.
+The CPG is produced once by `Compare.sc`; both stock slicers reuse it instead of reparsing C code. `data-flow.json` supplies Joern-created nodes with `code`, `lineNumber`, `parentMethod`, `parentFile` and directed `edges`; `usages.json` contains parameter/local variable interaction slices. These are **real existing output formats** that Pocket can directly use when designing source-linked whiteboard views. The GitHub Actions artifact contains both raw files; the smaller validated `observed.json` is committed to the repository. The slicer may omit unsupported constructs or emit incomplete graphs; the upstream data-flow verdict remains separately validated.
