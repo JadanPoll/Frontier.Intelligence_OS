@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.55
+// @version      0.4.56
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.55', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.56', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -91,6 +91,9 @@
 .blocklet-tree .blocklet-factor{gap:3px;padding:3px}.blocklet-factor .blocklet-children{border:0;margin:0;padding:0}
 .blocklet-side .blocklet-label{font-size:12px;min-height:22px;padding:3px 5px;white-space:normal;text-align:left;overflow-wrap:anywhere;max-width:100%;display:inline-flex;gap:4px;border:1px solid var(--depth-edge);border-radius:5px;background:white;color:#344359}
 .blocklet-side .blocklet-fold,.blocklet-side .blocklet-more{font-size:11px;min-height:20px;padding:2px 4px;color:#657288}
+
+.blocklet-tree{touch-action:pan-y}.blocklet-tree[data-dragging=true]{opacity:.72;cursor:grabbing;user-select:none}
+.blocklet-matrix{max-width:100%;gap:3px}.blocklet-matrix-scroll{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}.blocklet-matrix table{border-collapse:collapse;font-size:11px;width:auto}.blocklet-matrix th,.blocklet-matrix td{padding:2px 3px;text-align:center;border:1px solid var(--depth-edge);white-space:nowrap}.blocklet-matrix th{font-weight:600}.blocklet-matrix td{color:#9ba5b0}.blocklet-matrix-legend{display:flex;flex-direction:column;gap:2px;max-width:100%;font-size:11px}.blocklet-matrix-legend>div{display:flex;gap:4px;align-items:flex-start;overflow-wrap:anywhere}.blocklet-matrix-legend strong{min-width:17px;text-align:center;border-radius:3px;background:#e6f3f0;padding:1px;color:#346e69}.blocklet-matrix [data-code="A"]{background:#e6f3f0!important;color:#346e69!important}.blocklet-matrix [data-code="B"]{background:#eee6f7!important;color:#6843a8!important}.blocklet-matrix [data-code="C"]{background:#faeedc!important;color:#98702f!important}.blocklet-matrix [data-code="D"]{background:#e3eaf5!important;color:#46638b!important}.blocklet-matrix .blocklet-cell{min-width:23px;justify-content:center}.blocklet-set{display:inline-flex;align-items:center;gap:1px}.blocklet-set button.blocklet-label{padding:2px 3px!important;min-height:18px!important}
 
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
@@ -2194,6 +2197,62 @@
     const start=gap?(gap[1]<a?Math.max(gap[0],gap[1]-size+1):gap[0]):dir<0?Math.max(scope.start,a-size):Math.min(Math.max(scope.start,scope.end-size+1),b+1);
     const lo=Math.max(scope.start,Math.min(scope.end,start));return [[lo,Math.min(scope.end,lo+size-1)]];
   }
+  // A decision matrix is a projection of witnessed guarded writes, not an
+  // evaluation of the program. Reject fall-through bodies and reordered axes.
+  function blockletMatrix(n){
+    if(n.kind!=='switch'||n.children.length<2)return null;
+    const rows=[],columns=[],pending=[];
+    let lhs='',op='';
+    for(const c of n.children){
+      if(c.kind!=='case')return null;
+      pending.push(c);
+      if(!c.children.length)continue;
+      const body=c.children,tail=body.at(-1);
+      if(tail.kind!=='exit'||tail.label!=='break')return null;
+      const cells=new Map();
+      for(const v of body.slice(0,-1)){
+        const b=v.kind==='choice'&&v.children.length===1?v.children[0]:null;
+        if(!b||b.kind!=='branch'||!/^if\s+\(/.test(b.label)||b.children.length!==1)return null;
+        const w=blockletWrite(b.children[0]);if(!w||lhs&&(w.lhs!==lhs||w.op!==op))return null;
+        lhs=w.lhs;op=w.op;const key=blockletFace(b).text;
+        if(cells.has(key))return null;
+        if(!columns.includes(key))columns.push(key);
+        cells.set(key,{...w,branch:b});
+      }
+      rows.push({labels:pending.splice(0),cells,tail});
+    }
+    if(pending.length||columns.length<2||rows.length<2||rows.reduce((n,r)=>n+r.cells.size,0)<4)return null;
+    // Do not silently discard ordering, even if the operator is commutative.
+    for(const r of rows){const order=[...r.cells.keys()].map(k=>columns.indexOf(k));if(order.some((v,i)=>i&&v<order[i-1]))return null;}
+    // A short cell key is backed by its exact observed expression. Normalize
+    // matching numeric identifier/argument suffixes only if they equal the
+    // guard's own numeric suffix. Keep all other characters unchanged.
+    const templates=new Map(),byExact=new Map();
+    for(const row of rows)for(const [key,w] of row.cells){
+      const suffix=key.match(/^[A-Za-z_]+(\d+)$/)?.[1];
+      let candidate=w.rhs;
+      if(suffix!==undefined){
+        candidate=candidate.replace(/\d+/g,(digits,offset,str)=>{
+          if(digits!==suffix)return digits;
+          const before=str[offset-1]||'',after=str[offset+digits.length]||'';
+          return /[A-Za-z_]/.test(before)&&/[A-Za-z_]/.test(after)||before==='('&&after===')'?'§':digits;
+        });
+      }
+      w.template=candidate;let g=templates.get(candidate);
+      if(!g)templates.set(candidate,g={members:[],keys:new Set()});g.members.push(w);g.keys.add(key);
+    }
+    const legend=[];
+    for(const row of rows)for(const [key,w] of row.cells){
+      const group=templates.get(w.template);
+      const pattern=group.keys.size>=2?w.template:w.rhs;
+      if(!byExact.has(pattern)){const code=String.fromCharCode(65+legend.length);byExact.set(pattern,code);legend.push({code,pattern});}
+      w.code=byExact.get(pattern);
+    }
+    if(legend.length>12)return null;
+    return {lhs,op,columns,rows,legend};
+  }
+  function blockletDragIntent(dx,dy){return Math.abs(dx)>=16&&Math.abs(dx)>1.45*Math.abs(dy);}
+  function blockletDropInside(x,y,rect){return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;}
   function blockletIntersects(node,ranges){return ranges.some(([a,b])=>node.start<=b&&node.end>=a);}
   function renderSource(){
  const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],roles=f.roles||[],lines=f.text.split('\n'),jump=f.jump,allGlossary=fileGlossary(f),domain=f.domain||'',functions=domain?f.scopes||[]:f.functions||f.structure||[];
@@ -2248,13 +2307,48 @@
  blockWhole.className='blocklet-whole';blockWhole.hidden=true;
  const blockPin=button('←',()=>{if(!activeScope)return;if(!blockletSide.hidden){closeBlockletSide();blockPin.setAttribute('aria-pressed','false');return;}paintPinned(activeScope);},'Send current function blocklets to directory pane');
  blockPin.className='blocklet-pin';blockPin.hidden=true;
- function paintPinned(u,subtree){
+ // Pointer capture starts only after a deliberate horizontal movement.
+ // A completed drag must not also activate the button it started on.
+ const dragSuppress=new WeakMap();
+ for(const surface of [local,blockletSide])surface.addEventListener('click',e=>{
+   const p=dragSuppress.get(surface);if(!p)return;dragSuppress.delete(surface);
+   if(Date.now()-p.time<500&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<35){e.preventDefault();e.stopImmediatePropagation();}
+ },true);
+ function wireBlockletDrag(tree,surface,onDrop,canStart){
+   let drag=null;
+   tree.addEventListener('pointerdown',e=>{
+     if(!e.isPrimary||e.button!==0||!canStart())return;
+     let top=e.target;while(top&&top.parentElement!==tree)top=top.parentElement;
+     drag={id:e.pointerId,x:e.clientX,y:e.clientY,root:top?._blockletRoot,active:false};
+   });
+   tree.addEventListener('pointermove',e=>{
+     if(!drag||e.pointerId!==drag.id)return;
+     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+     if(!drag.active&&blockletDragIntent(dx,dy)){drag.active=true;try{tree.setPointerCapture(e.pointerId);}catch{}tree.dataset.dragging='true';}
+     if(drag.active&&e.cancelable)e.preventDefault();
+   });
+   tree.addEventListener('pointercancel',()=>{drag=null;delete tree.dataset.dragging;});
+   tree.addEventListener('pointerup',e=>{
+     if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;delete tree.dataset.dragging;
+     const dx=e.clientX-d.x,dy=e.clientY-d.y;
+     if(!d.active&&!blockletDragIntent(dx,dy))return;
+     dragSuppress.set(surface,{time:Date.now(),x:e.clientX,y:e.clientY});
+     e.preventDefault();e.stopPropagation();onDrop(d,dx,dy,e);
+   });
+ }
+ function paintPinned(u,subtree,gap){
    let tree=blockletCache.get(u.start);if(!tree){tree=blockletTree(lines,u);blockletCache.set(u.start,tree);}if(tree.error)return;
-   const nodes=subtree?[subtree]:tree.children,expanded=new Map(),view=lastVisible.slice();
-   const bar=el('div',undefined,'blocklet-side-bar'),name=el('strong',subtree?blockletFace(subtree).text:u.name+'()'),target=el('div',undefined,'blocklet-side-scroll');
+   const nodes=Array.isArray(subtree)?subtree:subtree?[subtree]:tree.children,expanded=new Map();
+   const scope={start:nodes[0]?.start||u.start,end:nodes.at(-1)?.end||u.end};
+   let view=gap?blockletBrowseRange(scope,lastVisible,0,gap):lastVisible.filter(([a,b])=>a<=scope.end&&b>=scope.start).map(([a,b])=>[Math.max(a,scope.start),Math.min(b,scope.end)]);
+   if(!view.length)view=[[scope.start,Math.min(scope.end,scope.start+19)]];
+   const bar=el('div',undefined,'blocklet-side-bar'),name=el('strong',subtree?nodes.length===1?blockletFace(nodes[0]).text:u.name+'() · selection':u.name+'()'),target=el('div',undefined,'blocklet-side-scroll');
    const close=()=>{closeBlockletSide();blockPin.setAttribute('aria-pressed','false');};
    bar.append(name,button('×',close,'Restore directory pane'));blockletSide.replaceChildren(bar,target);blockletSide.hidden=false;nav.classList.add('blocklet-pinned');blockPin.setAttribute('aria-pressed','true');
-   function redraw(){const y=target.scrollTop;target.replaceChildren(buildBlockletView(u,nodes,view,expanded,true,redraw,null,true));target.scrollTop=y;}
+   function browse(dir,gap){view=blockletBrowseRange(scope,view,dir,gap);expanded.clear();redraw();target.scrollTop=0;}
+   function redraw(){const y=target.scrollTop,tree=buildBlockletView(u,nodes,view,expanded,true,redraw,browse,true);
+     wireBlockletDrag(tree,blockletSide,(d,dx)=>{if(Math.abs(dx)>45&&tree.querySelector('.blocklet-gap,.blocklet-fold[aria-expanded="false"]'))browse(dx<0?1:-1);},()=>!!tree.querySelector('.blocklet-gap,.blocklet-fold[aria-expanded="false"]'));
+     target.replaceChildren(tree);target.scrollTop=y;}
    redraw();
  }
  function blockletMode(){return canBlocklets&&blockletsEnabled&&!refLens&&!selectedCue&&!expandedCondition;}
@@ -2266,19 +2360,12 @@
    let tree=blockletCache.get(u.start);if(!tree){tree=blockletTree(lines,u);blockletCache.set(u.start,tree);}
    if(tree.error){blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
    let expanded=blockletExpanded.get(u.start);if(!expanded){expanded=new Map();blockletExpanded.set(u.start,expanded);}
-   const view=expanded.get('root:browse')||lastVisible,all=!!expanded.get('root:all'),manual=expanded.has('root:browse');
-   const sig='blocklets:'+u.start+'|'+(manual?'manual:':'')+view.map(r=>r.join(':')).join(',')+'|'+all;if(sig===localSignature)return true;localSignature=sig;
+   const view=lastVisible,all=!!expanded.get('root:all');
+   const sig='blocklets:'+u.start+'|'+view.map(r=>r.join(':')).join(',')+'|'+all;if(sig===localSignature)return true;localSignature=sig;
    const redraw=()=>{localSignature='';paintBlocklets(u);};
-   function browse(dir,gap){
-     expanded.set('root:all',false);expanded.set('root:browse',blockletBrowseRange(u,view,dir,gap));
-     for(const k of [...expanded.keys()])if(k!=='root:browse'&&k!=='root:all')expanded.delete(k);
-     redraw();local.scrollTop=0;
-   }
-   blockWhole.textContent=manual?'Follow source':all?'Viewport':'Whole function';blockWhole.setAttribute('aria-pressed',String(all||manual));
-   const treeBox=buildBlockletView(u,tree.children,view,expanded,all,redraw,browse,false);
-   if(manual){const bar=el('div',undefined,'blocklet-browse');bar.append(button('‹',()=>browse(-1),'Previous blocklet window'),el('span','L'+view[0][0]+'–'+view.at(-1)[1]),button('›',()=>browse(1),'Next blocklet window'));treeBox.prepend(bar);}
-   let touch=null;treeBox.addEventListener('touchstart',e=>{if(e.touches.length===1)touch=[e.touches[0].clientX,e.touches[0].clientY];},{passive:true});
-   treeBox.addEventListener('touchend',e=>{if(!touch||!e.changedTouches.length)return;const t=e.changedTouches[0],dx=t.clientX-touch[0],dy=t.clientY-touch[1];touch=null;if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy))browse(dx<0?1:-1);},{passive:true});
+   blockWhole.textContent=all?'Viewport':'Whole function';blockWhole.setAttribute('aria-pressed',String(all));
+   const treeBox=buildBlockletView(u,tree.children,view,expanded,all,redraw,null,false);
+   wireBlockletDrag(treeBox,local,(d,dx,dy,e)=>{if(dx< -45&&blockletDropInside(e.clientX,e.clientY,nav.getBoundingClientRect()))paintPinned(u,d.root);},()=>true);
    const scroll=local.scrollTop;local.replaceChildren(treeBox);local.scrollTop=scroll;return true;
  }
  function buildBlockletView(u,roots,view,expanded,all,redraw,browse,pinned){
@@ -2286,6 +2373,21 @@
    function jump(n){jumpTo(n.start,n.raw||n.label,{start:n.start,end:n.end});}
    function depthAccent(e,depth){e.dataset.depth=String(depth%5);}
    function chip(text,n,cls){const b=button(text,()=>jump(n),'Source · L'+n.start+'–'+n.end+' · '+n.label);b.className=cls;return b;}
+   function compactMatrix(n,m,depth){
+     const box=el('div',undefined,'blocklet-node blocklet-factor blocklet-matrix');depthAccent(box,depth);
+     box.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span',m.lhs+' '+m.op+' · when column condition holds','blocklet-shared'));
+     const sc=el('div',undefined,'blocklet-matrix-scroll'),t=el('table'),head=el('tr');head.append(el('th','Case'));
+     for(const k of m.columns)head.append(el('th',k));t.append(head);
+     for(const r of m.rows){
+       const tr=el('tr'),th=el('th'),labels=r.labels.map(x=>blockletFace(x).text);
+       // A set is explicitly a set of consecutive labels sharing one body.
+       if(labels.length>1){const set=el('span',undefined,'blocklet-set');set.append(el('span','{'));for(const [i,c] of r.labels.entries()){if(i)set.append(el('span',','));set.append(chip(labels[i],c,'blocklet-label'));}set.append(el('span','}'));th.append(set);}
+       else th.append(chip(labels[0],r.labels[0],'blocklet-label'));tr.append(th);
+       for(const key of m.columns){const td=el('td'),w=r.cells.get(key);if(w){const b=chip(w.code,w.node,'blocklet-label blocklet-cell');b.title=key+' → '+w.node.label+' · L'+w.node.start;b.dataset.code=w.code;td.append(b);}else td.textContent='—';tr.append(td);}t.append(tr);
+     }
+     sc.append(t);box.append(sc);
+     const legend=el('div',undefined,'blocklet-matrix-legend');for(const x of m.legend){const item=el('div');const code=el('strong',x.code);code.dataset.code=x.code;item.append(code,el('span',x.pattern.replaceAll('§','N')));legend.append(item);}box.append(legend,el('span','N = numeric suffix of condition · — = no listed write · cases end in break','blocklet-shared'));return box;
+   }
    function compactTable(n,table,depth){
      const box=el('div',undefined,'blocklet-node blocklet-factor');depthAccent(box,depth);
      box.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span',table.lhs+' = '+table.receiver,'blocklet-shared'));
@@ -2299,8 +2401,11 @@
      for(const r of run){const c=el('div',undefined,'blocklet-delta');depthAccent(c,depth+1);c.append(chip('◇ '+r.key,r.branch,'blocklet-label'),chip(r.rhs,r.node,'blocklet-label'));row.append(c);}
      box.append(row);return box;
    }
-   function node(n,depth){
-     if(n.kind==='choice'){if(n.children.length===1)return node(n.children[0],depth);const box=el('div',undefined,'blocklet-choice');depthAccent(box,depth);for(const b of n.children)box.append(node(b,depth));return box;}
+   function node(n,depth,root=n){
+     if(n.kind==='choice'){if(n.children.length===1)return node(n.children[0],depth,root);const box=el('div',undefined,'blocklet-choice');depthAccent(box,depth);for(const b of n.children)box.append(node(b,depth,root));return box;}
+     const matrix=blockletMatrix(n);if(matrix&&!expanded.get(n.id+':raw')){
+       const box=compactMatrix(n,matrix,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
+     }
      const table=blockletSwitchTable(n);if(table&&!expanded.get(n.id+':raw')){
        const box=compactTable(n,table,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
      }
@@ -2312,19 +2417,18 @@
      if(has){
        const state=expanded.get(n.id),open=state===undefined?(hits(n)||n.kind==='call'):state;
        const toggle=button(open?'▾':'▸ '+n.children.length,()=>{expanded.set(n.id,!open);redraw();},open?'Collapse nested blocklets':'Expand '+n.children.length+' nested blocklets');toggle.className='blocklet-fold';toggle.setAttribute('aria-expanded',String(open));h.prepend(toggle);
-       if(open){const inner=el('div',undefined,'blocklet-children');container.append(inner);children(inner,n.children,state===true||n.kind==='call',n.id,depth+1);}
-       if(!pinned&&open&&/^(?:branch|loop|switch|case|scope)$/.test(n.kind)){const send=button('←',()=>paintPinned(u,n),'Send this scope to directory pane');send.className='blocklet-send';h.append(send);}
+       if(open){const inner=el('div',undefined,'blocklet-children');container.append(inner);children(inner,n.children,state===true||n.kind==='call',n.id,depth+1,root);}
      }return container;
    }
-   function children(parent,ns,showAll,id,depth){
+   function children(parent,ns,showAll,id,depth,root=null){
      const selected=showAll||expanded.get(id+':all')?ns:ns.filter(hits),set=new Set(selected);let skipped=[];
-     function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else{expanded.set(id+':all',true);redraw();}},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';parent.append(b);skipped=[];}
+     function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else paintPinned(u,root,gap);},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';if(parent===treeBox)b._blockletRoot=skipped.slice();parent.append(b);skipped=[];}
      for(let i=0;i<ns.length;i++){
        const n=ns[i];if(!set.has(n)){skipped.push(n);continue;}flush();
        const run=blockletGuardRun(ns,i);
        if(run&&run.every((_,j)=>set.has(ns[i+j]))&&!expanded.get(id+':raw:'+i)){
-         const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);parent.append(box);i+=run.length-1;
-       }else parent.append(node(n,depth));
+         const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);if(parent===treeBox)box._blockletRoot=ns.slice(i,i+run.length);parent.append(box);i+=run.length-1;
+       }else{const rendered=node(n,depth,root||n);if(parent===treeBox)rendered._blockletRoot=n;parent.append(rendered);}
      }flush();
    }
    children(treeBox,roots,all,'root',0);return treeBox;
