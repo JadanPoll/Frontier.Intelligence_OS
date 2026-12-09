@@ -106,3 +106,19 @@ Priority next: mine and classify real human-authored examples before further spe
 Live Safari observation: in the second CPUWriteState overload, the ordered table of seven memory-region serialization calls communicates the stable context; the adjacent EEPROM, flash, sound and other call cards communicate changing local progression. The table disappearing as the source scrolls is a perceptual regression, not a parsing problem.
 
 Separate stable investigative landmarks from transient viewport activation. v0.4.61 retains an encountered top-level repeated-call table (at least four calls and two varying argument positions) in a left lane while updating the context on its right. The table is explicitly labeled as earlier/in view, can be dismissed or dragged to the directory pane, and clears when leaving its function or scrolling back before it. Another encountered qualifying table can replace it. Whole-function mode retains its usual layout. This is a witnessed landmark policy, not a proven data-dependency claim. The nine checks exercised actual CPUWriteState lines 1521–1527, persistence, reverse navigation, dismissal, unique table rendering, adjacent call cards and drag ownership; live Safari layout still needs verification. Commit 6a18d874768e3705110acb1b12c2058590539735.
+
+### Independent production-code benchmark
+
+[Benchmark.cjs](Benchmark.cjs) evaluates the actual Pocket function detector, structural parser and current recognizers on 12 immutable public C/C++ Git blobs spanning virtual machines, compression, HTTP, event loops, RTOS scheduling, servers, formatting, XML, serialization, testing, compiler utilities and graphics. The dataset list is [Benchmark.sources.json](Benchmark.sources.json).
+
+Run from the Intelligence OS repository root:
+
+```sh
+node research/Adaptive.Program.Projections/Benchmark.cjs
+node research/Adaptive.Program.Projections/Benchmark.cjs --json
+node research/Adaptive.Program.Projections/Benchmark.cjs --all
+```
+
+No package installation required (Node 18+). The first run fetches the exact public Git blobs and verifies SHA-1; subsequent runs reuse the ignored \`.cache/\` directory. GitHub's unauthenticated API limits apply on cold runs; \`GITHUB_TOKEN\` is optional. The sample is deterministic, capped at 30 detected functions per file by default. \`--all\` scans all detected functions. Baseline details and limitations appear in [Landscape.md](Landscape.md).
+
+**Do not read the hit rate as "percentage of code understood":** raw source and structural Blocklets remain available even if no specialized sketch is selected. This benchmark measures recognition and parser failure on varied production code; assessing human comprehension requires actual reading trials. Function detection itself may miss valid C++ forms, so the denominator is *detected functions*, not all real definitions.

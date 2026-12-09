@@ -159,3 +159,25 @@ A simulated end-to-end check compiled the full userscript; parsed the FireRed sn
 - **Landmark breadth:** consider aligned variant matrices and bitfields, but keep stable context based on observed investigative relevance, not a broad size threshold. A lexical def-use chain is promising as a distinct geometry, provided shadowing, aliasing, macros and intervening writes are explicitly handled or rejected.
 
 Do not generalize or delete these experimental mechanisms solely on architectural aesthetics. Next practical check: actual Safari reading across Sketch, Structure and flat views, alongside measured parser failures and recognizer collisions.
+
+## Independent production-code benchmark — initial v0.4.67 baseline
+
+The deterministic 30-functions-per-file sample spans 12 independent upstream repositories (six C and six C++) and 12 pinned Git blobs, recorded in [Benchmark.sources.json](Benchmark.sources.json). The Node-only [Benchmark.cjs](Benchmark.cjs) dynamically extracts the exact recognizers, parser and function detector from the current \`GitHub-Pocket.user.js\`; it does not recreate the algorithms for the benchmark. A comparable connector-backed pass with those same functions established these results:
+
+| Observation | Count |
+|---|---:|
+| Functions found by Pocket's current detector across 12 files | 1,349 |
+| Functions sampled, equal maximum 30 per file | 347 |
+| Functions structurally parsed | 341 |
+| Functions with one or more specialized sketch recognitions | 11 |
+| Structural parses rejected | 6 |
+
+**Structural motif presence among 341 parsed functions** (not exclusive, and not indicators of comprehension): calls 296, assignments 240, exits 232, conditional constructs 213, loops 67, preprocessor 35, switches 10. The compact-recognizer count is strikingly low (11/341) outside the original GBA/pokefirered/xv6 sources. That is not automatically a bad outcome: many ordinary functions do not warrant a compressed table, and the source and structural blocklets still render. The key question becomes which important cross-domain *questions* the current representation fails to answer, not how to push hit count toward 80%.
+
+Observed failures include zlib's \`inflateInit2_\` and \`inflate\`, Lua's \`luaV_execute\`, libuv's \`uv__read\`, and FreeRTOS \`prvYieldForTask\` and \`xTaskIncrementTick\`. Diagnose their macro/preprocessor/nesting boundaries before adding parser recovery. No recovery rule was committed from this census.
+
+### Next controlled investigation
+
+The first missing broad *candidate* is guarded error handling, cleanup, and local producer/use chains; the corpus shows many conditionals, exits, and calls, but that by itself does not justify a visual graph. Compare representative real functions in the flat, Structure and Sketch interfaces first. Existing pure repetition sketches can be a poor fit for code whose meaningful structure is an error path or dependent sequence. Prioritize semantic clarity and source evidence over visual compression ratio.
+
+**Measurement limitations:** the per-file cap gives sectors equal influence rather than measuring population frequency; the detector can miss valid C++ bodies, especially complex inline/template cases; sample functions are deterministic but not a statistically representative industry sample. Source pinning prevents upstream movement from silently changing the comparison. Library/specialized headers may overrepresent abstraction code. No claim of "80% of C/C++" is justified, and no Safari comprehension comparison has yet been conducted. Use Tree-sitter C/C++ grammar corpora separately for edge-syntax stress, and larger real-function corpora only after this small testbed exposes a material decision.
