@@ -23,6 +23,21 @@ for(const oracle of db.load().filter(x=>x.astPatterns?.length)){
  const code='int oracle(){\n'+oracle.examples[0].snippet+'\nreturn 0;\n}';
  for(const pattern of oracle.astPatterns){
   const matches=ast.probe(code,oracle.examples[0].path,pattern);
+  if(!matches.length){
+   const variants=[
+    'if ($COND) { $OBJECT->$MEMBER($$ARGS); return; }',
+    'if ($COND) { $CALL($$ARGS); return; }',
+    'if ($COND) { $$STATEMENTS }',
+    'if ($COND) return;',
+    'stream->read_cb($$ARGS)',
+    'return;'
+   ];
+   console.log('Oracle query debug',oracle.id,
+    variants.map(p=>({pattern:p,matches:ast.probe(code,oracle.examples[0].path,p).length})));
+   const api=require('@ast-grep/napi'),tree=api.parse(ast.lang(oracle.examples[0].path),code).root();
+   console.log('AST branches',tree.findAll({rule:{kind:'if_statement'}})
+    .map(n=>({text:n.text(),children:n.namedChildren().map(c=>({kind:c.kind(),text:c.text().slice(0,110)}))})));
+  }
   assert(matches.length>0,oracle.id+' ast-grep query did not match its real pinned source witness');
   assert(matches.some(m=>m.text.includes('if')),oracle.id+' lacks anchored conditional');
  }

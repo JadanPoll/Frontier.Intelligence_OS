@@ -19,7 +19,7 @@
     {
       "rule": {
         "pattern": {
-          "context": "if ($COND) { $CALL($$$ARGS); return; }",
+          "context": "if ($COND) { $OBJECT->$MEMBER($$$ARGS); return; }",
           "strictness": "relaxed"
         }
       }
