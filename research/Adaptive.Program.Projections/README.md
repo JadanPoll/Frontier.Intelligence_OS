@@ -8,6 +8,12 @@ Reverse-engineer the economical visual representations an engineer would spontan
 
 This investigation lives inside Intelligence OS, not in a standalone repository. Its scope is a focused program-comprehension capability, not an entire STEM domain. Pocket is the practical testbed; the research is independently navigable here.
 
+### Capability boundary: generate, do not retrieve
+
+Human-authored sketches are research references and evaluation examples, never a prerequisite for generating a sketch in Pocket. The target is arbitrary uncommented implementation code. Derive projections from witnessed source relationships; use the corpus to discover representation families and compare their usefulness, not to surface existing comment drawings. The corpus is selected for the presence of diagrams and cannot establish their prevalence in ordinary source.
+
+Do not build ASCII-comment discovery/rendering machinery: it adds an unrelated capability whose utility depends on authors having already done the work. Validate recognizers on real code with comments masked, including independent projects and near misses. Prefer broadly reusable structural mechanisms and explicit fallback over speculative semantic inference. Generate schematic relationships when statically justified; do not invent runtime traces or physical layouts.
+
 ### Empirical foundation and reusable implementations
 
 | Reference | What it actually establishes | Opportunity for this project |
