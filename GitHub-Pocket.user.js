@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.48
+// @version      0.4.49
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.48', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.49', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -1904,7 +1904,10 @@
  for(const d of associations.dispatch){const u=ownerByName.get(d.owner);if(u&&d.line>=u.start&&d.line<=u.end)cueMap.get(u.start)?.push({kind:'dispatch',raw:d.table,hits:[d.line],writes:[]});}
  const guardOrdinals=new Map(),guardOffsets=[0];for(const line of lines)guardOffsets.push(guardOffsets.at(-1)+line.length+1);
  for(const g of associations.guards){const ordinal=guardOrdinals.get(g.line)||0;guardOrdinals.set(g.line,ordinal+1);const u=ownerByName.get(g.owner);if(u&&g.line>=u.start&&g.line<=u.end){const detail=conditionSource(lines,g.line,ordinal,f.text,guardOffsets[g.line-1]);cueMap.get(u.start)?.push({kind:'guard',raw:g.condition,fullCondition:detail?.condition||g.condition,following:detail?.following||'',hits:[g.line],writes:[]});}}
- const logicalDirectives=directiveGroups(f),configSymbols=configurationSymbols(f,logicalDirectives),sourceRows=()=>sourceIndexRows(f,keys,functions,containers,configSymbols,logicalDirectives);
+ const logicalDirectives=directiveGroups(f),configSymbols=configurationSymbols(f,logicalDirectives);
+ const lexicalRows=()=>glossary.map(t=>({kind:'lexical',name:t.raw||t.label,start:t.line,end:t.line,detail:'Lexical witness',original:t}));
+ let indexRowsKey=null,indexRowsCache=[];
+ function sourceRows(){const key=keys.slice().sort().join('|');if(indexRowsKey!==key){indexRowsKey=key;indexRowsCache=domain&&!keys.length?lexicalRows():sourceIndexRows(f,keys,functions,containers,configSymbols,logicalDirectives);if(!indexRowsCache.length&&!keys.length)indexRowsCache=lexicalRows();}return indexRowsCache;}
  const boundaries=new Set([0,lines.length]),nodes=new Map(),chunks=[],termButtons=[],legendButtons=[],keys=f.focusKinds||(f.focusKinds=[]);
  if(f.focusFold===undefined)f.focusFold=true;
  const jumpLine=jump?Math.max(1,Math.min(lines.length,jump.line||1)):null;
@@ -1945,11 +1948,12 @@
      if(!same)jumpTo(row.start,row.name,{start:row.start,end:row.end});
      return;
    }
+   if(domain==='rtl'&&row.original?.key){rtlSelected=row.original;refLens=true;localSignature='';update();return;}
    jumpTo(row.start,row.name,{start:row.start,end:row.end});
  }
  function showFileIndex(){
    const overlay=el('div',undefined,'report file-index-dialog'),head=el('div',undefined,'note-header'),search=el('input',undefined,'saved-search'),list=el('div',undefined,'saved-list'),summary=el('div',undefined,'small'),items=sourceRows();
-   const rows=items.length?items:glossary.map(t=>({kind:'lexical',name:t.raw||t.label,start:t.line,end:t.line,detail:'Lexical witness'}));
+   const rows=items;
    search.type='search';search.placeholder='Find a function, condition, or structure';search.setAttribute('aria-label',search.placeholder);
    head.append(el('span','File index · '+f.entry.path.split('/').at(-1)),button('×',()=>overlay.remove(),'Close file index'));
    function render(){
@@ -1963,10 +1967,10 @@
  }
  function paintTop(){
    const items=sourceRows();topItems.replaceChildren();termButtons.length=0;
-   const fallback=!items.length&&!keys.length?glossary.map(t=>({kind:'lexical',name:t.raw||t.label,start:t.line,end:t.line,detail:'Lexical witness',original:t})):[],all=items.length?items:fallback;
+   const all=items;
    // Short preview; complete searchable index one tap away. Filtered items are
    // declaration witnesses in source order, not a global lexical ranking.
-   const preview=all.filter(x=>x.kind==='config').length?all.filter(x=>x.kind==='config').slice(0,16):all.slice(0,8);
+   const configs=all.filter(x=>x.kind==='config'),others=all.filter(x=>x.kind!=='config');const preview=configs.length?configs.slice(0,16).concat(keys.length>1?others.slice(0,4):[]):all.slice(0,domain&&!keys.length?18:8);
    openIndex.textContent='☷ '+all.length;openIndex.title='Browse all '+all.length+' matching entries';
    openIndex.hidden=!all.length;
    for(const row of preview){
