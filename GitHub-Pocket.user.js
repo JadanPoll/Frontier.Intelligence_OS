@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.60
+// @version      0.4.61
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.60', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.61', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -98,6 +98,12 @@
 .blocklet-bit-strip{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;align-items:stretch}.blocklet-bit-field{display:flex;flex-direction:column;min-width:25px;gap:2px;padding:3px;border:1px solid var(--depth-edge);border-radius:4px;background:#fff;text-align:center;font-size:11px}.blocklet-bit-field[data-zero=true]{background:#edf0f4;color:#84909d}.blocklet-matrix [data-code=neutral]{background:#f0f2f5!important;color:#77818e!important}.blocklet-matrix th{max-width:150px;overflow-wrap:anywhere;white-space:normal}
 
 .blocklet-case-index{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;align-items:center}.blocklet-case-entry{display:flex;flex-direction:column;gap:2px;border-left:2px solid var(--depth-ink);padding:2px 3px;background:#fff;border-radius:4px;max-width:100%}.blocklet-case-entry .blocklet-children{padding:0;margin:0;border:0}.blocklet-case-witness{font-size:10px;color:#667487;overflow-wrap:anywhere}
+
+.beacon-footer .blocklet-tree.blocklet-anchored{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:start;gap:6px;height:100%;max-height:100%;overflow:hidden;padding-bottom:2px}
+.blocklet-anchor{min-width:0;max-width:min(46vw,340px);max-height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px}
+.blocklet-anchor-bar{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#637eaa;padding:0 2px}
+.beacon-footer .blocklet-anchor-bar button{font-size:12px!important;min-height:18px!important;padding:0 4px!important;line-height:1}
+.blocklet-current-lane{min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;align-items:center;padding:2px}
 
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
@@ -2391,6 +2397,30 @@
     return rows;
   }
   function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
+  // A landmark is a witnessed, substantial table previously encountered in
+  // this function, not an inferred data/control dependency.
+  function blockletLandmark(roots,view,prior,dismissed){
+    if(!view.length)return null;
+    const lo=view[0][0],hi=view.at(-1)[1];
+    const runs=[];
+    for(let i=0;i<roots.length;i++){
+      const m=blockletSequenceSketch(roots,i);
+      if(!m)continue;
+      if(m.kind==='calls'&&m.nodes.length>=4&&m.vary.length>=2){
+        const start=m.nodes[0].start,end=m.nodes.at(-1).end;
+        const id=m.nodes[0].id;
+        if(!dismissed.has(id)&&m.nodes.some(n=>blockletIntersects(n,view)))runs.push({...m,start,end,id});
+      }
+      i+=m.nodes.length-1;
+    }
+    if(prior&&prior.start<=hi&&!dismissed.has(prior.id)){
+      // Keep the existing spatial reference while it intersects the viewport.
+      if(prior.end>=lo)return prior;
+      // Replace only when another substantial table is actually encountered.
+      return runs.find(m=>m.start>prior.end)||prior;
+    }
+    return runs[0]||null;
+  }
   function blockletDragIntent(dx,dy){return Math.abs(dx)>=16&&Math.abs(dx)>1.45*Math.abs(dy);}
   function blockletDropInside(x,y,rect){return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;}
   function blockletIntersects(node,ranges){return ranges.some(([a,b])=>node.start<=b&&node.end>=a);}
@@ -2437,6 +2467,7 @@
  const footerScope=button('',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');footerScope.className='footer-scope';footerScope.hidden=true;
  let rtlSelected=null,expandedCondition=null;
  const canBlocklets=!domain&&blockletSupported(f.entry.path)&&functions.length>0,blockletCache=new Map(),blockletExpanded=new Map();
+ let landmarkScope=null,landmark=null,landmarkDismissed=new Set();
  const blockToggle=button('▤',()=>{
    blockletsEnabled=!blockletsEnabled;
    try{localStorage.setItem('github-pocket-blocklets-v1',blockletsEnabled?'on':'off');}catch{}
@@ -2454,7 +2485,7 @@
    let drag=null;
    tree.addEventListener('pointerdown',e=>{
      if(!e.isPrimary||e.button!==0||!canStart())return;
-     let top=e.target;while(top&&top.parentElement!==tree)top=top.parentElement;
+     let top=e.target;while(top&&top!==tree&&!top._blockletRoot)top=top.parentElement;
      drag={id:e.pointerId,x:e.clientX,y:e.clientY,root:top?._blockletRoot,active:false};
    });
    tree.addEventListener('pointermove',e=>{
@@ -2495,19 +2526,24 @@
    const enabled=blockletMode();beaconFooter.dataset.blocklets=String(enabled);blockToggle.setAttribute('aria-pressed',String(enabled));local.classList.toggle('blocklet-view',enabled);blockWhole.hidden=!enabled||!u;blockPin.hidden=!enabled||!u;
    if(!enabled)return false;
    local.hidden=false;local.classList.remove('reference-beacons');
-   if(!u){const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
+   if(!u){landmarkScope=null;landmark=null;landmarkDismissed.clear();const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
    let tree=blockletCache.get(u.start);if(!tree){tree=blockletTree(lines,u);blockletCache.set(u.start,tree);}
    if(tree.error){blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
    let expanded=blockletExpanded.get(u.start);if(!expanded){expanded=new Map();blockletExpanded.set(u.start,expanded);}
    const view=lastVisible,all=!!expanded.get('root:all');
-   const sig='blocklets:'+u.start+'|'+view.map(r=>r.join(':')).join(',')+'|'+all;if(sig===localSignature)return true;localSignature=sig;
+   if(landmarkScope!==u.start){landmarkScope=u.start;landmark=null;landmarkDismissed.clear();}
+   if(!all)landmark=blockletLandmark(tree.children,view,landmark,landmarkDismissed);
+   const activeLandmark=all||landmark&&expanded.get('root:sketch:'+tree.children.indexOf(landmark.nodes[0]))?null:landmark;
+   const sig='blocklets:'+u.start+'|'+view.map(r=>r.join(':')).join(',')+'|'+all+'|'+(activeLandmark?.id||'');if(sig===localSignature)return true;localSignature=sig;
    const redraw=()=>{localSignature='';paintBlocklets(u);};
    blockWhole.textContent=all?'Viewport':'Whole function';blockWhole.setAttribute('aria-pressed',String(all));
-   const treeBox=buildBlockletView(u,tree.children,view,expanded,all,redraw,null,false);
+   const treeBox=buildBlockletView(u,tree.children,view,expanded,all,redraw,null,false,false,activeLandmark,()=>{
+     if(landmark)landmarkDismissed.add(landmark.id);landmark=null;redraw();
+   });
    wireBlockletDrag(treeBox,local,(d,dx,dy,e)=>{if(dx< -45&&blockletDropInside(e.clientX,e.clientY,nav.getBoundingClientRect()))paintPinned(u,d.root);},()=>true);
    const scroll=local.scrollTop;local.replaceChildren(treeBox);local.scrollTop=scroll;return true;
  }
- function buildBlockletView(u,roots,view,expanded,all,redraw,browse,pinned,structural=false){
+ function buildBlockletView(u,roots,view,expanded,all,redraw,browse,pinned,structural=false,anchor=null,dismissAnchor=null){
    const hits=n=>blockletIntersects(n,view),treeBox=el('div',undefined,'blocklet-tree');
    function jump(n){jumpTo(n.start,n.raw||n.label,{start:n.start,end:n.end});}
    function depthAccent(e,depth){e.dataset.depth=String(depth%5);}
@@ -2613,28 +2649,39 @@
        if(open){const inner=el('div',undefined,'blocklet-children');container.append(inner);children(inner,n.children,state===true||n.kind==='call',n.id,depth+1,root);}
      }return container;
    }
+   let rootLane=treeBox;
+   function rootWitness(parent,element,witness){if(parent===rootLane)element._blockletRoot=witness;}
    function children(parent,ns,showAll,id,depth,root=null){
      const selected=showAll||expanded.get(id+':all')?ns:ns.filter(hits),set=new Set(selected);let skipped=[];
-     function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else paintPinned(u,root,gap);},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';if(parent===treeBox)b._blockletRoot=skipped.slice();parent.append(b);skipped=[];}
+     function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else paintPinned(u,root,gap);},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';rootWitness(parent,b,skipped.slice());parent.append(b);skipped=[];}
      for(let i=0;i<ns.length;i++){
-       const n=ns[i],sketch=structural?null:blockletSequenceSketch(ns,i);
+       const n=ns[i];if(anchor&&parent===rootLane&&anchor.nodes.includes(n)){flush();continue;}
+       const sketch=structural?null:blockletSequenceSketch(ns,i);
        // A complete sketch remains meaningful even when only part of its
        // source is visible. Large runs are bounded by the recognizers.
        if(sketch&&sketch.nodes.some(x=>set.has(x))){
          flush();
          const key=id+':sketch:'+i;
-         if(expanded.get(key)){for(const x of sketch.nodes){const e=node(x,depth,root||x);if(parent===treeBox)e._blockletRoot=x;parent.append(e);}}
-         else{const box=sequenceSketch(sketch,depth),b=button('⋯',()=>{expanded.set(key,true);redraw();},'Show original operations');b.className='blocklet-more';box.append(b);if(parent===treeBox)box._blockletRoot=sketch.nodes;parent.append(box);}
+         if(expanded.get(key)){for(const x of sketch.nodes){const e=node(x,depth,root||x);rootWitness(parent,e,x);parent.append(e);}}
+         else{const box=sequenceSketch(sketch,depth),b=button('⋯',()=>{expanded.set(key,true);redraw();},'Show original operations');b.className='blocklet-more';box.append(b);rootWitness(parent,box,sketch.nodes);parent.append(box);}
          i+=sketch.nodes.length-1;continue;
        }
        if(!set.has(n)){skipped.push(n);continue;}flush();
        const run=structural?null:blockletGuardRun(ns,i);
        if(run&&run.every((_,j)=>set.has(ns[i+j]))&&!expanded.get(id+':raw:'+i)){
-         const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);if(parent===treeBox)box._blockletRoot=ns.slice(i,i+run.length);parent.append(box);i+=run.length-1;
-       }else{const rendered=node(n,depth,root||n);if(parent===treeBox)rendered._blockletRoot=n;parent.append(rendered);}
+         const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);rootWitness(parent,box,ns.slice(i,i+run.length));parent.append(box);i+=run.length-1;
+       }else{const rendered=node(n,depth,root||n);rootWitness(parent,rendered,n);parent.append(rendered);}
      }flush();
    }
-   children(treeBox,roots,all,'root',0);return treeBox;
+   if(anchor){
+     treeBox.classList.add('blocklet-anchored');
+     const fixed=el('div',undefined,'blocklet-anchor'),bar=el('div',undefined,'blocklet-anchor-bar');
+     const state=blockletIntersects(anchor,view)?'In view':anchor.end<view[0][0]?'Earlier in function':'Later in function';
+     bar.append(el('span','◆ '+state),button('×',dismissAnchor,'Dismiss this function landmark'));
+     fixed.append(bar,sequenceSketch(anchor,0));fixed._blockletRoot=anchor.nodes;
+     rootLane=el('div',undefined,'blocklet-current-lane');treeBox.append(fixed,rootLane);
+   }
+   children(rootLane,roots,all,'root',0);return treeBox;
  }
 
  const refToggle=button('↔',()=>{expandedCondition=null;if(domain==='rtl'){refLens=!refLens;rtlSelected=null;localSignature='';update();return;}selectedCue=null;selectedRemote=null;cancelNativeRef();refLens=!refLens;refSignature='';refreshRefs();update();measure();},'Toggle candidate caller/callee lens for current function');
