@@ -1,0 +1,90 @@
+[
+  {
+    "name": "Dependence contrast",
+    "file": "source.c",
+    "sha": "e147d251f3edf58c84a224f4c0e73e33082c64c6",
+    "nodes": 20,
+    "edges": 12,
+    "labels": {
+      "REACHING_DEF": 12
+    },
+    "consumerChoices": 6,
+    "missing": false,
+    "example": {
+      "consumer": {
+        "id": 68719476737,
+        "code": "input",
+        "line": 3,
+        "method": "dependent",
+        "label": "IDENTIFIER"
+      },
+      "producers": [
+        {
+          "id": 111669149696,
+          "code": "int input",
+          "line": 2,
+          "method": "dependent",
+          "label": "METHOD_PARAMETER_IN"
+        }
+      ]
+    }
+  },
+  {
+    "name": "zlib · inflate.c",
+    "file": "zlib.inflate.c",
+    "sha": "787810e5526418f135f3bc4c3edffea460347bb1",
+    "nodes": 164,
+    "edges": 243,
+    "labels": {
+      "REACHING_DEF": 243
+    },
+    "consumerChoices": 63,
+    "missing": false,
+    "example": {
+      "consumer": {
+        "id": 68719476758,
+        "code": "<unknown> state",
+        "line": 278,
+        "method": "updatewindow",
+        "label": "IDENTIFIER"
+      },
+      "producers": [
+        {
+          "id": 30064771094,
+          "code": "state->window",
+          "line": 267,
+          "method": "updatewindow",
+          "label": "CALL"
+        },
+        {
+          "id": 30064771096,
+          "code": "state->window",
+          "line": 271,
+          "method": "updatewindow",
+          "label": "CALL"
+        },
+        {
+          "id": 30064771100,
+          "code": "state->wsize",
+          "line": 276,
+          "method": "updatewindow",
+          "label": "CALL"
+        },
+        {
+          "id": 30064771102,
+          "code": "state->wbits",
+          "line": 276,
+          "method": "updatewindow",
+          "label": "CALL"
+        },
+        {
+          "id": 30064771104,
+          "code": "state->wnext",
+          "line": 277,
+          "method": "updatewindow",
+          "label": "CALL"
+        }
+      ]
+    }
+  }
+]
