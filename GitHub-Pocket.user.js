@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.58
+// @version      0.4.59
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.58', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.59', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -96,6 +96,8 @@
 .blocklet-matrix{max-width:100%;gap:3px}.blocklet-matrix-scroll{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}.blocklet-matrix table{border-collapse:collapse;font-size:11px;width:auto}.blocklet-matrix th,.blocklet-matrix td{padding:2px 3px;text-align:center;border:1px solid var(--depth-edge);white-space:nowrap}.blocklet-matrix th{font-weight:600}.blocklet-matrix td{color:#9ba5b0}.blocklet-matrix-legend{display:flex;flex-direction:column;gap:2px;max-width:100%;font-size:11px}.blocklet-matrix-legend>div{display:flex;gap:4px;align-items:flex-start;overflow-wrap:anywhere}.blocklet-matrix-legend strong{min-width:17px;text-align:center;border-radius:3px;background:#e6f3f0;padding:1px;color:#346e69}.blocklet-matrix [data-code="A"]{background:#e6f3f0!important;color:#346e69!important}.blocklet-matrix [data-code="B"]{background:#eee6f7!important;color:#6843a8!important}.blocklet-matrix [data-code="C"]{background:#faeedc!important;color:#98702f!important}.blocklet-matrix [data-code="D"]{background:#e3eaf5!important;color:#46638b!important}.blocklet-matrix .blocklet-cell{min-width:23px;justify-content:center}.blocklet-set{display:inline-flex;align-items:center;gap:1px}.blocklet-set button.blocklet-label{padding:2px 3px!important;min-height:18px!important}
 
 .blocklet-bit-strip{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;align-items:stretch}.blocklet-bit-field{display:flex;flex-direction:column;min-width:25px;gap:2px;padding:3px;border:1px solid var(--depth-edge);border-radius:4px;background:#fff;text-align:center;font-size:11px}.blocklet-bit-field[data-zero=true]{background:#edf0f4;color:#84909d}.blocklet-matrix [data-code=neutral]{background:#f0f2f5!important;color:#77818e!important}.blocklet-matrix th{max-width:150px;overflow-wrap:anywhere;white-space:normal}
+
+.blocklet-case-index{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;align-items:center}.blocklet-case-entry{display:flex;flex-direction:column;gap:2px;border-left:2px solid var(--depth-ink);padding:2px 3px;background:#fff;border-radius:4px;max-width:100%}.blocklet-case-entry .blocklet-children{padding:0;margin:0;border:0}.blocklet-case-witness{font-size:10px;color:#667487;overflow-wrap:anywhere}
 
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
@@ -2368,6 +2370,22 @@
     if(tail?.kind!=='state'||!out||out[2]!==name||out[1]===name)return null;nodes.push(tail);
     return {kind:'bits',nodes,width,name,fields:fields.sort((a,b)=>b.hi-a.hi),dest:out[1]};
   }
+  function blockletCaseInventory(n){
+    if(n.kind!=='switch'||n.children.length<12||n.children.some(x=>x.kind!=='case'))return null;
+    const rows=[],labels=[];
+    for(const c of n.children){
+      labels.push(c);
+      if(!c.children.length)continue;
+      const body=c.children.flatMap(x=>x.kind==='scope'?x.children:[x]),names=[];
+      for(const x of body){
+        if(x.kind==='call'&&x.raw)names.push(x.raw+'()');
+        else if(x.kind==='state'){const w=blockletWrite(x);if(w)names.push(w.lhs);}
+      }
+      rows.push({labels:labels.splice(0),names:[...new Set(names)],node:c});
+    }
+    if(labels.length)rows.push({labels:labels.splice(0),names:[],node:n.children.at(-1)});
+    return rows;
+  }
   function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
   function blockletDragIntent(dx,dy){return Math.abs(dx)>=16&&Math.abs(dx)>1.45*Math.abs(dy);}
   function blockletDropInside(x,y,rect){return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;}
@@ -2486,7 +2504,7 @@
    const hits=n=>blockletIntersects(n,view),treeBox=el('div',undefined,'blocklet-tree');
    function jump(n){jumpTo(n.start,n.raw||n.label,{start:n.start,end:n.end});}
    function depthAccent(e,depth){e.dataset.depth=String(depth%5);}
-   function chip(text,n,cls){const b=button(text,()=>jump(n),'Source · L'+n.start+'–'+n.end+' · '+n.label);b.className=cls;return b;}
+   function chip(text,n,cls){const b=button(text,()=>jump(n),'Source · L'+n.start+'–'+n.end+' · '+(n.witness||n.label));b.className=cls;return b;}
    function sketchBox(depth){const b=el('div',undefined,'blocklet-node blocklet-factor blocklet-matrix');depthAccent(b,depth);return b;}
    function caseLabel(th,r){const labels=r.labels;if(labels.length>1)th.append(el('span','{'));for(let i=0;i<labels.length;i++){if(i)th.append(el('span',', '));th.append(chip(blockletFace(labels[i]).text,labels[i],'blocklet-label'));}if(labels.length>1)th.append(el('span','}'));}
    function tableGrid(box,headers){
@@ -2572,6 +2590,16 @@
      if(face.glyph)label.append(el('span',face.glyph,'blocklet-glyph'));label.append(el('span',face.text,'blocklet-text'));
      if(face.type){const badge=el('sup',face.type,'blocklet-type');badge.title=face.typeName;label.append(badge);}
      h.append(label);container.append(h);
+     const inventory=blockletCaseInventory(n);
+     if(inventory){
+       const key=n.id+':inventory',show=expanded.get(key)??pinned;
+       const b=button(show?'▤':'☷ '+n.children.length,()=>{expanded.set(key,!show);redraw();},show?'Show nested case bodies':'Show case-label inventory');b.className='blocklet-more';h.append(b);
+       if(show){const list=el('div',undefined,'blocklet-case-index');
+         for(const r of inventory){const item=el('div',undefined,'blocklet-case-entry');const labels=el('div',undefined,'blocklet-children');if(r.labels.length>1)labels.append(el('span','{'));for(const c of r.labels)labels.append(chip(blockletFace(c).text,c,'blocklet-label'));if(r.labels.length>1)labels.append(el('span','}'));item.append(labels);
+           if(r.names.length)item.append(el('span',r.names.slice(0,3).join(' · ')+(r.names.length>3?' +'+(r.names.length-3):''),'blocklet-case-witness'));list.append(item);}
+         container.append(list,el('span','Case labels · direct call/write names only; not a behavior summary','blocklet-shared'));return container;
+       }
+     }
      if(has){
        const state=expanded.get(n.id),open=state===undefined?(hits(n)||n.kind==='call'):state;
        const toggle=button(open?'▾':'▸ '+n.children.length,()=>{expanded.set(n.id,!open);redraw();},open?'Collapse nested blocklets':'Expand '+n.children.length+' nested blocklets');toggle.className='blocklet-fold';toggle.setAttribute('aria-expanded',String(open));h.prepend(toggle);
@@ -2582,14 +2610,17 @@
      const selected=showAll||expanded.get(id+':all')?ns:ns.filter(hits),set=new Set(selected);let skipped=[];
      function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else paintPinned(u,root,gap);},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';if(parent===treeBox)b._blockletRoot=skipped.slice();parent.append(b);skipped=[];}
      for(let i=0;i<ns.length;i++){
-       const n=ns[i];if(!set.has(n)){skipped.push(n);continue;}flush();
-       const sketch=blockletSequenceSketch(ns,i);
-       if(sketch&&sketch.nodes.every(x=>set.has(x))){
+       const n=ns[i],sketch=blockletSequenceSketch(ns,i);
+       // A complete sketch remains meaningful even when only part of its
+       // source is visible. Large runs are bounded by the recognizers.
+       if(sketch&&sketch.nodes.some(x=>set.has(x))){
+         flush();
          const key=id+':sketch:'+i;
          if(expanded.get(key)){for(const x of sketch.nodes){const e=node(x,depth,root||x);if(parent===treeBox)e._blockletRoot=x;parent.append(e);}}
          else{const box=sequenceSketch(sketch,depth),b=button('⋯',()=>{expanded.set(key,true);redraw();},'Show original operations');b.className='blocklet-more';box.append(b);if(parent===treeBox)box._blockletRoot=sketch.nodes;parent.append(box);}
          i+=sketch.nodes.length-1;continue;
        }
+       if(!set.has(n)){skipped.push(n);continue;}flush();
        const run=blockletGuardRun(ns,i);
        if(run&&run.every((_,j)=>set.has(ns[i+j]))&&!expanded.get(id+':raw:'+i)){
          const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);if(parent===treeBox)box._blockletRoot=ns.slice(i,i+run.length);parent.append(box);i+=run.length-1;
