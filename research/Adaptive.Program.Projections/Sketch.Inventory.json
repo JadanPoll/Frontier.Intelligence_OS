@@ -12,10 +12,159 @@
     "parsed": 1503,
     "failures": 0,
     "occurrences": 7006,
+    "syntaxErrorNodes": 1055,
+    "queryOccurrences": 375,
     "signatures": 314,
     "unreviewed": 307,
-    "oracleRecords": 7
+    "oracleRecords": 7,
+    "queryOraclesMatched": 3
   },
+  "structuralQueries": [
+    {
+      "oracle": "guard-early-return",
+      "status": "represented",
+      "occurrences": 279,
+      "repositories": 11,
+      "examples": [
+        {
+          "repository": "lua/lua",
+          "path": "lvm.c",
+          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
+          "span": [
+            129,
+            131
+          ],
+          "excerpt": "if (mode == F2Ieq) return 0;  /* fails if mode demands integral value */\n    else if (mode == F2Iceil)  /* needs ceiling? */\n      f += 1;"
+        },
+        {
+          "repository": "madler/zlib",
+          "path": "inflate.c",
+          "blob": "787810e5526418f135f3bc4c3edffea460347bb1",
+          "span": [
+            90,
+            92
+          ],
+          "excerpt": "if (strm == Z_NULL ||\n        strm->zalloc == (alloc_func)0 || strm->zfree == (free_func)0)\n        return 1;"
+        },
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "span": [
+            94,
+            96
+          ],
+          "excerpt": "if(hd && curl_strnequal(hd, thisheader, thislen) &&\n       Curl_headersep(hd[thislen]))\n      return hd;"
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "span": [
+            310,
+            311
+          ],
+          "excerpt": "if (ret == -1)\n    return UV__ERR(errno);"
+        }
+      ]
+    },
+    {
+      "oracle": "guard-call-return",
+      "status": "represented",
+      "occurrences": 71,
+      "repositories": 10,
+      "examples": [
+        {
+          "repository": "lua/lua",
+          "path": "lvm.c",
+          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
+          "span": [
+            279,
+            285
+          ],
+          "excerpt": "if (luai_numlt(0, step) ? luai_numle(idx, limit)\n                          : luai_numle(limit, idx)) {\n    chgfltvalue(s2v(ra + 2), idx);  /* update control variable */\n    return 1;  /* jump back */\n  }\n  else\n    return 0;"
+        },
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "span": [
+            430,
+            434
+          ],
+          "excerpt": "if(!CURL_EASY_STR(data, STRING_SET_URL) && !data->set.uh) {\n    /* we cannot do anything without URL */\n    failf(data, \"No URL set\");\n    return CURLE_URL_MALFORMAT;\n  }"
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "span": [
+            293,
+            296
+          ],
+          "excerpt": "if (kq == -1) {\n    perror(\"(libuv) kqueue()\");\n    return UV__ERR(errno);\n  }"
+        },
+        {
+          "repository": "redis/redis",
+          "path": "src/networking.c",
+          "blob": "1da02c8f507216c1815cf5ab2de177731199f3d3",
+          "span": [
+            669,
+            673
+          ],
+          "excerpt": "if (_prepareClientToWrite(c) != C_OK) {\n        /* The caller expects the sds to be free'd. */\n        sdsfree(s);\n        return;\n    }"
+        }
+      ]
+    },
+    {
+      "oracle": "guard-call-write",
+      "status": "represented",
+      "occurrences": 25,
+      "repositories": 9,
+      "examples": [
+        {
+          "repository": "madler/zlib",
+          "path": "inflate.c",
+          "blob": "787810e5526418f135f3bc4c3edffea460347bb1",
+          "span": [
+            131,
+            134
+          ],
+          "excerpt": "if (state->window != Z_NULL) {\n            ZFREE(strm, state->window);\n            state->window = Z_NULL;\n        }"
+        },
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "span": [
+            253,
+            261
+          ],
+          "excerpt": "if(data->req.download_done && data->req.no_body &&\n         !data->req.resp_trailer) {\n        DEBUGF(infof(data, \"EAGAIN, download done, no trailer announced, \"\n                     \"not waiting for EOS\"));\n        blen = 0;\n        /* continue as if we received the EOS */\n      }\n      else\n        break;"
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "span": [
+            581,
+            589
+          ],
+          "excerpt": "if (--queued_fds->offset == 0) {\n      uv__free(queued_fds);\n      server->queued_fds = NULL;\n    } else {\n      /* Shift rest */\n      memmove(queued_fds->fds,\n              queued_fds->fds + 1,\n              queued_fds->offset * sizeof(*queued_fds->fds));\n    }"
+        },
+        {
+          "repository": "FreeRTOS/FreeRTOS-Kernel",
+          "path": "tasks.c",
+          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
+          "span": [
+            362,
+            366
+          ],
+          "excerpt": "if( pxCurrentTCBs[ ( xCoreID ) ]->xTaskRunState != taskTASK_SCHEDULED_TO_YIELD ) \\\n                {                                                                                \\\n                    portYIELD_CORE( xCoreID );                                                   \\\n                    pxCurrentTCBs[ ( xCoreID ) ]->xTaskRunState = taskTASK_SCHEDULED_TO_YIELD;   \\\n                }"
+        }
+      ]
+    }
+  ],
   "failures": [],
   "patterns": [
     {
