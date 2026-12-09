@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "guard-early-return",
+  "signature": "guard:exit.return",
+  "status": "represented",
+  "generalization": "Guard encloses a single immediate return, independent of predicate and return value.",
+  "examples": [
+    {
+      "repository": "madler/zlib",
+      "path": "inflate.c",
+      "blob": "787810e5526418f135f3bc4c3edffea460347bb1",
+      "function": "inflateInit2_",
+      "start": 207,
+      "end": 207,
+      "snippet": "    if (state == Z_NULL) return Z_MEM_ERROR;"
+    }
+  ]
+}

@@ -82,4 +82,5 @@ async function run(){
  for(const r of reports){console.log(r.language.padEnd(3),r.repository.padEnd(26),'parsed '+r.parsed+'/'+r.sampled,'sketched '+r.withSketch);for(const f of r.failures.slice(0,2))console.log('  PARSE '+f.name+':'+f.line+' '+f.error);}
  console.log('Run --json for all named source witnesses and parser failures.');
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={engine,readBlob,manifest};
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});

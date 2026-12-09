@@ -127,3 +127,8 @@ No package installation required (Node 18+). The first run fetches the exact pub
 ### Minimal sketch trigger gallery (v0.4.68)
 
 [Sketch.Triggers.md](Sketch.Triggers.md) contains 22 verified minimal C/C++ source bodies, one per supported sketch recognizer, their minimum tested thresholds, and the matching geometry. [Sketch.Triggers.json](Sketch.Triggers.json) and [Sketch.Triggers.test.cjs](Sketch.Triggers.test.cjs) are executable source-recognition regression tests. No new rendering mode or production dependency is introduced.
+
+
+### Sketch IR pattern hunter and oracle database
+
+[Sketch.IR.md](Sketch.IR.md) documents the development-only miner. It consumes [curated, pinned representative code oracles](Oracles/) and scans the existing benchmark, a local C/C++ file, a public GitHub source file or a bounded sample of a whole repository. The generated `Sketch.Inventory.json` persists recurring, unmapped structural signatures and source witnesses without pretending that their frequency establishes usefulness.

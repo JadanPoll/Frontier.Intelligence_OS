@@ -1,4 +1,4 @@
-name: Build GitHub Pocket userscript
+name: Build GitHub Pocket userscript and sketch inventory
 
 on:
   push:
@@ -6,6 +6,10 @@ on:
     paths:
       - 'GitHub-Pocket/*.js'
       - 'GitHub-Pocket/Build.cjs'
+      - 'research/Adaptive.Program.Projections/Benchmark.cjs'
+      - 'research/Adaptive.Program.Projections/Benchmark.sources.json'
+      - 'research/Adaptive.Program.Projections/Sketch.*.cjs'
+      - 'research/Adaptive.Program.Projections/Oracles/*.json'
       - '.github/workflows/github-pocket-build.yml'
   workflow_dispatch:
 
@@ -19,26 +23,36 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Regenerate and verify
+      - name: Build and test installable script
         run: |
           node GitHub-Pocket/Build.cjs
           node GitHub-Pocket/Build.cjs --check
           node research/Adaptive.Program.Projections/Sketch.Triggers.test.cjs
           node research/Adaptive.Program.Projections/Whiteboard.Consequences.test.cjs
-          git diff --check
-      - name: Commit generated userscript only if changed
+      - name: Test sketch oracle discovery on real source
         run: |
-          if git diff --quiet -- GitHub-Pocket.user.js; then
-            echo 'Already synchronized; no commit needed.'
+          node research/Adaptive.Program.Projections/Sketch.Hunt.test.cjs
+          node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --github=madler/zlib --path=inflate.c --limit=5 --json > /tmp/pocket-hunt-github.json
+      - name: Rebuild pinned discovery inventory
+        run: |
+          node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --all --write
+          node -e "const r=require('./research/Adaptive.Program.Projections/Sketch.Inventory.json'); if(r.totals.parsed<1000||r.totals.signatures<5) process.exit(1)"
+          git diff --check
+      - name: Commit generated outputs only if changed
+        run: |
+          git add -- GitHub-Pocket.user.js research/Adaptive.Program.Projections/Sketch.Inventory.json
+          if git diff --cached --quiet; then
+            echo 'Generated artifacts already synchronized.'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- GitHub-Pocket.user.js
-          git commit -m 'build: regenerate GitHub-Pocket.user.js'
+          git commit -m 'build: regenerate Pocket userscript and sketch inventory'
           git push origin HEAD:main

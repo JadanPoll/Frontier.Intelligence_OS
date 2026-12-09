@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "guard-call-write",
+  "signature": "guard:call>assign",
+  "status": "represented",
+  "generalization": "Guard encloses a direct call followed by a direct state assignment; ordering only, not cleanup semantics.",
+  "examples": [
+    {
+      "repository": "madler/zlib",
+      "path": "inflate.c",
+      "blob": "787810e5526418f135f3bc4c3edffea460347bb1",
+      "function": "inflateInit2_",
+      "start": 215,
+      "end": 218,
+      "snippet": "    if (ret != Z_OK) {\n        ZFREE(strm, state);\n        strm->state = Z_NULL;\n    }"
+    }
+  ]
+}

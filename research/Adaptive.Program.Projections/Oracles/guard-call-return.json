@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "guard-call-return",
+  "signature": "guard:call>exit.return",
+  "status": "represented",
+  "generalization": "Guard encloses a direct call followed by an immediate return; source order, not a proven error path.",
+  "examples": [
+    {
+      "repository": "libuv/libuv",
+      "path": "src/unix/stream.c",
+      "blob": "0696be52bedd03410633135b573625bec9fb889e",
+      "function": "uv__read",
+      "start": 1055,
+      "end": 1059,
+      "snippet": "    if (buf.base == NULL || buf.len == 0) {\n      /* User indicates it can't or won't handle the read. */\n      stream->read_cb(stream, UV_ENOBUFS, &buf);\n      return;\n    }"
+    }
+  ]
+}
