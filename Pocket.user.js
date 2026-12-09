@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Pocket
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.7.74
+// @version      0.7.75
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js
 // @description  Universal Safari pill: collect evidence, keep discoveries, and hand a question to a chosen chat.
@@ -27,7 +27,7 @@
 (() => {
   'use strict';
   if (window.top !== window) return;
-  const VERSION='0.7.74';
+  const VERSION='0.7.75';
   // Report initialization failures without depending on the main UI, storage or a CDN.
   function bootFailure(error,phase){
     const message=String(error?.message||error).slice(0,500);
@@ -1092,7 +1092,7 @@
     // Older captures serialized a language header plus multiline inline CODE.
     // Recover only a recognized language, a multiline body and a closing tick.
     function legacyCodeAt(lines,i){
-      const open=lines[i].match(/^\s*(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)\s*(\x60{1,2})(?!\x60)(.*)$/i);
+      const open=lines[i].match(/^\s*(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|webassembly|wasm|wat|wast|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)\s*(\x60{1,2})(?!\x60)(.*)$/i);
       if(!open)return null;
       if(/^[ \t]*[a-z][a-z0-9_+#.-]*\x60/i.test(lines[i])&&open[2].endsWith(open[1])){
         const raw=open[2].slice(0,-open[1].length);
