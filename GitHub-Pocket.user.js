@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.68
+// @version      0.4.69
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.68', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.69', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -2049,6 +2049,8 @@
     return out.sort((a,b)=>Number(b.kind==='config')-Number(a.kind==='config')||(a.kind==='config'&&b.kind==='config'?b.count-a.count||a.name.localeCompare(b.name):a.start-b.start));
   }
   // Source containment projection, not a control-flow graph or runtime trace.
+  // C/C++ syntax and source faces: one explicit input dependency.
+  const pocketSyntax=(({callableName})=>{
   function blockletSupported(path){return /\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|m|mm)$/i.test(path||'');}
   function blockletTree(lines,scope){
     const src=lines.slice(scope.start-1,scope.end).join('\n'),tokens=[],pairs=new Map(),stack=[];
@@ -2206,6 +2208,12 @@
     return face;
   }
   // Lossless source-witness compression; no inferred equivalence or ranking.
+
+    return Object.freeze({supported:blockletSupported,parse:blockletTree,face:blockletFace});
+  })({callableName});
+  // Source-witnessed recognizers: depends only on Syntax.face.
+  const pocketSketches=(({face})=>{
+    const blockletFace=face;
   function blockletWrite(n){
     if(n?.kind!=='state')return null;
     const m=n.label.match(/^([A-Za-z_$][\w$]*)\s*(\|=|&=|\^=|\+=|-=|=(?!=))\s*(.+)$/);
@@ -2234,15 +2242,6 @@
       rows.push({...w,branch:b,key:blockletFace(b).text});
     }
     return rows.length>=2?rows:null;
-  }
-  function blockletInlineCalls(n){
-    return /^(?:state|statement|expression|exit)$/.test(n.kind)&&n.children.length>0&&n.children.every(c=>c.kind==='call'&&!c.children.length&&c.raw&&n.label.replace(/\s+/g,'').includes(c.raw+'('));
-  }
-  function blockletBrowseRange(scope,ranges,dir,gap){
-    const a=ranges[0]?.[0]||scope.start,b=ranges.at(-1)?.[1]||a;
-    const size=Math.max(8,Math.min(36,ranges.reduce((k,[x,y])=>k+y-x+1,0)||14));
-    const start=gap?(gap[1]<a?Math.max(gap[0],gap[1]-size+1):gap[0]):dir<0?Math.max(scope.start,a-size):Math.min(Math.max(scope.start,scope.end-size+1),b+1);
-    const lo=Math.max(scope.start,Math.min(scope.end,start));return [[lo,Math.min(scope.end,lo+size-1)]];
   }
   // A decision matrix is a projection of witnessed guarded writes, not an
   // evaluation of the program. Reject fall-through bodies and reordered axes.
@@ -2724,9 +2723,21 @@
     }
     return runs[0]||null;
   }
+  function blockletIntersects(node,ranges){return ranges.some(([a,b])=>node.start<=b&&node.end>=a);}
+
+    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects});
+  })({face:pocketSyntax.face});
+  function blockletInlineCalls(n){
+    return /^(?:state|statement|expression|exit)$/.test(n.kind)&&n.children.length>0&&n.children.every(c=>c.kind==='call'&&!c.children.length&&c.raw&&n.label.replace(/\s+/g,'').includes(c.raw+'('));
+  }
+  function blockletBrowseRange(scope,ranges,dir,gap){
+    const a=ranges[0]?.[0]||scope.start,b=ranges.at(-1)?.[1]||a;
+    const size=Math.max(8,Math.min(36,ranges.reduce((k,[x,y])=>k+y-x+1,0)||14));
+    const start=gap?(gap[1]<a?Math.max(gap[0],gap[1]-size+1):gap[0]):dir<0?Math.max(scope.start,a-size):Math.min(Math.max(scope.start,scope.end-size+1),b+1);
+    const lo=Math.max(scope.start,Math.min(scope.end,start));return [[lo,Math.min(scope.end,lo+size-1)]];
+  }
   function blockletDragIntent(dx,dy){return Math.abs(dx)>=16&&Math.abs(dx)>1.45*Math.abs(dy);}
   function blockletDropInside(x,y,rect){return x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;}
-  function blockletIntersects(node,ranges){return ranges.some(([a,b])=>node.start<=b&&node.end>=a);}
   function renderSource(){
  const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],roles=f.roles||[],lines=f.text.split('\n'),jump=f.jump,allGlossary=fileGlossary(f),domain=f.domain||'',functions=domain?f.scopes||[]:f.functions||f.structure||[];
  const isLandmark=t=>t.evidence==='subject'||t.evidence==='object'||t.evidence==='function'||functions.some(u=>u.name===t.raw);
@@ -2769,7 +2780,7 @@
  scope.className='beacon-scope';scope.disabled=true;
  const footerScope=button('',()=>{if(activeScope)jumpTo(activeScope.start,activeScope.name,{start:activeScope.start,end:activeScope.end});},'Current detected function · tap to jump to its declaration');footerScope.className='footer-scope';footerScope.hidden=true;
  let rtlSelected=null,expandedCondition=null;
- const canBlocklets=!domain&&blockletSupported(f.entry.path)&&functions.length>0,blockletCache=new Map(),blockletExpanded=new Map();
+ const canBlocklets=!domain&&pocketSyntax.supported(f.entry.path)&&functions.length>0,blockletCache=new Map(),blockletExpanded=new Map();
  let landmarkScope=null,landmark=null,landmarkDismissed=new Set();
  const blockToggle=button('▤',()=>{
    blockletsEnabled=!blockletsEnabled;
@@ -2807,12 +2818,12 @@
    });
  }
  function paintPinned(u,subtree,gap){
-   let tree=blockletCache.get(u.start);if(!tree){tree=blockletTree(lines,u);blockletCache.set(u.start,tree);}if(tree.error)return;
+   let tree=blockletCache.get(u.start);if(!tree){tree=pocketSyntax.parse(lines,u);blockletCache.set(u.start,tree);}if(tree.error)return;
    const nodes=Array.isArray(subtree)?subtree:subtree?[subtree]:tree.children,expanded=new Map();
    const scope={start:nodes[0]?.start||u.start,end:nodes.at(-1)?.end||u.end};
    let view=gap?blockletBrowseRange(scope,lastVisible,0,gap):lastVisible.filter(([a,b])=>a<=scope.end&&b>=scope.start).map(([a,b])=>[Math.max(a,scope.start),Math.min(b,scope.end)]);
    if(!view.length)view=[[scope.start,Math.min(scope.end,scope.start+19)]];
-   const bar=el('div',undefined,'blocklet-side-bar'),name=el('strong',subtree?nodes.length===1?blockletFace(nodes[0]).text:u.name+'() · selection':u.name+'()'),target=el('div',undefined,'blocklet-side-scroll');
+   const bar=el('div',undefined,'blocklet-side-bar'),name=el('strong',subtree?nodes.length===1?pocketSyntax.face(nodes[0]).text:u.name+'() · selection':u.name+'()'),target=el('div',undefined,'blocklet-side-scroll');
    const close=()=>{closeBlockletSide();blockPin.setAttribute('aria-pressed','false');};
    let structural=false;
    const mode=button('Sketch',()=>{structural=!structural;mode.textContent=structural?'Structure':'Sketch';mode.setAttribute('aria-pressed',String(structural));redraw();},'Switch between compressed sketches and original block structure without moving source');
@@ -2830,12 +2841,12 @@
    if(!enabled)return false;
    local.hidden=false;local.classList.remove('reference-beacons');
    if(!u){landmarkScope=null;landmark=null;landmarkDismissed.clear();const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
-   let tree=blockletCache.get(u.start);if(!tree){tree=blockletTree(lines,u);blockletCache.set(u.start,tree);}
+   let tree=blockletCache.get(u.start);if(!tree){tree=pocketSyntax.parse(lines,u);blockletCache.set(u.start,tree);}
    if(tree.error){blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
    let expanded=blockletExpanded.get(u.start);if(!expanded){expanded=new Map();blockletExpanded.set(u.start,expanded);}
    const view=lastVisible,all=!!expanded.get('root:all');
    if(landmarkScope!==u.start){landmarkScope=u.start;landmark=null;landmarkDismissed.clear();}
-   if(!all)landmark=blockletLandmark(tree.children,view,landmark,landmarkDismissed);
+   if(!all)landmark=pocketSketches.landmark(tree.children,view,landmark,landmarkDismissed);
    const activeLandmark=all||landmark&&expanded.get('root:sketch:'+tree.children.indexOf(landmark.nodes[0]))?null:landmark;
    const sig='blocklets:'+u.start+'|'+view.map(r=>r.join(':')).join(',')+'|'+all+'|'+(activeLandmark?.id||'');if(sig===localSignature)return true;localSignature=sig;
    const redraw=()=>{localSignature='';paintBlocklets(u);};
@@ -2847,12 +2858,12 @@
    const scroll=local.scrollTop;local.replaceChildren(treeBox);local.scrollTop=scroll;return true;
  }
  function buildBlockletView(u,roots,view,expanded,all,redraw,browse,pinned,structural=false,anchor=null,dismissAnchor=null){
-   const hits=n=>blockletIntersects(n,view),treeBox=el('div',undefined,'blocklet-tree');
+   const hits=n=>pocketSketches.intersects(n,view),treeBox=el('div',undefined,'blocklet-tree');
    function jump(n){jumpTo(n.start,n.raw||n.label,{start:n.start,end:n.end});}
    function depthAccent(e,depth){e.dataset.depth=String(depth%5);}
    function chip(text,n,cls){const b=button(text,()=>jump(n),'Source · L'+n.start+'–'+n.end+' · '+(n.witness||n.label));b.className=cls;return b;}
    function sketchBox(depth){const b=el('div',undefined,'blocklet-node blocklet-factor blocklet-matrix');depthAccent(b,depth);return b;}
-   function caseLabel(th,r){const labels=r.labels;if(labels.length>1)th.append(el('span','{'));for(let i=0;i<labels.length;i++){if(i)th.append(el('span',', '));th.append(chip(blockletFace(labels[i]).text,labels[i],'blocklet-label'));}if(labels.length>1)th.append(el('span','}'));}
+   function caseLabel(th,r){const labels=r.labels;if(labels.length>1)th.append(el('span','{'));for(let i=0;i<labels.length;i++){if(i)th.append(el('span',', '));th.append(chip(pocketSyntax.face(labels[i]).text,labels[i],'blocklet-label'));}if(labels.length>1)th.append(el('span','}'));}
    function tableGrid(box,headers){
      const sc=el('div',undefined,'blocklet-matrix-scroll'),t=el('table'),head=el('tr');for(const h of headers){const th=el('th',h);head.append(th);}t.append(head);sc.append(t);box.append(sc);return t;
    }
@@ -2860,13 +2871,13 @@
      const td=el('td');if(n){const b=chip(value==='true'?'✓':value==='false'?'0':value,n,'blocklet-label blocklet-cell');if(value==='true'||value==='false')b.dataset.code=value==='true'?'A':'neutral';b.title=n.label+' · L'+n.start;td.append(b);}else td.textContent='—';tr.append(td);
    }
    function assignmentSketch(n,m,depth){
-     const b=sketchBox(depth);b.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'));
+     const b=sketchBox(depth);b.append(chip('◈ '+pocketSyntax.face(n).text,n,'blocklet-label'));
      const t=tableGrid(b,['Case',...m.columns]);
      for(const r of m.rows){const tr=el('tr'),th=el('th');caseLabel(th,r);tr.append(th);for(const k of m.columns){const w=r.cells.get(k);valueCell(tr,w?.rhs,w?.node);}t.append(tr);}
      b.append(el('span','✓ true · 0 false · — no listed write · assignments in column order','blocklet-shared'));return b;
    }
    function prioritySketch(n,m,depth){
-     const b=sketchBox(depth);b.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span',m.lhs+' = · first matching condition','blocklet-shared'));
+     const b=sketchBox(depth);b.append(chip('◈ '+pocketSyntax.face(n).text,n,'blocklet-label'),el('span',m.lhs+' = · first matching condition','blocklet-shared'));
      const t=tableGrid(b,['Case',...m.guards.map((_,i)=>String.fromCharCode(65+i))]);
      for(const r of m.rows){const tr=el('tr'),th=el('th');caseLabel(th,r);tr.append(th);for(let i=0;i<m.guards.length;i++)valueCell(tr,r.cells[i]?.rhs,r.cells[i]?.node);t.append(tr);}
      const legend=el('div',undefined,'blocklet-matrix-legend');for(let i=0;i<m.guards.length;i++)legend.append(el('div',String.fromCharCode(65+i)+' · '+m.guards[i]));b.append(legend);
@@ -2907,7 +2918,7 @@
      }else if(m.kind==='aligned'){
        b.append(el('span','Aligned variants · '+m.groups.length+' branches · '+m.shared+' shared-shape rows','blocklet-shared'));
        const t=tableGrid(b,['Operation / template',...m.groups.map((g,i)=>'V'+(i+1))]);
-       const header=el('tr');header.append(el('th','Guard'));for(const g of m.groups)valueCell(header,blockletFace(g.b).text,g.b);t.append(header);
+       const header=el('tr');header.append(el('th','Guard'));for(const g of m.groups)valueCell(header,pocketSyntax.face(g.b).text,g.b);t.append(header);
        for(const r of m.rows){
          const tr=el('tr'),th=el('th',r.template);th.className='blocklet-aligned-label';th.style.paddingLeft=(3+Math.min(r.depth,5)*5)+'px';tr.append(th);
          for(const c of r.cells){if(c){const v=r.slots.length?r.slots.map(k=>c.parts.values[k]).join(' · '):'✓';valueCell(tr,v,c.node);}else valueCell(tr,'',null);}t.append(tr);
@@ -2925,7 +2936,7 @@
        b.append(el('span',m.name+' ← '+m.seed+' · ordered '+m.direction+' replacements','blocklet-shared'));
        const t=tableGrid(b,['Candidate','Enclosing conditions']);
        for(const r of m.rows){const tr=el('tr');valueCell(tr,r.setup?r.candidate+' = '+r.setup.expr:r.candidate,r.setup?.node||r.write);
-         const td=el('td'),g=el('div',undefined,'blocklet-guard-list');for(const x of r.guards)g.append(chip(x.kind==='compile'?x.label:blockletFace(x).text,x,'blocklet-label'));if(r.eligible)g.append(chip(r.eligible,r.branch,'blocklet-label'));if(!r.guards.length&&!r.eligible)g.append(el('span','—'));td.append(g);tr.append(td);t.append(tr);}
+         const td=el('td'),g=el('div',undefined,'blocklet-guard-list');for(const x of r.guards)g.append(chip(x.kind==='compile'?x.label:pocketSyntax.face(x).text,x,'blocklet-label'));if(r.eligible)g.append(chip(r.eligible,r.branch,'blocklet-label'));if(!r.guards.length&&!r.eligible)g.append(el('span','—'));td.append(g);tr.append(td);t.append(tr);}
        b.append(el('span',(m.returns?'↩ '+m.name+' · ':'')+'Replace only when candidate '+m.direction+' current value; source order retained','blocklet-shared'));
      }else if(m.kind==='calls'){
        b.append(el('span',m.name+'('+m.common.map(x=>x===null?'·':x).join(', ')+') · ×'+m.nodes.length,'blocklet-shared'));
@@ -2942,7 +2953,7 @@
      return b;
    }
    function transferSketch(n,m,depth){
-     const b=sketchBox(depth);b.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span','Source → destination','blocklet-shared'));
+     const b=sketchBox(depth);b.append(chip('◈ '+pocketSyntax.face(n).text,n,'blocklet-label'),el('span','Source → destination','blocklet-shared'));
      const prefix=m.rows.some(r=>r.prefix.length),t=tableGrid(b,['Case',...(prefix?['Preceding calls']:[]),...m.columns]);
      for(const r of m.rows){const tr=el('tr'),th=el('th');caseLabel(th,r);tr.append(th);
        if(prefix){const td=el('td'),g=el('div',undefined,'blocklet-guard-list');for(const x of r.prefix)g.append(chip(x.witness,x,'blocklet-label'));if(!r.prefix.length)g.append(el('span','—'));td.append(g);tr.append(td);}
@@ -2965,11 +2976,11 @@
    }
    function compactMatrix(n,m,depth){
      const box=el('div',undefined,'blocklet-node blocklet-factor blocklet-matrix');depthAccent(box,depth);
-     box.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span',m.lhs+' '+m.op+' · when column condition holds','blocklet-shared'));
+     box.append(chip('◈ '+pocketSyntax.face(n).text,n,'blocklet-label'),el('span',m.lhs+' '+m.op+' · when column condition holds','blocklet-shared'));
      const sc=el('div',undefined,'blocklet-matrix-scroll'),t=el('table'),head=el('tr');head.append(el('th','Case'));
      for(const k of m.columns)head.append(el('th',k));t.append(head);
      for(const r of m.rows){
-       const tr=el('tr'),th=el('th'),labels=r.labels.map(x=>blockletFace(x).text);
+       const tr=el('tr'),th=el('th'),labels=r.labels.map(x=>pocketSyntax.face(x).text);
        // A set is explicitly a set of consecutive labels sharing one body.
        if(labels.length>1){const set=el('span',undefined,'blocklet-set');set.append(el('span','{'));for(const [i,c] of r.labels.entries()){if(i)set.append(el('span',','));set.append(chip(labels[i],c,'blocklet-label'));}set.append(el('span','}'));th.append(set);}
        else th.append(chip(labels[0],r.labels[0],'blocklet-label'));tr.append(th);
@@ -2980,7 +2991,7 @@
    }
    function compactTable(n,table,depth){
      const box=el('div',undefined,'blocklet-node blocklet-factor');depthAccent(box,depth);
-     box.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span',table.lhs+' = '+table.receiver,'blocklet-shared'));
+     box.append(chip('◈ '+pocketSyntax.face(n).text,n,'blocklet-label'),el('span',table.lhs+' = '+table.receiver,'blocklet-shared'));
      const row=el('div',undefined,'blocklet-children');
      for(const r of table.rows){const c=el('div',undefined,'blocklet-delta');depthAccent(c,depth+1);c.append(chip('◇ '+r.key,r.branch,'blocklet-label'),chip('→ '+r.value,r.node,'blocklet-label'));row.append(c);}
      box.append(row,el('span','↩ break · each case','blocklet-shared'));return box;
@@ -2994,34 +3005,34 @@
    function node(n,depth,root=n){
      if(n.kind==='choice'){if(n.children.length===1)return node(n.children[0],depth,root);const box=el('div',undefined,'blocklet-choice');depthAccent(box,depth);for(const b of n.children)box.append(node(b,depth,root));return box;}
      if(!structural&&!expanded.get(n.id+':raw')){
-       const direct=blockletAssignmentMatrix(n),priority=direct?null:blockletPriorityMatrix(n);
+       const direct=pocketSketches.assignmentMatrix(n),priority=direct?null:pocketSketches.priorityMatrix(n);
        if(direct||priority){const box=direct?assignmentSketch(n,direct,depth):prioritySketch(n,priority,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;}
      }
-     const matrix=structural?null:blockletMatrix(n);if(matrix&&!expanded.get(n.id+':raw')){
+     const matrix=structural?null:pocketSketches.matrix(n);if(matrix&&!expanded.get(n.id+':raw')){
        const box=compactMatrix(n,matrix,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
      }
-     const transfers=structural?null:blockletTransferMatrix(n);
+     const transfers=structural?null:pocketSketches.transferMatrix(n);
      if(transfers&&!expanded.get(n.id+':raw')){
        const box=transferSketch(n,transfers,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show full case bodies');b.className='blocklet-more';box.append(b);return box;
      }
-     const stateWrites=structural?null:blockletStateWrites(n);
+     const stateWrites=structural?null:pocketSketches.stateWrites(n);
      if(stateWrites&&!expanded.get(n.id+':raw')){
        const box=stateWriteSketch(n,stateWrites,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show full case bodies');b.className='blocklet-more';box.append(b);return box;
      }
-     const table=structural?null:blockletSwitchTable(n);if(table&&!expanded.get(n.id+':raw')){
+     const table=structural?null:pocketSketches.switchTable(n);if(table&&!expanded.get(n.id+':raw')){
        const box=compactTable(n,table,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
      }
      const has=n.children.length>0&&(structural||!blockletInlineCalls(n)),container=el('div',undefined,has?'blocklet-node':'blocklet-leaf');container.dataset.kind=n.kind;depthAccent(container,depth);
-     const h=el('div',undefined,'blocklet-head'),face=blockletFace(n),label=chip('',n,'blocklet-label');if(structural&&n.witness)face.text=n.witness;label.setAttribute('aria-label',(n.witness||n.label)+' · line '+n.start);if(n.witness)label.title=n.witness+' · L'+n.start;
+     const h=el('div',undefined,'blocklet-head'),face=pocketSyntax.face(n),label=chip('',n,'blocklet-label');if(structural&&n.witness)face.text=n.witness;label.setAttribute('aria-label',(n.witness||n.label)+' · line '+n.start);if(n.witness)label.title=n.witness+' · L'+n.start;
      if(face.glyph)label.append(el('span',face.glyph,'blocklet-glyph'));label.append(el('span',face.text,'blocklet-text'));
      if(face.type){const badge=el('sup',face.type,'blocklet-type');badge.title=face.typeName;label.append(badge);}
      h.append(label);container.append(h);
-     const inventory=structural?null:blockletCaseInventory(n);
+     const inventory=structural?null:pocketSketches.caseInventory(n);
      if(inventory){
        const key=n.id+':inventory',show=expanded.get(key)??pinned;
        const b=button(show?'▤':'☷ '+n.children.length,()=>{expanded.set(key,!show);redraw();},show?'Show nested case bodies':'Show case-label inventory');b.className='blocklet-more';h.append(b);
        if(show){const list=el('div',undefined,'blocklet-case-index');
-         for(const r of inventory){const item=el('div',undefined,'blocklet-case-entry');const labels=el('div',undefined,'blocklet-children');if(r.labels.length>1)labels.append(el('span','{'));for(const c of r.labels)labels.append(chip(blockletFace(c).text,c,'blocklet-label'));if(r.labels.length>1)labels.append(el('span','}'));item.append(labels);
+         for(const r of inventory){const item=el('div',undefined,'blocklet-case-entry');const labels=el('div',undefined,'blocklet-children');if(r.labels.length>1)labels.append(el('span','{'));for(const c of r.labels)labels.append(chip(pocketSyntax.face(c).text,c,'blocklet-label'));if(r.labels.length>1)labels.append(el('span','}'));item.append(labels);
            if(r.names.length)item.append(el('span',r.names.slice(0,3).join(' · ')+(r.names.length>3?' +'+(r.names.length-3):''),'blocklet-case-witness'));list.append(item);}
          container.append(list,el('span','Case labels · direct call/write names only; not a behavior summary','blocklet-shared'));return container;
        }
@@ -3039,7 +3050,7 @@
      function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else paintPinned(u,root,gap);},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';rootWitness(parent,b,skipped.slice());parent.append(b);skipped=[];}
      for(let i=0;i<ns.length;i++){
        const n=ns[i];if(anchor&&parent===rootLane&&anchor.nodes.includes(n)){flush();continue;}
-       const sketch=structural?null:blockletSequenceSketch(ns,i);
+       const sketch=structural?null:pocketSketches.sequence(ns,i);
        // A complete sketch remains meaningful even when only part of its
        // source is visible. Large runs are bounded by the recognizers.
        if(sketch&&sketch.nodes.some(x=>set.has(x))){
@@ -3050,7 +3061,7 @@
          i+=sketch.nodes.length-1;continue;
        }
        if(!set.has(n)){skipped.push(n);continue;}flush();
-       const run=structural?null:blockletGuardRun(ns,i);
+       const run=structural?null:pocketSketches.guards(ns,i);
        if(run&&run.every((_,j)=>set.has(ns[i+j]))&&!expanded.get(id+':raw:'+i)){
          const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);rootWitness(parent,box,ns.slice(i,i+run.length));parent.append(box);i+=run.length-1;
        }else{const rendered=node(n,depth,root||n);rootWitness(parent,rendered,n);parent.append(rendered);}
@@ -3059,7 +3070,7 @@
    if(anchor){
      treeBox.classList.add('blocklet-anchored');
      const fixed=el('div',undefined,'blocklet-anchor'),bar=el('div',undefined,'blocklet-anchor-bar');
-     const state=blockletIntersects(anchor,view)?'In view':anchor.end<view[0][0]?'Earlier in function':'Later in function';
+     const state=pocketSketches.intersects(anchor,view)?'In view':anchor.end<view[0][0]?'Earlier in function':'Later in function';
      bar.append(el('span','◆ '+state),button('×',dismissAnchor,'Dismiss this function landmark'));
      fixed.append(bar,sequenceSketch(anchor,0));fixed._blockletRoot=anchor.nodes;
      rootLane=el('div',undefined,'blocklet-current-lane');treeBox.append(fixed,rootLane);

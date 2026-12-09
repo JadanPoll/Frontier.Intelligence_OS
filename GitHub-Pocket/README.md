@@ -1,20 +1,20 @@
-# GitHub Pocket — development source
+# GitHub Pocket — development engines
 
-**Source of truth:** edit these four parts, then regenerate the single root [`GitHub-Pocket.user.js`](../GitHub-Pocket.user.js). Tampermonkey still installs that one file; no remote module loader or added runtime requests.
+**Install one file**: `../GitHub-Pocket.user.js`. Build by concatenating these ordered source parts; no runtime imports or extra network requests.
 
-| Source part | Responsibility | Extracted lines |
+| File | Engine responsibility | Current boundary |
 |---|---|---|
-| [`00.Shell.js`](00.Shell.js) | Startup, styles, repository loading, caching and navigation | 1–596 |
-| [`10.Intelligence.js`](10.Intelligence.js) | Source indexing, navigation intelligence, domain/RTL analysis, atlas, Markdown | 597–2051 |
-| [`20.Projections.js`](20.Projections.js) | Blocklet parsing, source-witnessed recognizers, sketch selection | 2052–2729 |
-| [`30.Reader.js`](30.Reader.js) | Source/sketch UI, notes, bookmarks and final initialization | 2730–3377 |
+| `00.Shell.js` | UI shell, repo I/O/cache, startup, CSS | Supplies the `callableName` predicate |
+| `10.Intelligence.js` | Source indexing, atlas, references and RTL/domain intelligence | Still shares application state with shell and reader |
+| `20.Syntax.js` | C/C++ structural parser and witnessed expression faces | Input `{callableName}`; `pocketSyntax.{supported,parse,face}` |
+| `25.Sketches.js` | All sketch recognizers, matrices, alignment and landmarks | Input `{face}`; 11 explicit exports on `pocketSketches` |
+| `30.Reader.js` | Source/Sketch/Structure UI, navigation gestures, notes | Calls Syntax and Sketch APIs; owns DOM rendering |
 
 ```sh
-node GitHub-Pocket/Build.cjs         # regenerate installable script
-node GitHub-Pocket/Build.cjs --check # confirm generated script is synchronized
+node GitHub-Pocket/Build.cjs
+node GitHub-Pocket/Build.cjs --check
 node research/Adaptive.Program.Projections/Sketch.Triggers.test.cjs
+node research/Adaptive.Program.Projections/Benchmark.cjs --all
 ```
 
-**Important:** this first refactor is intentionally *byte-identical source partitioning*, not separate JavaScript scopes or stable engine APIs. All functions retain their shared closure, order and bindings. Further dependency isolation must earn its complexity; an extraction that looks modular but creates dozens of injected global dependencies would be a regression.
-
-The root userscript's existing `@updateURL` and `@downloadURL` remain unchanged. The current benchmark and trigger harnesses still analyze the exact distributed script.
+Syntax and Sketches are genuinely isolated closures; the Reader cannot access their private helpers or weak-map caches. The intelligence and shell remain coupled to UI state, and we have not claimed fully independent modules. Prefer to refine those boundaries through real workflow failures rather than introduce dependency injection everywhere. Keep the generated script single-file and preserve its `@updateURL` behavior.

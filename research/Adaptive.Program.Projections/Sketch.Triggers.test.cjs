@@ -3,12 +3,12 @@
 // copied recognizer implementation. Run: node research/Adaptive.Program.Projections/Sketch.Triggers.test.cjs
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=__dirname,data=require('./Sketch.Triggers.json');
-const source=fs.readFileSync(path.resolve(root,'../../GitHub-Pocket.user.js'),'utf8');
-const start=source.indexOf('function blockletTree(lines,scope){'),end=source.indexOf('function renderSource(){',start);
-assert(start>=0&&end>start,'Pocket recognizer section missing');
-const callableName=name=>/^[A-Za-z_$][\w$]*$/.test(name);
-const engine=new Function('callableName',source.slice(start,end)+
- '\nreturn {blockletTree,blockletSequenceSketch,blockletGuardRun,blockletAssignmentMatrix,blockletPriorityMatrix,blockletMatrix,blockletTransferMatrix,blockletStateWrites,blockletSwitchTable,blockletCaseInventory};')(callableName);
+const syntaxSrc=fs.readFileSync(path.resolve(root,'../../GitHub-Pocket/20.Syntax.js'),'utf8');
+const sketchSrc=fs.readFileSync(path.resolve(root,'../../GitHub-Pocket/25.Sketches.js'),'utf8');
+const callableName=name=>/^[A-Za-z_$][\w$]*$/.test(name)&&!/^(?:void|bool|char|short|int|long|float|double|signed|unsigned|size_t|u(?:8|16|32|64)|s(?:8|16|32|64)|bool(?:8|16|32)|uint(?:8|16|32|64|_t)|int(?:8|16|32|64|_t))$/.test(name);
+const syntax=new Function('callableName',syntaxSrc+'\nreturn pocketSyntax;')(callableName);
+const sketches=new Function('pocketSyntax',sketchSrc+'\nreturn pocketSketches;')(syntax);
+const engine={blockletTree:syntax.parse,blockletSequenceSketch:sketches.sequence,blockletGuardRun:sketches.guards,blockletAssignmentMatrix:sketches.assignmentMatrix,blockletPriorityMatrix:sketches.priorityMatrix,blockletMatrix:sketches.matrix,blockletTransferMatrix:sketches.transferMatrix,blockletStateWrites:sketches.stateWrites,blockletSwitchTable:sketches.switchTable,blockletCaseInventory:sketches.caseInventory};
 const switchChecks=[['assignment',engine.blockletAssignmentMatrix],['priority',engine.blockletPriorityMatrix],['matrix',engine.blockletMatrix],['transfer',engine.blockletTransferMatrix],['stateWrites',engine.blockletStateWrites],['switchTable',engine.blockletSwitchTable],['caseInventory',engine.blockletCaseInventory]];
 function chosen(tree) {
  const out=[];

@@ -9,9 +9,15 @@ if(!Number.isSafeInteger(limit)||limit<=0)throw Error('--limit must be positive'
 const all=process.argv.includes('--all'),json=process.argv.includes('--json');
 function section(s,a,b){const p=s.indexOf('function '+a+'('),q=s.indexOf('function '+b+'(',p);if(p<0||q<0)throw Error('Pocket boundary missing: '+a);return s.slice(p,q);}
 function engine(s){
- const source=[section(s,'surfaceLift','declarationTerms'),section(s,'appleDeclarations','sourceBlocks'),section(s,'sourceBlocks','classifyFunctions'),section(s,'maskedSource','contextFlags'),section(s,'blockletTree','renderSource')].join('\n');
+ const source=[section(s,'surfaceLift','declarationTerms'),section(s,'appleDeclarations','sourceBlocks'),section(s,'sourceBlocks','classifyFunctions'),section(s,'maskedSource','contextFlags')].join('\n');
  const callableName=name=>/^[A-Za-z_$][\w$]*$/.test(name)&&!/^(?:void|bool|char|short|int|long|float|double|signed|unsigned|size_t|u(?:8|16|32|64)|s(?:8|16|32|64)|bool(?:8|16|32)|uint(?:8|16|32|64|_t)|int(?:8|16|32|64|_t))$/.test(name);
- return new Function('callableName','lexicalSource',source+'\nreturn {maskedSource,surfaceLift,sourceBlocks,blockletTree,blockletSequenceSketch,blockletAssignmentMatrix,blockletPriorityMatrix,blockletTransferMatrix,blockletStateWrites,blockletMatrix,blockletSwitchTable,blockletCaseInventory};')(callableName,()=>true);
+ const engineDir=path.resolve(root,'../../GitHub-Pocket');
+ const syntaxSrc=fs.readFileSync(path.join(engineDir,'20.Syntax.js'),'utf8');
+ const sketchSrc=fs.readFileSync(path.join(engineDir,'25.Sketches.js'),'utf8');
+ const syntax=new Function('callableName',syntaxSrc+'\nreturn pocketSyntax;')(callableName);
+ const sketches=new Function('pocketSyntax',sketchSrc+'\nreturn pocketSketches;')(syntax);
+ const index=new Function('callableName','lexicalSource',source+'\nreturn {maskedSource,surfaceLift,sourceBlocks};')(callableName,()=>true);
+ return {...index,blockletTree:syntax.parse,blockletSequenceSketch:sketches.sequence,blockletAssignmentMatrix:sketches.assignmentMatrix,blockletPriorityMatrix:sketches.priorityMatrix,blockletTransferMatrix:sketches.transferMatrix,blockletStateWrites:sketches.stateWrites,blockletMatrix:sketches.matrix,blockletSwitchTable:sketches.switchTable,blockletCaseInventory:sketches.caseInventory};
 }
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 async function readBlob(e){
