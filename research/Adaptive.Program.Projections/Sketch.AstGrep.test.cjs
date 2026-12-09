@@ -18,6 +18,9 @@ assert.equal(query.length,1,'ast-grep metavariable pattern search failed');
 assert(query[0].text.includes('release(buffer)'));
 assert.equal(ast.lang('file.cc'),'cpp');
 assert.equal(ast.lang('file.c'),'c');
+const inspected=ast.inspect(c,'sample.c');
+assert.equal(inspected.syntaxErrorSpans.length,inspected.syntaxErrors);
+assert.equal(inspected.functions.length,1);
 const db=require('./Sketch.OracleDB.cjs');
 for(const oracle of db.load().filter(x=>x.astPatterns?.length)){
  const code='int oracle(){\n'+oracle.examples[0].snippet+'\nreturn 0;\n}';

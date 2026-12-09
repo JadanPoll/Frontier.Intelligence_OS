@@ -64,7 +64,7 @@ function inspect(source,filename){
   start:start(f),end:end(f),children:body(f.field('body')),source:f
  }));
  const errorNodes=root.findAll({rule:{kind:'ERROR'}});
- return {functions:funcs,syntaxErrors:errorNodes.length,
+ return {functions:funcs,syntaxErrors:errorNodes.length,syntaxErrorSpans:errorNodes.map(n=>[start(n),end(n)]),
   query:pattern=>{
    const direct=pattern?.directActions;
    const matcher=direct?{rule:pattern.rule}:pattern;

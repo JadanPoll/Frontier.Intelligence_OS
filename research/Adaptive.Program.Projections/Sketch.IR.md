@@ -58,3 +58,7 @@ Use this mechanism instead of writing another source-expression parser for a new
 The report also records recovered Tree-sitter `ERROR` nodes as `syntaxErrorNodes`; discovered function count does not imply a whole file was parsed without recovery. `--frontend=pocket` remains a diagnostic baseline.
 
 Use native ast-grep `kind` and `has` rules for comment-tolerant structural candidates. When an oracle requires an **exact sequence of direct actions**, its `directActions` array validates the ordered named child operations from the same Tree-sitter AST, rejecting additional calls and nested statements. This is a small domain-specific filter atop the upstream parser, not another lexical parser. A real libuv oracle and a contrasting extra-call negative are tested in CI.
+
+## Parser recovery evidence
+
+Tree-sitter is error-tolerant; an extracted `function_definition` is not by itself proof of a fully valid parse. The generated inventory records `syntaxErrorNodes`, the number of functions whose source ranges overlap recovered `ERROR` nodes, and separate overlap counts for pattern observations and oracle-query hits. Each saved example carries `recoveryOverlap` so questionable regions are visible. Overlap is line-based and conservative; it is not a proof that a nearby relation is wrong. No hits are silently discarded.

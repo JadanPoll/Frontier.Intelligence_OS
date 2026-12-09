@@ -51,7 +51,7 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
  if(!['ast-grep','pocket'].includes(frontend))throw Error('Unknown frontend '+frontend);
  const engine=frontend==='pocket'?bench.engine(fs.readFileSync(path.resolve(root,'../../GitHub-Pocket.user.js'),'utf8')):null;
  const treeSitter=frontend==='ast-grep'?require('./Sketch.AstGrep.cjs'):null;
- const groups=new Map(),queryGroups=new Map(),stats={files:0,detected:0,scanned:0,parsed:0,failures:0,occurrences:0,syntaxErrorNodes:0,queryOccurrences:0};
+ const groups=new Map(),queryGroups=new Map(),stats={files:0,detected:0,scanned:0,parsed:0,failures:0,occurrences:0,syntaxErrorNodes:0,recoveryAffectedFunctions:0,recoveryAffectedObservations:0,recoveryAffectedQueries:0,queryOccurrences:0};
  const failures=[];
  for(const spec of entries){
   const content=await load(spec),lines=content.split('\n'),functions=[];
@@ -64,6 +64,8 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
    const masked=engine.maskedSource(content,spec.path);
    engine.sourceBlocks(masked,spec.path,engine.surfaceLift(masked,spec.path),functions,[]);
   }
+  const recovery=inspection?.syntaxErrorSpans||[];
+  const intersectsRecovery=(a,b)=>recovery.some(([lo,hi])=>lo<=b&&a<=hi);
   stats.files++;stats.detected+=functions.length;
   const selected=limit===Infinity?functions:functions.slice().sort((a,b)=>hash(spec.blob+':'+a.name+':'+a.start)-hash(spec.blob+':'+b.name+':'+b.start)).slice(0,limit);
   stats.scanned+=selected.length;
@@ -71,15 +73,18 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
    const tree=treeSitter?{children:fn.children}:engine.blockletTree(lines,fn);
    if(tree.error){stats.failures++;if(failures.length<12)failures.push({repository:spec.repository,path:spec.path,function:fn.name,line:fn.start,error:tree.error});continue;}
    stats.parsed++;
+   if(intersectsRecovery(fn.start,fn.end))stats.recoveryAffectedFunctions++;
    for(const m of ir.mine(ir.lift(tree.children))){
     stats.occurrences++;
+    const recoveryOverlap=intersectsRecovery(m.span[0],m.span[1]);
+    if(recoveryOverlap)stats.recoveryAffectedObservations++;
     let g=groups.get(m.id);
     if(!g){g={id:m.id,type:m.type,count:0,repos:new Set(),files:new Set(),langs:new Set(),examples:[]};groups.set(m.id,g);}
     g.count++;g.repos.add(spec.repository);g.files.add(spec.repository+':'+spec.path);g.langs.add(spec.language);
     if(g.examples.length<5&&!g.examples.some(x=>x.repository===spec.repository&&x.path===spec.path)){
      const excerpt=lines.slice(m.span[0]-1,Math.min(m.span[1],m.span[0]+6)).join('\n').slice(0,500);
      g.examples.push({repository:spec.repository,path:spec.path,blob:spec.blob,function:fn.name,
-      span:m.span,excerpt,witness:m.witness.slice(0,4).map(x=>x.replace(/\s+/g,' ').trim().slice(0,110))});
+      span:m.span,excerpt,recoveryOverlap,witness:m.witness.slice(0,4).map(x=>x.replace(/\s+/g,' ').trim().slice(0,110))});
     }
    }
   }
@@ -92,8 +97,12 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
    if(!q){q={oracle:oracle.id,status:oracle.status,occurrences:0,repositories:new Set(),examples:[]};queryGroups.set(oracle.id,q);}
    q.occurrences+=hits.length;q.repositories.add(spec.repository);
    stats.queryOccurrences+=hits.length;
-   for(const hit of hits)if(q.examples.length<4&&!q.examples.some(x=>x.repository===spec.repository&&x.path===spec.path))
-    q.examples.push({repository:spec.repository,path:spec.path,blob:spec.blob,span:[hit.start,hit.end],excerpt:hit.text.slice(0,500)});
+   for(const hit of hits){
+    const recoveryOverlap=intersectsRecovery(hit.start,hit.end);
+    if(recoveryOverlap)stats.recoveryAffectedQueries++;
+    if(q.examples.length<4&&!q.examples.some(x=>x.repository===spec.repository&&x.path===spec.path))
+     q.examples.push({repository:spec.repository,path:spec.path,blob:spec.blob,span:[hit.start,hit.end],recoveryOverlap,excerpt:hit.text.slice(0,500)});
+   }
   }
  }
  const patterns=[...groups.values()].map(g=>{
