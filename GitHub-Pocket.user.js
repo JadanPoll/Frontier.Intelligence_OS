@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.65
+// @version      0.4.66
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.65', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.66', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -2640,7 +2640,23 @@
     if(!vary.length)return null;
     return {kind:'producer',nodes,rows,name,temp,common,vary};
   }
-  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletSplitWrites(ns,i)||blockletProducerRun(ns,i)||blockletMaskRun(ns,i)||blockletTransformRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
+  function blockletExitRun(ns,i){
+    const nodes=[],rows=[];let mode='';
+    for(let j=i;j<ns.length&&nodes.length<20;j++){
+      const n=ns[j],b=n?.kind==='choice'&&n.children.length===1?n.children[0]:null;
+      if(b?.kind!=='branch'||!/^if\s+\(/.test(b.label)||b.children.length!==1)break;
+      const x=b.children[0],m=x.kind==='exit'&&x.label.match(/^(return|goto|throw|break|continue)(?:\s+(.+))?$/);
+      if(!m||mode&&mode!==m[1])break;
+      mode=m[1];nodes.push(n);rows.push({guard:blockletFace(b).text,branch:b,exit:x,value:m[2]||'—'});
+    }
+    return rows.length>=3?{kind:'exits',nodes,rows,mode}:null;
+  }
+  const blockletSequenceMemo=new WeakMap();
+  function blockletSequenceSketch(ns,i){
+    let cache=blockletSequenceMemo.get(ns);if(!cache){cache=new Map();blockletSequenceMemo.set(ns,cache);}if(cache.has(i))return cache.get(i);
+    const result=blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletSplitWrites(ns,i)||blockletProducerRun(ns,i)||blockletMaskRun(ns,i)||blockletTransformRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i)||blockletExitRun(ns,i);
+    cache.set(i,result);return result;
+  }
   // A landmark is a witnessed, substantial table previously encountered in
   // this function, not an inferred data/control dependency.
   function blockletLandmark(roots,view,prior,dismissed){
@@ -2818,6 +2834,9 @@
      if(m.kind==='literal'){
        b.append(el('span','← '+m.value+' · '+m.nodes.length+' consecutive writes','blocklet-shared'));
        const row=el('div',undefined,'blocklet-children');m.nodes.forEach((n,i)=>row.append(chip(m.names[i],n,'blocklet-label')));b.append(row);
+     }else if(m.kind==='exits'){
+       b.append(el('span','↩ '+m.mode+' · ordered exit guards','blocklet-shared'));
+       const t=tableGrid(b,['Condition','Value / target']);for(const r of m.rows){const tr=el('tr');valueCell(tr,r.guard,r.branch);valueCell(tr,r.value,r.exit);t.append(tr);}
      }else if(m.kind==='masks'){
        b.append(el('span',m.target+' '+m.op+' · '+m.nodes.length+' ordered operations','blocklet-shared'));
        const row=el('div',undefined,'blocklet-children');for(const r of m.rows)row.append(chip(r.value,r.node,'blocklet-label'));b.append(row);
