@@ -30,3 +30,5 @@ The CPG is produced once by `Compare.sc`; both stock slicers reuse it instead of
 ## Real-library source probe
 
 The same CI workflow additionally reads the **immutable `madler/zlib:inflate.c` Git blob** declared in `../Benchmark.sources.json` (and verifies its Git-object SHA) before running the upstream data-flow and usage slicers over `inflateInit2_`. It uploads the raw `zlib-data-flow.json` and `zlib-usages.json` outputs. This is a representative source probe, not a guarantee that the header/macro context is fully resolved. If it produces no useful dependency witnesses, that is an evidence-based limit of source-only analysis, not a reason to fabricate an edge.
+
+For pinned zlib, CI calls the native Joern `c2cpg.sh` directly to build one `zlib.cpg.bin` and passes that file to both slicers. This avoids an observed upstream `joern-slice` source-import bug (the installed slicer attempted an unsupported `--no-dummyTypes` flag). No C parser was added to Pocket. The smoke target remains unchanged.

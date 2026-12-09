@@ -52,7 +52,7 @@ jobs:
           docker run --rm --memory=5g \
             -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
             -w /app ghcr.io/joernio/joern:master \
-            bash -lc 'joern-slice data-flow --slice-depth 10 --method-name-filter ".*inflateInit2_.*" -o /app/zlib-data-flow.json /app/zlib.inflate.c && joern-slice usages --method-name-filter ".*inflateInit2_.*" -o /app/zlib-usages.json /app/zlib.inflate.c'
+            bash -lc '/opt/joern/joern-cli/c2cpg.sh -J-Xmx1280m /app/zlib.inflate.c --output /app/zlib.cpg.bin && joern-slice data-flow --slice-depth 10 --method-name-filter ".*inflateInit2_.*" -o /app/zlib-data-flow.json /app/zlib.cpg.bin && joern-slice usages --method-name-filter ".*inflateInit2_.*" -o /app/zlib-usages.json /app/zlib.cpg.bin'
       - name: Check real source slice witnesses
         run: |
           node -e "const fs=require('node:fs'),assert=require('node:assert/strict');const base='research/Adaptive.Program.Projections/Dependence/';const f=JSON.parse(fs.readFileSync(base+'zlib-data-flow.json','utf8'));const u=JSON.parse(fs.readFileSync(base+'zlib-usages.json','utf8'));assert(Array.isArray(f.nodes)&&f.nodes.length>0,'No real zlib dataflow nodes');assert(Array.isArray(f.edges)&&f.edges.length>0,'No real zlib dataflow edges');assert(Array.isArray(u.objectSlices)&&u.objectSlices.length>0,'No real zlib usage slices');console.log('Pinned zlib C:',f.nodes.length,'dataflow nodes,',f.edges.length,'edges,',u.objectSlices.length,'usage groups')"
