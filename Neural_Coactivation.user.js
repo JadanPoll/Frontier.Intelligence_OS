@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.29
+// @version      0.1.30
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -290,7 +290,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.29',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.30',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -466,7 +466,36 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const walker=document.createTreeWalker(base,NodeFilter.SHOW_TEXT);let node,visited=0,size=parts.join(' ').length;while((node=walker.nextNode())&&visited++<60000&&size<120000){const p=node.parentElement,t=node.nodeValue?.trim();if(!p||!t||p.closest(excluded+',script,style,noscript,button,textarea,select,[hidden],[aria-hidden=true],#comments,#related'))continue;parts.push(t);size+=t.length+1;}
   const text=parts.join(' ').slice(0,120000);pageSnapshot={base,route:location.href,at:now,text};pageDirty=false;return text;
  }
+ // Read the explicit GitHub Pocket context, never its controls or notes.
+ let pocketSourceCache=null;
+ function pocketReading(){
+  if(location.hostname!=='github.com')return null;
+  const h=document.getElementById('github-pocket-atlas');
+  let m;try{m=JSON.parse(h?.getAttribute('data-fken-reading')||'null');}catch{return null;}
+  if(!m||m.schema!==1||typeof m.key!=='string'||typeof m.repo!=='string'||!/^[\w.-]+\/[\w.-]+$/.test(m.repo)||typeof m.path!=='string'||!/^[a-f0-9]{40,64}$/i.test(m.commit)||!['file','directory','loading','unavailable'].includes(m.kind)){pocketSourceCache=null;return null;}
+  const file=m.kind==='file',title=m.repo+(m.path?' / '+m.path:''),githubPath=m.repo+'/'+(m.path?(m.kind==='directory'?'tree':'blob')+'/'+m.commit+'/'+m.path:'');
+  if(!pocketSourceCache||pocketSourceCache.host!==h||pocketSourceCache.key!==m.key){
+   const source=file?h.getAttribute('data-fken-source'):null;
+   if(file&&(typeof source!=='string'||source.length>750000))return null;
+   pocketSourceCache={host:h,key:m.key,text:source||'',lines:(source||'').split('\n')};
+  }
+  const {text,lines}=pocketSourceCache;
+  const validRange=r=>Array.isArray(r)&&r.length===2&&Number.isInteger(r[0])&&Number.isInteger(r[1])&&r[0]>=1&&r[1]>=r[0]&&r[0]<=lines.length;
+  const ranges=file&&Array.isArray(m.ranges)?m.ranges.slice(0,64).filter(validRange).map(([a,b])=>[a,Math.min(b,lines.length)]):[];
+  const scopeValid=x=>file&&x&&typeof x.name==='string'&&validRange([x.start,x.end]);
+  const scope=scopeValid(m.scope)?m.scope:null,container=scopeValid(m.container)?m.container:null;
+  function excerpt(spans,limit){let out='';for(const [a,b] of spans){for(let i=a-1;i<b&&out.length<limit;i++)out+=lines[i].slice(0,limit-out.length)+'\n';if(out.length>=limit)break;}return out.slice(0,limit);}
+  const local=ranges.length?excerpt(ranges,10000):file?text.slice(0,10000):'';
+  const nearby=ranges.map(([a,b])=>[Math.max(1,a-8),Math.min(lines.length,b+8)]);
+  const merged=[];for(const r of nearby.sort((a,b)=>a[0]-b[0])){const last=merged.at(-1);if(last&&r[0]<=last[1]+1)last[1]=Math.max(last[1],r[1]);else merged.push(r);}
+  const broad=(excerpt(merged,6500)+(scope?'\n'+excerpt([[scope.start,Math.min(scope.end,lines.length)]],3500):'')).slice(0,10000);
+  const section=[container?.name,scope?.name].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' · ');
+  return {local,broad,overview:'',page:file?text.slice(0,120000):'',title,section,heading:title+(section?' · '+section:''),githubPath,
+   extraction:'GitHub Pocket · '+m.kind,root:'github-pocket-atlas',visibleBlocks:ranges.length,nearBlocks:merged.length,fallbackNodes:0,anchors:[],
+   pocket:{key:m.key,repo:m.repo,commit:m.commit,path:m.path,kind:m.kind,ranges,scope,container,sourceCharacters:text.length,pageCharacters:Math.min(text.length,120000)}};
+ }
  function reading(){
+  const pocket=pocketReading();if(pocket)return pocket;
   const base=main(),blocks=base.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,pre,figcaption'),visible=[],near=[],anchors=[];
   const excluded='nav,header,footer,aside,form,[contenteditable=true],[role=navigation],[role=dialog],.navbox,.reflist,.toc,.mw-editsection,.cn-banner,.centralNotice,.mw-references-wrap,#fken-coactivation';
   let extraction='semantic blocks',fallbackNodes=0;const intro=[];let introSize=0;
@@ -505,10 +534,11 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(!opened||!ready||loading)return;
   if(draftOpen)return;
   const next=manualQuery?{local:manualQuery,broad:manualQuery,heading:manualQuery,title:manualQuery,section:'',overview:'',extraction:'manual search',anchors:[]}:reading();
-  if(!manualQuery&&location.hostname==='github.com'){try{next.githubPath=decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g,'');}catch{next.githubPath=location.pathname;}}
-  const sig=(manualQuery?'search:':'page:'+location.href)+'\n'+next.local+'\n'+next.heading+'\n'+next.broad+'\n'+next.overview+'\n'+(next.page||'');
+  if(!manualQuery&&!next.pocket&&location.hostname==='github.com'){try{next.githubPath=decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g,'');}catch{next.githubPath=location.pathname;}}
+  const effectiveRoute=location.href+(next.pocket?'|'+next.pocket.key:'');
+  const sig=(manualQuery?'search:':'page:'+effectiveRoute)+'\n'+next.local+'\n'+next.heading+'\n'+next.broad+'\n'+next.overview+'\n'+(next.page||'');
   if(!force&&sig===signature)return;
-  const changedRoute=lastRoute!==location.href||lastPageTitle!==document.title;lastRoute=location.href;lastPageTitle=document.title;
+  const changedRoute=lastRoute!==effectiveRoute||lastPageTitle!==document.title;lastRoute=effectiveRoute;lastPageTitle=document.title;
   if(changedRoute){otherLimit=35;detailEpoch++;if(detail?.id!=='__report'){detail=null;inlineAnchor=null;}body.scrollTop=0;}
   const previous=result;ctx=next;const routesChanged=updateDelegates(next);next.languageDomains=delegateActive.filter(x=>x.extensions?.length&&x.extensions.some(ext=>[next.githubPath,next.title].some(v=>String(v||'').toLowerCase().split(/[^a-z0-9_.-]+/).some(w=>w.endsWith(ext.toLowerCase()))))).map(x=>x.domain);signature=sig;result=E.rank(index,ctx,personal.favorites,false);updateTabCounts();
   const visibleKey=tab==='Glossary'?glossaryView:'other',view=x=>(x?.[visibleKey]||[]).filter(r=>visibleKey!=='other'||r.kind===tab||tab==='Resources'&&r.kind==='Projects');
@@ -518,7 +548,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const changed=routesChanged||changedRoute||!previous||fingerprint(before)!==fingerprint(after)||tab==='Glossary'&&['direct','related','ambiguous'].some(k=>previous[k]?.length!==result[k]?.length);
   if(detail?.id!=='__report'&&(force||changed))render();
   scanCount++;lastScanAt=Date.now();lastScanReason=reason;
-  status((counts.terms+(counts.delegatedTerms||0))+' terms · '+(result.domains[0]?.[0]||'no strong domain')+(privateState==='Connected'&&privateCount?'':' · FKEN '+privateState.toLowerCase())+(errors.length?' · '+errors.length+' warnings':'')+(storageError?' · storage warning':''));
+  status((next.pocket?'Pocket · '+(next.pocket.path.split('/').at(-1)||next.pocket.repo)+' · ':'')+(counts.terms+(counts.delegatedTerms||0))+' terms · '+(result.domains[0]?.[0]||'no strong domain')+(privateState==='Connected'&&privateCount?'':' · FKEN '+privateState.toLowerCase())+(errors.length?' · '+errors.length+' warnings':'')+(storageError?' · storage warning':''));
  }
  function label(s){body.append(el('div',s,'label'));}
  function empty(s){body.append(el('div',s,'empty'));}
@@ -863,6 +893,7 @@ SOFTWARE.
  }
  let queuedAt=0;
  function schedule(reason='viewport'){if(!opened||draftOpen||resizing)return;const now=Date.now();if(!queuedAt)queuedAt=now;clearTimeout(timer);timer=setTimeout(()=>{queuedAt=0;scan(false,typeof reason==='string'?reason:'viewport');},Math.min(220,Math.max(0,650-(now-queuedAt))));}
+ document.addEventListener('fken:pocket-reading',e=>{if(e.target?.id==='github-pocket-atlas'&&!manualQuery)schedule('GitHub Pocket reading context');});
  window.addEventListener('scroll',e=>{if(e.target===host||e.composedPath?.().includes(host))return;schedule('scroll');},{capture:true,passive:true});window.addEventListener('resize',()=>schedule('resize'),{passive:true});document.addEventListener('selectionchange',()=>schedule('selection'));
  // Detect SPA navigation and late-rendered article content even without scroll events.
  let observedRoute='',observedTitle='',observedMain=null,articleObserver=null;
