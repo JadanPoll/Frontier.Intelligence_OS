@@ -1,0 +1,17 @@
+# Joern dependence experiment
+
+Purpose: test whether *two snippets with the same coarse structural shape* can be distinguished by **actual data dependence** rather than inventing another lexical recognizer. We borrow [Joern](https://github.com/joernio/joern) (Apache-2.0), using its CPG and `reachableByFlows`.
+
+`source.c` contains `dependent` and `independent`. Both compute `sample = input + 1`, test `sample > 0`, call `emit(...)`, then return. Only the first passes the computed value to `emit`; the second emits a constant. A condition may control whether a call executes without supplying the call's argument. That distinction is exactly what the shallow Sketch IR cannot presently express.
+
+`Compare.sc` is a compact Joern script that imports the source, adds Joern's OSS data-flow overlay, asks for source-to-sink flow paths from parameter `input` to `emit`'s argument for each function, and writes source-located path evidence.
+
+Run with an installed Joern distribution or Docker:
+
+```sh
+docker run --rm -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" -w /app ghcr.io/joernio/joern:master joern --script /app/Compare.sc --param inputPath=/app/source.c --param outFile=/app/observed.tsv
+```
+
+The smoke test intentionally verifies **positive and negative** cases. Passing it establishes only that the *upstream dependency engine* can distinguish this small source-level contrast; it does not demonstrate general code understanding or an optimal Pocket visualization. Keep Joern optional and offline. Do not install its JVM dependencies into the Safari userscript or run it on every normal sketch scan.
+
+A separate GitHub Actions workflow validates the actual Joern execution and saves inspectable evidence. Once stable, extend to source-pinned representative real functions, and only then connect dependency witnesses to oracles.

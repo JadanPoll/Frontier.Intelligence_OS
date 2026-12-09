@@ -1,0 +1,35 @@
+name: Pocket Joern dependence pilot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'research/Adaptive.Program.Projections/Dependence/**'
+      - '.github/workflows/pocket-joern-pilot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run upstream Joern analysis
+        run: |
+          docker run --rm --memory=5g \
+            -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
+            -w /app ghcr.io/joernio/joern:master \
+            joern --script /app/Compare.sc --param inputPath=/app/source.c --param outFile=/app/observed.tsv
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate positive and negative dataflow witnesses
+        run: node research/Adaptive.Program.Projections/Dependence/Verify.cjs
+      - name: Publish examined evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: joern-dependence-evidence
+          path: research/Adaptive.Program.Projections/Dependence/observed.*
