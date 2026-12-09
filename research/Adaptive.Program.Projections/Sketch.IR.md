@@ -25,3 +25,26 @@ Node 18+ required. GitHub queries use public GitHub API and optionally `GITHUB_T
 One signature might subsume different engineering meanings. Unknowns indicate a **gap in our reviewed structural database**, not a proven new algorithm or missing sketch. Extend the IR only for a discriminating distinction demonstrated in real code. Dataflow, aliases, lifetime and variable identities are deliberately excluded for now.
 
 Adding another language needs a verified frontend producing structurally equivalent node contracts with faithful source spans; shape compatibility is a starting point, not proof of transfer.
+
+## Reused implementation (December 2026)
+
+**Discovery now defaults to the upstream [ast-grep](https://github.com/ast-grep/ast-grep) AST engine** rather than the lightweight regex/blocklet parser. The Node-only adapter [`Sketch.AstGrep.cjs`](Sketch.AstGrep.cjs) uses ast-grep's Tree-sitter-backed C and C++ grammar packages to find actual function definitions, preserve source line witnesses, normalize branches/calls/writes/exits, and feed them into the *existing* `Sketch.IR` miner and reviewed oracle database. The native ast-grep API also provides real structural metavariable queries, tested with a guarded-call/return source example.
+
+Install the research dependencies from the repository root (Node.js 22):
+
+```sh
+npm install --prefix research/Adaptive.Program.Projections --no-package-lock --no-audit --no-fund
+node research/Adaptive.Program.Projections/Sketch.AstGrep.test.cjs
+node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --all --json
+node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --file=src/example.cpp --all --json
+```
+
+Use `--frontend=pocket` only for regression comparison with the former pocket-built lexical parser. Production GitHub Pocket is unchanged and still ships a single userscript. No native Node modules, Rust binaries, or downloads were added to the Safari runtime.
+
+### Credit and boundaries
+
+- **ast-grep** ([MIT](https://github.com/ast-grep/ast-grep/blob/main/LICENSE)): upstream parsing, structural querying and tree inspection. Thanks to Herrington Darkholme and contributors.
+- **ast-grep C/C++ grammar packages** ([ISC](https://github.com/ast-grep/langs/blob/main/LICENSE)): prebuilt C and C++ Tree-sitter grammars.
+- **Coiling / Mining Semantic Loop Idioms**, **IdioMine**, **CrossCode**, and **Alma** motivated the discovery/presentation separation. Their algorithms have *not* been copied or claimed as implemented. Full dependence graphs, loop semantics, training an idiom miner and runtime-trace visualizations remain outside this pilot.
+
+An AST node signature is not a semantic idiom. We still rank candidate source witnesses using actual examples and measure whether a drawing changes a reading task. The new parser can recognize more syntactically complex code; whether it yields *useful* new oracles remains an empirical question.

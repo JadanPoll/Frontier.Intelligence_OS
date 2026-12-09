@@ -46,19 +46,25 @@ async function inputs(){
  }
  return {entries:bench.manifest.entries,load:bench.readBlob,mode:'corpus'};
 }
-async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30,oracles=db.load(),mode='corpus'}={}){
+async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30,oracles=db.load(),mode='corpus',frontend='ast-grep'}={}){
  if(!(limit===Infinity||Number.isSafeInteger(limit)&&limit>=1))throw Error('Invalid scan limit');
- const script=fs.readFileSync(path.resolve(root,'../../GitHub-Pocket.user.js'),'utf8'),engine=bench.engine(script);
+ if(!['ast-grep','pocket'].includes(frontend))throw Error('Unknown frontend '+frontend);
+ const engine=frontend==='pocket'?bench.engine(fs.readFileSync(path.resolve(root,'../../GitHub-Pocket.user.js'),'utf8')):null;
+ const treeSitter=frontend==='ast-grep'?require('./Sketch.AstGrep.cjs'):null;
  const groups=new Map(),stats={files:0,detected:0,scanned:0,parsed:0,failures:0,occurrences:0};
  const failures=[];
  for(const spec of entries){
-  const content=await load(spec),lines=content.split('\n'),masked=engine.maskedSource(content,spec.path),functions=[];
-  engine.sourceBlocks(masked,spec.path,engine.surfaceLift(masked,spec.path),functions,[]);
+  const content=await load(spec),lines=content.split('\n'),functions=[];
+  if(treeSitter)functions.push(...treeSitter.functions(content,spec.path));
+  else {
+   const masked=engine.maskedSource(content,spec.path);
+   engine.sourceBlocks(masked,spec.path,engine.surfaceLift(masked,spec.path),functions,[]);
+  }
   stats.files++;stats.detected+=functions.length;
   const selected=limit===Infinity?functions:functions.slice().sort((a,b)=>hash(spec.blob+':'+a.name+':'+a.start)-hash(spec.blob+':'+b.name+':'+b.start)).slice(0,limit);
   stats.scanned+=selected.length;
   for(const fn of selected){
-   const tree=engine.blockletTree(lines,fn);
+   const tree=treeSitter?{children:fn.children}:engine.blockletTree(lines,fn);
    if(tree.error){stats.failures++;if(failures.length<12)failures.push({repository:spec.repository,path:spec.path,function:fn.name,line:fn.start,error:tree.error});continue;}
    stats.parsed++;
    for(const m of ir.mine(ir.lift(tree.children))){
@@ -80,14 +86,14 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
    languages:[...g.langs].sort(),status:review.status,oracle:review.oracle,
    examples:g.examples.sort((a,b)=>a.repository.localeCompare(b.repository)||a.path.localeCompare(b.path)||a.span[0]-b.span[0]).slice(0,4)};
  }).sort((a,b)=>(a.status==='unreviewed'?0:1)-(b.status==='unreviewed'?0:1)||b.repositories-a.repositories||b.occurrences-a.occurrences||a.signature.localeCompare(b.signature));
- return {schema:1,irSchema:ir.schema,mode,corpus:mode==='corpus'?'Pinned Benchmark.sources.json':null,
+ return {schema:1,irSchema:ir.schema,frontend,mode,corpus:mode==='corpus'?'Pinned Benchmark.sources.json':null,
   warning:'Structural observation only. Unreviewed means absent from the oracle database, not necessarily new, useful, or semantically equivalent.',
   totals:{...stats,signatures:patterns.length,unreviewed:patterns.filter(x=>x.status==='unreviewed').length,oracleRecords:oracles.length},
   failures,patterns};
 }
 async function run(){
  const source=await inputs(),limit=process.argv.includes('--all')?Infinity:positive(arg('limit')||'30','--limit');
- const report=await scan({...source,limit});
+ const report=await scan({...source,limit,frontend:arg('frontend')||'ast-grep'});
  const json=JSON.stringify(report,null,2)+'\n',writing=process.argv.includes('--write'),checking=process.argv.includes('--check');
  if(writing||checking){
   if(source.mode!=='corpus'||limit!==Infinity)throw Error('--write/--check only valid on full pinned corpus');

@@ -9,6 +9,7 @@ on:
       - 'research/Adaptive.Program.Projections/Benchmark.cjs'
       - 'research/Adaptive.Program.Projections/Benchmark.sources.json'
       - 'research/Adaptive.Program.Projections/Sketch.*.cjs'
+      - 'research/Adaptive.Program.Projections/package.json'
       - 'research/Adaptive.Program.Projections/Oracles/*.json'
       - '.github/workflows/github-pocket-build.yml'
   workflow_dispatch:
@@ -36,14 +37,18 @@ jobs:
           node GitHub-Pocket/Build.cjs --check
           node research/Adaptive.Program.Projections/Sketch.Triggers.test.cjs
           node research/Adaptive.Program.Projections/Whiteboard.Consequences.test.cjs
+      - name: Install upstream AST parsers for offline research
+        run: npm install --prefix research/Adaptive.Program.Projections --no-package-lock --no-audit --no-fund
       - name: Test sketch oracle discovery on real source
         run: |
+          node research/Adaptive.Program.Projections/Sketch.AstGrep.test.cjs
           node research/Adaptive.Program.Projections/Sketch.Hunt.test.cjs
           node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --github=madler/zlib --path=inflate.c --limit=5 --json > /tmp/pocket-hunt-github.json
           node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --github=madler/zlib --max-files=2 --limit=5 --json > /tmp/pocket-hunt-repository.json
       - name: Rebuild pinned discovery inventory
         run: |
           node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --all --write
+          node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --all --frontend=pocket --json > /tmp/pocket-hunt-legacy.json
           node -e "const r=require('./research/Adaptive.Program.Projections/Sketch.Inventory.json'); if(r.totals.parsed<1000||r.totals.signatures<5) process.exit(1)"
           git diff --check
       - name: Commit generated outputs only if changed

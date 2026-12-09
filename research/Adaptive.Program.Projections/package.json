@@ -1,0 +1,11 @@
+{
+  "name": "pocket-sketch-research",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Offline ast-grep C/C++ oracle hunter; not included in Safari userscript",
+  "dependencies": {
+    "@ast-grep/napi": "0.51.1",
+    "@ast-grep/lang-c": "0.0.6",
+    "@ast-grep/lang-cpp": "0.0.6"
+  }
+}
