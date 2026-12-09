@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.62
+// @version      0.4.63
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.62', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.63', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -2429,7 +2429,7 @@
         c=cmp.exec(parts[2]);eligible=parts[1].trim();
         // A top-level OR would make this decomposition invalid.
         let depth=0,quote='',escaped=false;
-        for(let k=0;k<eligible.length;k++){const ch=eligible[k];if(quote){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch===quote)quote='';continue;}if(ch==='"'||ch==="'")quote=ch;else if(ch==='('||ch==='[')depth++;else if(ch===')'||ch===']')depth--;else if(depth===0&&eligible.slice(k,k+2)==='||')return null;}
+        for(let k=0;k<eligible.length;k++){const ch=eligible[k];if(quote){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch===quote)quote='';continue;}if(ch==='"'||ch==="'")quote=ch;else if(ch==='('||ch==='[')depth++;else if(ch===')'||ch===']')depth--;else if(depth===0&&(eligible.slice(k,k+2)==='||'||ch==='?'||ch===','))return null;}
         if(depth!==0||quote)return null;
       }
       if(!c)return null;
