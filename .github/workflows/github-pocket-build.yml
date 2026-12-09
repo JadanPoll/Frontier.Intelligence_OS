@@ -40,6 +40,7 @@ jobs:
         run: |
           node research/Adaptive.Program.Projections/Sketch.Hunt.test.cjs
           node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --github=madler/zlib --path=inflate.c --limit=5 --json > /tmp/pocket-hunt-github.json
+          node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --github=madler/zlib --max-files=2 --limit=5 --json > /tmp/pocket-hunt-repository.json
       - name: Rebuild pinned discovery inventory
         run: |
           node research/Adaptive.Program.Projections/Sketch.Hunt.cjs --all --write

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "run-distinct-calls",
+  "signature": "run:call>call>call",
+  "status": "partial",
+  "generalization": "Three consecutive calls do not necessarily share a repeated transformation. The specialized call sketch requires repeated callee and compatible arity; other triples retain source form.",
+  "examples": [
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "Curl_pretransfer",
+      "start": 568,
+      "end": 570,
+      "snippet": "        curlx_safefree(wc->pattern);\n        curlx_safefree(wc->path);\n        Curl_wildcard_init(wc); /* init wildcard structures */"
+    }
+  ]
+}

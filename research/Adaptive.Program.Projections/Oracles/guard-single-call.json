@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "guard-single-call",
+  "signature": "guard:call",
+  "status": "represented",
+  "generalization": "A directly guarded call is already communicated by v0.4.70's inline witnessed consequence.",
+  "examples": [
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "xfer_recv_resp",
+      "start": 184,
+      "end": 185,
+      "snippet": "  if(*pnread == 0)\n    DEBUGF(infof(data, \"sendrecv_dl: we are done\"));"
+    }
+  ]
+}

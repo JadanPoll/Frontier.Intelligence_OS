@@ -6,7 +6,7 @@ const ir=require('./Sketch.IR.cjs'),db=require('./Sketch.OracleDB.cjs'),hunter=r
 const dir=__dirname,oracles=db.load(),root=path.resolve(dir,'../../GitHub-Pocket');
 const syntaxText=fs.readFileSync(path.join(root,'20.Syntax.js'),'utf8');
 const syntax=new Function('callableName',syntaxText+'\nreturn pocketSyntax;')(n=>/^[A-Za-z_$][\w$]*$/.test(n));
-assert.equal(oracles.length,3,'Seed database must contain three reviewable oracles');
+assert(oracles.length>=7,'Expected reviewed oracle and negative/partial examples');
 for(const oracle of oracles){
  const s=oracle.examples[0].snippet,lines=('int probe(){\n'+s+'\n}').split('\n');
  const tree=syntax.parse(lines,{start:1,end:lines.length});

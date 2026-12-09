@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "guard-single-assignment",
+  "signature": "guard:assign",
+  "status": "structure",
+  "generalization": "A single guarded state write is already communicated by normal condition containment; no distinct sketch is justified.",
+  "examples": [
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "xfer_recv_resp",
+      "start": 170,
+      "end": 172,
+      "snippet": "  if(!eos_reliable && !data->req.header && data->req.size != -1) {\n    blen = curlx_sotouz_range(data->req.size - data->req.bytecount, 0, blen);\n  }"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "id": "run-consecutive-assignments",
+  "signature": "run:assign>assign>assign",
+  "status": "structure",
+  "generalization": "Adjacent assignments alone do not demonstrate shared purpose or dataflow, so normal source/Structure mode is sufficient.",
+  "examples": [
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "sendrecv_dl",
+      "start": 201,
+      "end": 203,
+      "snippet": "  int maxloops = 10;\n  bool safe_eos = FALSE;\n  bool rcvd_eagain = FALSE;"
+    }
+  ]
+}
