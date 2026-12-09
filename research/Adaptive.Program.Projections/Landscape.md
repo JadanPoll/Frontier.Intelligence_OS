@@ -140,3 +140,22 @@ A simple adjacent-assignment lexical pipeline recognizer was tried but found no 
 Commits: c66c29461948f326ce0ad46dd909ee3cc412aefd (v0.4.64), b691b0d585cc338cd5788fe45193d39c2026c4b9 (v0.4.65), 9b8c4fb4aab938117d2c5ca6a8f49ebfb22e5fcc (v0.4.66).
 
 Next phase is actual reading and pruning: compare the same regions in flat, Structure, and Sketch views, inspect whether the new shape makes the relationship obvious, and retain the projections that earn screen space and maintenance cost. No separate repository.
+
+
+## Explicit bit extraction and packing — v0.4.67
+
+Two source-witnessed, complementary projections now cover previously unrepresented bit movement without guessing widths, byte order, or semantics.
+
+- **Masked extraction:** [FireRed `SetBoxMonData`](https://github.com/pret/pokefirered/blob/master/src/pokemon.c#L3655-L3669) writes `hpIV`, `attackIV`, `defenseIV`, `speedIV`, `spAttackIV`, `spDefenseIV` from one `ivs` expression, with right shifts 0, 5, 10, 15, 20, 25 and a common symbolic `MAX_IV_MASK`. The sketch is a source-ordered destination/offset table, **not** a proved six-field layout: the symbolic mask's width remains unknown to the recognizer.
+- **OR/shift assembly:** the FireRed `#ifdef BUGFIX` arm assembles `ivs` from `data[0..3]` at shifts 0, 8, 16, 24; [VBA-M `CPUCheckDMA`](https://github.com/visualboyadvance-m/visualboyadvance-m/blob/master/src/core/gba/gba.cpp#L4013) assembles `dma0Dest` from low and high register halves at shifts 0 and 16. The renderer displays exact source paths and shifts without inferring field widths or disjointness.
+
+A simulated end-to-end check compiled the full userscript; parsed the FireRed snippet and VBA-M witness through `blockletTree`; confirmed both recognizers and offsets; exercised real table rendering, a source-cell jump and Structure-mode bypass; and rejected a synthetic three-row extraction with mismatched input sources. This is not a Safari usability or performance benchmark.
+
+### Architectural hypotheses to test before refactoring
+
+- **Recognizer proliferation:** several local matchers share table/sequence rendering, but their recognition contracts differ (e.g. repeated calls are **separate invocations**, whereas grouped assignments differ in side effects and ordering). Test token-template factoring on a labeled cross-repository corpus with false-positive and information-retention checks before replacing them. A generic shape match is not automatically a better diagram.
+- **Parser recovery:** error isolation could improve unavailable functions, but first identify actual failing functions and preserve opaque source spans plus line mapping. A guessed synchronization point must not silently merge `#if` alternatives or branches. Existing six-file sweep parsed 333 of 335 detected functions.
+- **Candidate priority:** first-match ordering risks shadowing. Compare competing *witnessed questions* and actual perceived usefulness; a simple nodes-per-row compression score cannot capture exceptions, causality, or importance. Use collision evidence before introducing a scoring framework.
+- **Landmark breadth:** consider aligned variant matrices and bitfields, but keep stable context based on observed investigative relevance, not a broad size threshold. A lexical def-use chain is promising as a distinct geometry, provided shadowing, aliasing, macros and intervening writes are explicitly handled or rejected.
+
+Do not generalize or delete these experimental mechanisms solely on architectural aesthetics. Next practical check: actual Safari reading across Sketch, Structure and flat views, alongside measured parser failures and recognizer collisions.

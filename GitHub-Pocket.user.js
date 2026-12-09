@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.66
+// @version      0.4.67
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.66', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.67', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -2651,10 +2651,44 @@
     }
     return rows.length>=3?{kind:'exits',nodes,rows,mode}:null;
   }
+
+  // Literal witnessed extraction inventory, not a proof of field widths.
+  function blockletShiftExtract(ns,i){
+    let source='',mask='',last=null,direction=0;const nodes=[],fields=[],dests=new Set();
+    for(let j=i;j<ns.length&&nodes.length<32;j++){
+      const n=ns[j],m=n?.kind==='state'&&!n.children.length&&n.label.match(/^([A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[[A-Za-z_0-9]+\])*)\s*=\s*(?:\(\s*([A-Za-z_]\w*)\s*>>\s*(\d+)\s*\)|([A-Za-z_]\w*))\s*&\s*([A-Za-z_]\w*|0[xX][\da-fA-F]+|\d+)[uUlL]*$/);
+      if(!m)break;
+      const src=m[2]||m[4],shift=m[3]===undefined?0:Number(m[3]);
+      if(!Number.isSafeInteger(shift)||shift>255||source&&source!==src||mask&&mask!==m[5]||dests.has(m[1]))break;
+      if(last!==null){const sign=Math.sign(shift-last);if(!sign||direction&&sign!==direction)break;direction=sign;}
+      source=src;mask=m[5];last=shift;dests.add(m[1]);nodes.push(n);fields.push({dst:m[1],shift,node:n});
+    }
+    return fields.length>=3&&direction?{kind:'extract',nodes,fields,source,mask}:null;
+  }
+  // OR-composed, explicitly shifted path expressions; no assumed byte order.
+  function blockletPackedExpression(ns,i){
+    const n=ns[i],m=n?.kind==='state'&&!n.children.length&&n.label.match(/^(?:(?:const\s+)?(?:u?int(?:8|16|32|64)_t|u(?:8|16|32|64)|unsigned(?:\s+int)?|int|long|auto)\s+)?([A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[[A-Za-z_0-9]+\])*)\s*=\s*(.+)$/);
+    if(!m)return null;
+    const rhs=m[2],terms=[];let start=0,depth=0;
+    for(let k=0;k<rhs.length;k++){
+      const c=rhs[k];if(c==='(')depth++;else if(c===')'){if(--depth<0)return null;}
+      else if(c==='|'&&depth===0){if(rhs[k+1]==='|'||rhs[k-1]==='|')return null;terms.push(rhs.slice(start,k).trim());start=k+1;}
+    }
+    if(depth||!terms.length)return null;terms.push(rhs.slice(start).trim());if(terms.length>8)return null;
+    const fields=[],seen=new Set(),shifts=new Set();
+    for(const term of terms){
+      const a=term.match(/^\(\s*(.+?)\s*<<\s*(\d+)\s*\)$/)||term.match(/^(.+?)\s*<<\s*(\d+)$/);
+      const source=a?a[1].trim():term.replace(/^\(\s*([A-Za-z_][\w.[\]>-]*)\s*\)$/,'$1');
+      const shift=a?Number(a[2]):0;
+      if(!blockletPath(source)||!Number.isSafeInteger(shift)||shift>255||seen.has(source)||shifts.has(shift))return null;
+      seen.add(source);shifts.add(shift);fields.push({source,shift,node:n});
+    }
+    return fields.some(x=>x.shift)?{kind:'pack',nodes:[n],dest:m[1],fields}:null;
+  }
   const blockletSequenceMemo=new WeakMap();
   function blockletSequenceSketch(ns,i){
     let cache=blockletSequenceMemo.get(ns);if(!cache){cache=new Map();blockletSequenceMemo.set(ns,cache);}if(cache.has(i))return cache.get(i);
-    const result=blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletSplitWrites(ns,i)||blockletProducerRun(ns,i)||blockletMaskRun(ns,i)||blockletTransformRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i)||blockletExitRun(ns,i);
+    const result=blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletShiftExtract(ns,i)||blockletPackedExpression(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletSplitWrites(ns,i)||blockletProducerRun(ns,i)||blockletMaskRun(ns,i)||blockletTransformRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i)||blockletExitRun(ns,i);
     cache.set(i,result);return result;
   }
   // A landmark is a witnessed, substantial table previously encountered in
@@ -2837,7 +2871,17 @@
      }else if(m.kind==='exits'){
        b.append(el('span','↩ '+m.mode+' · ordered exit guards','blocklet-shared'));
        const t=tableGrid(b,['Condition','Value / target']);for(const r of m.rows){const tr=el('tr');valueCell(tr,r.guard,r.branch);valueCell(tr,r.value,r.exit);t.append(tr);}
-     }else if(m.kind==='masks'){
+     }else if(m.kind==='extract'){
+        b.append(el('span',m.source+' >> offset & '+m.mask+' → destinations','blocklet-shared'));
+        const t=tableGrid(b,['>> offset','Destination']);
+        for(const f of m.fields){const tr=el('tr');valueCell(tr,String(f.shift),f.node);valueCell(tr,f.dst,f.node);t.append(tr);}
+        b.append(el('span','Exact shifts and mask · symbolic mask width unresolved · source order retained','blocklet-shared'));
+      }else if(m.kind==='pack'){
+        b.append(el('span',m.dest+' ← OR-composed source terms','blocklet-shared'));
+        const t=tableGrid(b,['Source','<< offset']);
+        for(const f of m.fields){const tr=el('tr');valueCell(tr,f.source,f.node);valueCell(tr,String(f.shift),f.node);t.append(tr);}
+        b.append(el('span','Exact shifts · no assumed widths, disjointness or byte order','blocklet-shared'));
+      }else if(m.kind==='masks'){
        b.append(el('span',m.target+' '+m.op+' · '+m.nodes.length+' ordered operations','blocklet-shared'));
        const row=el('div',undefined,'blocklet-children');for(const r of m.rows)row.append(chip(r.value,r.node,'blocklet-label'));b.append(row);
      }else if(m.kind==='transform'){
