@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.42
+// @version      0.4.43
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.42', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.43', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -96,6 +96,28 @@
   const read=el('div',undefined,'scroll'),related=el('div',undefined,'related'),vocabStrip=el('div',undefined,'vocab-strip'),beaconFooter=el('div',undefined,'beacon-footer');related.hidden=true;vocabStrip.hidden=true;
   reader.append(readerBar,vocabStrip,read,beaconFooter,related);body.append(nav,reader);panel.append(top,statusRow,body);root.append(launcher,panel);
   (document.body||document.documentElement).append(host);
+  // Explicit local reading context for Neural Coactivation. DOM strings cross userscript worlds.
+  const READING_META='data-fken-reading',READING_SOURCE='data-fken-source',READING_EVENT='fken:pocket-reading';
+  let readingSourceKey='',readingMeta='';
+  function publishReadingContext(){
+    if(!shown||!snapshot){
+      if(!readingMeta)return;
+      host.removeAttribute(READING_META);host.removeAttribute(READING_SOURCE);
+      readingSourceKey='';readingMeta='';host.dispatchEvent(new Event(READING_EVENT,{bubbles:true}));return;
+    }
+    const f=!atlasMode?current:null,hasSource=typeof f?.text==='string';
+    const path=f?.entry.path||dir||'',kind=f?(hasSource?'file':f.loading?'loading':'unavailable'):'directory';
+    const key=snapshot.repo+'@'+snapshot.commit+':'+kind+':'+path;
+    if(readingSourceKey!==key){
+      if(hasSource)host.setAttribute(READING_SOURCE,f.text);else host.removeAttribute(READING_SOURCE);
+      readingSourceKey=key;
+    }
+    const view=hasSource?f.readingView:null;
+    const meta=JSON.stringify({schema:1,key,repo:snapshot.repo,commit:snapshot.commit,path,kind,lines:hasSource?f.lines||1:0,
+      ranges:view?.ranges||[],scope:view?.scope||null,container:view?.container||null});
+    if(meta===readingMeta)return;
+    readingMeta=meta;host.setAttribute(READING_META,meta);host.dispatchEvent(new Event(READING_EVENT,{bubbles:true}));
+  }
   function log(event,detail={}){events.push({ms:Math.round(performance.now()-started),event,...detail});if(events.length>100)events.shift();}
   function say(s){status.textContent=s+(storageWarning?' · cache: '+storageWarning:'');}
   function fail(where,e){const message=String(e?.message||e);log('error',{where,message});say(where+': '+message);}
@@ -106,8 +128,8 @@
     return {repo:m[1].replace(/\.git$/,''),ref:m[2]||'',key:m[1].replace(/\.git$/,'').toLowerCase()+'@'+(m[2]||'')};
   }
   function nativeRepo(){const m=location.pathname.match(/^\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)(?:\/|$)/);const meta=document.querySelector('meta[name="current-repo-nwo"]')?.content;return m&&meta&&meta.toLowerCase()===m[1].toLowerCase()?meta:'';}
-  function openPanel(){if(shown)return;shown=true;panel.hidden=false;launcher.hidden=true;refRefresh?.();if(!snapshot&&!busy){const p=nativeRepo();if(p){repoInput.value=p;openRepo(p);}else if(!repoInput.value&&recent.length){repoInput.value=recent[0].input;openRepo(repoInput.value);}}}
-  function closePanel(){shown=false;cancelNativeRef();menu.open=false;panel.hidden=true;launcher.hidden=false;}
+  function openPanel(){if(shown)return;shown=true;panel.hidden=false;launcher.hidden=true;publishReadingContext();refRefresh?.();if(!snapshot&&!busy){const p=nativeRepo();if(p){repoInput.value=p;openRepo(p);}else if(!repoInput.value&&recent.length){repoInput.value=recent[0].input;openRepo(repoInput.value);}}}
+  function closePanel(){shown=false;cancelNativeRef();menu.open=false;panel.hidden=true;launcher.hidden=false;publishReadingContext();}
   window.addEventListener('keydown',e=>{if(shown&&e.key==='Escape')closePanel();});
   const dbPromise=new Promise(resolve=>{
     try{const req=indexedDB.open('github-pocket-v1',2);req.onupgradeneeded=()=>{const db=req.result;for(const n of ['repos','blobs','indexes'])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:'key'});};req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};req.onerror=()=>{storageWarning='unavailable';log('cache-error',{message:String(req.error)});resolve(null);};req.onblocked=()=>{storageWarning='blocked';resolve(null);};}
@@ -390,7 +412,7 @@
     say(`${s.repo} · ${s.ref} · ${s.commit.slice(0,8)} · ${s.entries.length} entries · ${isCache?'cached, not checked for updates':'revision checked'}${s.truncated?' · INCOMPLETE tree':''}`);
     if(same&&current?.loading){openFile(current.entry);}else if(!same){const readme=s.entries.find(x=>x.type==='blob'&&/^readme(\.md|\.markdown|\.txt)?$/i.test(x.path));if(readme)openFile(readme);}
   }
-  function setDir(d){dir=d;scanView=false;termFilter=null;roleFilter='';extFilter='';filter='';search.value='';renderNav();rows.scrollTop=0;}
+  function setDir(d){dir=d;scanView=false;termFilter=null;roleFilter='';extFilter='';filter='';search.value='';renderNav();rows.scrollTop=0;publishReadingContext();}
   function children(){const prefix=dir?dir+'/':'';const out=new Map();for(const x of snapshot.entries){if(!x.path.startsWith(prefix)||x.path===dir)continue;const rest=x.path.slice(prefix.length),name=rest.split('/')[0];if(!name)continue;const p=prefix+name;const existing=out.get(p);if(existing){existing.count++;if(x.path===p)Object.assign(existing,x);continue;}out.set(p,{...(rest.includes('/')?{path:p,type:'tree',sha:null}:x),count:1});}return [...out.values()].sort((a,b)=>Number(b.type==='tree')-Number(a.type==='tree')||a.path.localeCompare(b.path));}
   function fileKind(path){
   const parts=path.toLowerCase().split('/'),n=parts.at(-1);
@@ -1782,7 +1804,10 @@
    const lo=lastVisible[0][0],hi=lastVisible.at(-1)[1],near=Math.max(4,Math.ceil(lastVisible.reduce((n,x)=>n+x[1]-x[0]+1,0)/3));
    rail.setPosition(lo,hi-lo+1);
    const view=read.getBoundingClientRect(),focal=sourceFocalLine(layout,view.top-pre.getBoundingClientRect().top+read.clientHeight*SOURCE_FOCAL_FRACTION);
-   const u=domain==='rtl'?beaconScope(functions.filter(x=>x.container),lastVisible,focal):beaconScope(functions,lastVisible,focal);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;if(u!==activeScope){activeScope=u;scope.textContent=u?symbolText('scope',domain==='rtl'&&u.label==='architecture'?u.entity+' · '+u.name:u.name+(domain?'':'()')):'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?symbolText('scope',domain==='rtl'&&u.label==='architecture'?u.entity+' · '+u.name:u.name+(domain?'':'()'))+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
+   const u=domain==='rtl'?beaconScope(functions.filter(x=>x.container),lastVisible,focal):beaconScope(functions,lastVisible,focal);f.visibleRange=[lo,hi];f.contextScope=u?[u.start,u.end]:null;
+   const readingContainer=containers.filter(x=>x.start<=focal&&x.end>=focal).sort((a,b)=>(a.end-a.start)-(b.end-b.start))[0];
+   const scopeSummary=x=>x?{name:x.name,start:x.start,end:x.end}:null;
+   f.readingView={ranges:lastVisible.slice(0,64),scope:scopeSummary(u),container:scopeSummary(readingContainer)};publishReadingContext();if(u!==activeScope){activeScope=u;scope.textContent=u?symbolText('scope',domain==='rtl'&&u.label==='architecture'?u.entity+' · '+u.name:u.name+(domain?'':'()')):'File scope';scope.title=u?u.name+' · L'+u.start+'–'+u.end+' · tap to jump to declaration':'Outside detected function';scope.disabled=!u;scope.dataset.active=String(!!u);footerScope.hidden=!u;footerScope.textContent=u?symbolText('scope',domain==='rtl'&&u.label==='architecture'?u.entity+' · '+u.name:u.name+(domain?'':'()'))+(u.effect?' · '+u.effect:''):'';footerScope.title=scope.title;}
    for(const [t,b] of termButtons){const hits=t.occurrences||[t.line],inView=hits.some(l=>lastVisible.some(x=>l>=x[0]&&l<=x[1])),nearView=!inView&&hits.some(l=>lastVisible.some(x=>l>=x[0]-near&&l<=x[1]+near));b.dataset.inView=inView?'yes':nearView?'near':'no';b.dataset.scope=String(!!u&&u.name===t.raw);b.dataset.related=String(!!u&&!inView&&(u.refs||[]).some(([name])=>name===t.raw));}
    if(expandedCondition){local.hidden=false;return;}
    if(domain==='rtl'){
@@ -1923,6 +1948,7 @@
  requestAnimationFrame(()=>{if(current!==f||atlasMode||!pre.isConnected)return;measure();if(jumpLine){if(f.focusFold&&keys.length&&!ranges.some(r=>jumpLine>=r[0]&&jumpLine<=r[1])){f.focusReveal=jumpLine;apply(false);}scrollTo(jumpLine,true);say('Source · L'+jumpLine+(jump.term?' · '+jump.term:''));}update();});
 }
   function renderReader(){
+    if(current)current.readingView=null;publishReadingContext();
     paintSaved();
     cancelNativeRef();sourceResize?.disconnect();sourceResize=null;refRefresh=null;refPaint=null;read.onscroll=null;read.replaceChildren();related.replaceChildren();vocabStrip.replaceChildren();beaconFooter.replaceChildren();vocabStrip.hidden=true;related.hidden=true;native.hidden=!snapshot;rawBtn.hidden=true;probeBtn.hidden=!(current?.text!=null&&!atlasMode)&&!/^\/[^/]+\/[^/]+\/blob\/.+/.test(location.pathname);atlasBtn.textContent=atlasMode?'File':'Explore';atlasBtn.setAttribute('aria-pressed',String(atlasMode));
     if(atlasMode&&snapshot){native.href=githubURL();renderAtlas();return;}
