@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "description": "Pinned immutable C/C++ Git blobs; equal per-file sampling, not population weights.",
+  "entries": [
+    {
+      "repository": "lua/lua",
+      "path": "lvm.c",
+      "language": "C",
+      "domain": "VM",
+      "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7"
+    },
+    {
+      "repository": "madler/zlib",
+      "path": "inflate.c",
+      "language": "C",
+      "domain": "compression",
+      "blob": "787810e5526418f135f3bc4c3edffea460347bb1"
+    },
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "language": "C",
+      "domain": "HTTP",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95"
+    },
+    {
+      "repository": "libuv/libuv",
+      "path": "src/unix/stream.c",
+      "language": "C",
+      "domain": "async I/O",
+      "blob": "0696be52bedd03410633135b573625bec9fb889e"
+    },
+    {
+      "repository": "FreeRTOS/FreeRTOS-Kernel",
+      "path": "tasks.c",
+      "language": "C",
+      "domain": "embedded",
+      "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07"
+    },
+    {
+      "repository": "redis/redis",
+      "path": "src/networking.c",
+      "language": "C",
+      "domain": "server",
+      "blob": "1da02c8f507216c1815cf5ab2de177731199f3d3"
+    },
+    {
+      "repository": "fmtlib/fmt",
+      "path": "include/fmt/format-inl.h",
+      "language": "C++",
+      "domain": "formatting",
+      "blob": "d5d0c118c2cd7e0df079879c8b29477568c7b68c"
+    },
+    {
+      "repository": "leethomason/tinyxml2",
+      "path": "tinyxml2.cpp",
+      "language": "C++",
+      "domain": "XML",
+      "blob": "69d93ef0a27821fa9cd1ccb6afdd11b35ab77c13"
+    },
+    {
+      "repository": "protocolbuffers/protobuf",
+      "path": "src/google/protobuf/io/coded_stream.cc",
+      "language": "C++",
+      "domain": "serialization",
+      "blob": "586cff8b360be558e4b21790db03927415cc4f05"
+    },
+    {
+      "repository": "google/googletest",
+      "path": "googletest/src/gtest.cc",
+      "language": "C++",
+      "domain": "tests",
+      "blob": "88b478e80836453231b5591f6e5e272b6a89c93b"
+    },
+    {
+      "repository": "llvm/llvm-project",
+      "path": "llvm/lib/Support/CommandLine.cpp",
+      "language": "C++",
+      "domain": "compiler",
+      "blob": "c9e1f27059a5d59add4fc96ecdf7413f6deeb3ee"
+    },
+    {
+      "repository": "opencv/opencv",
+      "path": "modules/imgproc/src/drawing.cpp",
+      "language": "C++",
+      "domain": "graphics",
+      "blob": "55f3d729a92d7edc37f1d337b8b4e7de23a75802"
+    }
+  ]
+}
