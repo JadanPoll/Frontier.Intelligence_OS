@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.56
+// @version      0.4.57
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.56', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.57', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -118,6 +118,15 @@
   search.oninput=()=>{scanView=false;termFilter=null;filter=search.value.trim();renderNav();};
   up.className='icon-btn';up.setAttribute('aria-label','Parent directory');const scanBtn=button('⌗ Scan',scanAtlas,'Scan current folder recursively');scanBtn.setAttribute('aria-label','Scan current folder recursively');navBar.append(up,search,scanBtn);
   const navPath=el('div','','small bar'), rows=el('div',undefined,'scroll');const facets=el('div',undefined,'facets');facets.hidden=true;nav.append(navBar,facets,navPath,rows);const blockletSide=el('div',undefined,'blocklet-side');blockletSide.hidden=true;nav.append(blockletSide);
+  // One suppression listener per surface; the directory pane outlives readers.
+  const dragSuppress=new WeakMap(),dragSurfaces=new WeakSet();
+  function prepareBlockletSurface(surface){
+    if(dragSurfaces.has(surface))return;dragSurfaces.add(surface);
+    surface.addEventListener('click',e=>{
+      const p=dragSuppress.get(surface);if(!p)return;dragSuppress.delete(surface);
+      if(e.detail!==0&&Date.now()-p.time<500&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<35){e.preventDefault();e.stopImmediatePropagation();}
+    },true);
+  }
   function closeBlockletSide(){blockletSide.hidden=true;blockletSide.replaceChildren();nav.classList.remove('blocklet-pinned');}
   const readerBar=el('div',undefined,'bar'), title=el('div','Select a file','grow path');
   const native=el('a','↗','native-icon');native.title='Open on GitHub';native.setAttribute('aria-label','Open on GitHub');native.target='_blank';native.rel='noopener noreferrer';native.hidden=true;
@@ -2303,17 +2312,13 @@
    selectedCue=null;selectedRemote=null;expandedCondition=null;refLens=false;cancelNativeRef();refSignature='';refPaint=null;localSignature='';paintRefRows();update();measure();
  },'Toggle blocklets / flat glossary');
  blockToggle.className='blocklet-toggle';blockToggle.hidden=!canBlocklets;blockToggle.setAttribute('aria-label','Toggle blocklets / flat glossary');
- const blockWhole=button('Whole function',()=>{const u=activeScope,expanded=u&&blockletExpanded.get(u.start);if(!expanded)return;if(expanded.has('root:browse')){expanded.delete('root:browse');expanded.set('root:all',false);}else expanded.set('root:all',!expanded.get('root:all'));localSignature='';paintBlocklets(u);},'Toggle all top-level blocklets in this function');
+ const blockWhole=button('Whole function',()=>{const u=activeScope,expanded=u&&blockletExpanded.get(u.start);if(!expanded)return;expanded.set('root:all',!expanded.get('root:all'));localSignature='';paintBlocklets(u);},'Toggle all top-level blocklets in this function');
  blockWhole.className='blocklet-whole';blockWhole.hidden=true;
  const blockPin=button('←',()=>{if(!activeScope)return;if(!blockletSide.hidden){closeBlockletSide();blockPin.setAttribute('aria-pressed','false');return;}paintPinned(activeScope);},'Send current function blocklets to directory pane');
  blockPin.className='blocklet-pin';blockPin.hidden=true;
  // Pointer capture starts only after a deliberate horizontal movement.
  // A completed drag must not also activate the button it started on.
- const dragSuppress=new WeakMap();
- for(const surface of [local,blockletSide])surface.addEventListener('click',e=>{
-   const p=dragSuppress.get(surface);if(!p)return;dragSuppress.delete(surface);
-   if(Date.now()-p.time<500&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<35){e.preventDefault();e.stopImmediatePropagation();}
- },true);
+ prepareBlockletSurface(local);prepareBlockletSurface(blockletSide);
  function wireBlockletDrag(tree,surface,onDrop,canStart){
    let drag=null;
    tree.addEventListener('pointerdown',e=>{
