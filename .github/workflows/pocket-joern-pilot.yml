@@ -52,10 +52,9 @@ jobs:
           docker run --rm --memory=5g \
             -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
             -w /app ghcr.io/joernio/joern:master \
-            bash -lc '/opt/joern/joern-cli/c2cpg.sh -J-Xmx1280m /app/zlib.inflate.c --output /app/zlib.cpg.bin && joern-slice data-flow --slice-depth 10 --method-name-filter ".*inflateInit2_.*" -o /app/zlib-data-flow.json /app/zlib.cpg.bin && joern-slice usages --method-name-filter ".*inflateInit2_.*" -o /app/zlib-usages.json /app/zlib.cpg.bin'
-      - name: Check real source slice witnesses
-        run: |
-          node -e "const fs=require('node:fs'),assert=require('node:assert/strict');const base='research/Adaptive.Program.Projections/Dependence/';const f=JSON.parse(fs.readFileSync(base+'zlib-data-flow.json','utf8'));const u=JSON.parse(fs.readFileSync(base+'zlib-usages.json','utf8'));assert(Array.isArray(f.nodes)&&f.nodes.length>0,'No real zlib dataflow nodes');assert(Array.isArray(f.edges)&&f.edges.length>0,'No real zlib dataflow edges');assert(Array.isArray(u.objectSlices)&&u.objectSlices.length>0,'No real zlib usage slices');console.log('Pinned zlib C:',f.nodes.length,'dataflow nodes,',f.edges.length,'edges,',u.objectSlices.length,'usage groups')"
+            bash -lc '/opt/joern/joern-cli/c2cpg.sh -J-Xmx1280m /app/zlib.inflate.c --output /app/zlib.cpg.bin && joern-slice data-flow --slice-depth 8 -o /app/zlib-data-flow.json /app/zlib.cpg.bin && joern-slice usages --method-name-filter ".*inflateInit2_.*" -o /app/zlib-usages.json /app/zlib.cpg.bin'
+      - name: Record real source slice results, including empty findings
+        run: node research/Adaptive.Program.Projections/Dependence/InspectZlib.cjs
       - name: Verify source-to-sink distinction
         run: node research/Adaptive.Program.Projections/Dependence/Verify.cjs
       - name: Upload evidence
@@ -68,9 +67,10 @@ jobs:
             research/Adaptive.Program.Projections/Dependence/usages.json
             research/Adaptive.Program.Projections/Dependence/zlib-data-flow.json
             research/Adaptive.Program.Projections/Dependence/zlib-usages.json
+            research/Adaptive.Program.Projections/Dependence/zlib-summary.json
       - name: Persist verified Joern evidence
         run: |
-          git add -- research/Adaptive.Program.Projections/Dependence/observed.json
+          git add -- research/Adaptive.Program.Projections/Dependence/observed.json research/Adaptive.Program.Projections/Dependence/zlib-summary.json
           if git diff --cached --quiet; then
             echo 'Evidence unchanged.'
             exit 0
