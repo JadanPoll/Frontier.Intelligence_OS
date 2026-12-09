@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket · Dependency sketch</title>
+<style>
+:root{color-scheme:light;--ink:#202329;--muted:#666f79;--line:#d8dce1;--accent:#315eae}*{box-sizing:border-box}body{font:15px system-ui;margin:0;color:var(--ink);background:#fff}main{max-width:1100px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 8px}p{margin:6px 0 12px;color:var(--muted);font-size:13px}select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:white;padding:8px}select{max-width:100%;width:100%;margin-bottom:8px}label{display:block;font-size:12px;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px}.panel{border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.card{display:block;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}.card code{white-space:pre-wrap}.card small{display:block;color:var(--muted);margin-top:4px}.consumer{border-color:var(--accent);background:#f4f7ff}.arrow{text-align:center;color:var(--accent);font-size:20px}.src{height:55vh;overflow:auto;font:12px ui-monospace,monospace;border-top:1px solid var(--line);margin-top:8px}.line{display:flex;min-width:max-content;white-space:pre;line-height:1.55;padding:1px 8px}.num{color:#7b8490;width:5ch;flex-shrink:0}.hit{background:#fff1c2}.active{background:#dce8ff;outline:1px solid var(--accent)}#status{overflow-wrap:anywhere}button:focus-visible{outline:2px solid var(--accent)}@media(max-width:650px){.layout{grid-template-columns:1fr}.src{height:35vh}}
+</style>
+<main><h1>Pocket · Dependency sketch</h1><p>Native Joern reaching-definition edges. Select a consumer, then tap a source-backed producer or consumer to inspect its exact line. Static evidence, not a runtime trace.</p>
+<label for="dataset">Source snapshot</label><select id="dataset"></select>
+<label for="consumer">Consumer</label><select id="consumer"></select><p id="status"></p>
+<div class="layout"><section class="panel"><div id="sketch"></div></section><section class="panel"><strong id="sourceTitle">Source</strong><div class="src" id="source"></div></section></div>
+<p>Only direct, same-method, cross-line REACHING_DEF edges are displayed. Missing edges are not evidence of independence. Joern may have incomplete build context. IDs and edge labels are retained in the native artifact.</p></main>
+<script>
+'use strict';
+const data=/*__POCKET_DATA__*/null;
+const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
+let current,active=null,rows=[];
+function option(select,value,text){const o=el('option',text);o.value=value;select.append(o);}
+function jump(line){if(active)active.classList.remove('active');active=rows[line-1];if(!active)return;active.classList.add('active');$('source').scrollTop=active.offsetTop-$('source').offsetTop-$('source').clientHeight/3;}
+function card(n,cls){const b=el('button',undefined,'card '+(cls||''));b.type='button';b.append(el('code',n.code),el('small','L'+n.line+' · '+n.label+' · #'+n.id));b.onclick=()=>jump(n.line);return b;}
+function draw(){const root=$('sketch');root.replaceChildren();for(const row of rows)row.classList.remove('hit','active');active=null;
+ const g=current.choices[Number($('consumer').value)];
+ if(!g){root.append(el('p','No source-linked dependency available for this snapshot.'));return;}
+ root.append(el('strong','Producers'));
+ const show=el('div');root.append(show);
+ const append=p=>{show.append(card(p));rows[p.line-1]?.classList.add('hit');};
+ g.producers.slice(0,4).forEach(append);
+ if(g.producers.length>4){const more=el('button','Show '+(g.producers.length-4)+' more');more.onclick=()=>{more.remove();g.producers.slice(4).forEach(append);};show.append(more);}
+ root.append(el('div','↓ REACHING_DEF','arrow'),el('strong','Consumer'),card(g.consumer,'consumer'));
+ rows[g.consumer.line-1]?.classList.add('hit');jump(g.consumer.line);
+}
+function load(){current=data[Number($('dataset').value)];$('consumer').replaceChildren();$('source').replaceChildren();active=null;
+ $('sourceTitle').textContent=current.file;rows=current.source.split(/\r?\n/).map((s,i)=>{const row=el('div',undefined,'line');row.append(el('span',String(i+1),'num'),el('span',s));return row;});$('source').append(...rows);
+ current.choices.forEach((g,i)=>option($('consumer'),i,'L'+g.consumer.line+' · '+g.consumer.code.replace(/\s+/g,' ').slice(0,95)+' · '+g.consumer.method));
+ $('consumer').disabled=!current.choices.length;
+ $('status').textContent=current.nodes+' native nodes · '+current.edges+' native edges · '+current.choices.length+' selectable consumers · Git blob '+current.sha+(current.missing?' · graph absent':'');
+ draw();
+}
+if(!data){$('status').textContent='Template only. Open dependency-sketch.html generated by the Joern workflow.';}else{data.forEach((d,i)=>option($('dataset'),i,d.name));$('dataset').onchange=load;$('consumer').onchange=draw;load();}
+</script></html>

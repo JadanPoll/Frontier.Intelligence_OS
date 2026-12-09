@@ -9,6 +9,8 @@ on:
       - 'research/Adaptive.Program.Projections/Dependence/CompareShapes.cjs'
       - 'research/Adaptive.Program.Projections/Dependence/Verify.cjs'
       - 'research/Adaptive.Program.Projections/Dependence/README.md'
+      - 'research/Adaptive.Program.Projections/Dependence/Sketch.cjs'
+      - 'research/Adaptive.Program.Projections/Dependence/Sketch.html'
       - '.github/workflows/pocket-joern-pilot.yml'
   workflow_dispatch:
 
@@ -57,6 +59,8 @@ jobs:
         run: node research/Adaptive.Program.Projections/Dependence/InspectZlib.cjs
       - name: Verify source-to-sink distinction
         run: node research/Adaptive.Program.Projections/Dependence/Verify.cjs
+      - name: Generate source-linked dependency sketch
+        run: node research/Adaptive.Program.Projections/Dependence/Sketch.cjs
       - name: Upload evidence
         uses: actions/upload-artifact@v4
         with:
@@ -68,9 +72,11 @@ jobs:
             research/Adaptive.Program.Projections/Dependence/zlib-data-flow.json
             research/Adaptive.Program.Projections/Dependence/zlib-usages.json
             research/Adaptive.Program.Projections/Dependence/zlib-summary.json
+            research/Adaptive.Program.Projections/Dependence/dependency-sketch.html
+            research/Adaptive.Program.Projections/Dependence/sketch-summary.json
       - name: Persist verified Joern evidence
         run: |
-          git add -- research/Adaptive.Program.Projections/Dependence/observed.json research/Adaptive.Program.Projections/Dependence/zlib-summary.json
+          git add -- research/Adaptive.Program.Projections/Dependence/observed.json research/Adaptive.Program.Projections/Dependence/zlib-summary.json research/Adaptive.Program.Projections/Dependence/sketch-summary.json
           if git diff --cached --quiet; then
             echo 'Evidence unchanged.'
             exit 0
