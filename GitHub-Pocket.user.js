@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.43
+// @version      0.4.44
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.43', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.44', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -30,7 +30,7 @@
   const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
   const button=(text,fn,title)=>{const b=el('button',text);b.type='button';if(title)b.title=title;b.onclick=fn;return b;};
   const ROLES={code:['‹›','Code','#2463a0','#e9f2fc'],tests:['✓','Tests','#19764e','#e3f5e9'],docs:['▤','Docs','#966410','#fff2d5'],deps:['▣','Deps','#687280','#eef0f3'],tools:['›_','Tools','#087c83','#e2f5f4'],config:['⚙','Config','#a15b25','#faeee3'],other:['·','Other','#69717c','#f1f3f5'],folder:['▸','Folder','#687280','#eef0f3'],security:['◆','Security','#a23f50','#fae8ed']};
-  const LANG={c:['C','#2563a5','#e9f2fc'],h:['.h','#607b9b','#edf2f7'],cpp:['C++','#2563a5','#e9f2fc'],cc:['.cc','#2563a5','#e9f2fc'],hpp:['.hpp','#607b9b','#edf2f7'],py:['Py','#936b12','#fff3d2'],js:['JS','#936b12','#fff3d2'],ts:['TS','#2563a5','#e9f2fc'],tsx:['TSX','#2563a5','#e9f2fc'],jsx:['JSX','#936b12','#fff3d2'],rs:['Rs','#a14e30','#fae9e1'],go:['Go','#087c83','#e2f5f4'],cu:['CUDA','#42751f','#ebf4dc'],cuh:['.cuh','#42751f','#ebf4dc'],md:['MD','#976613','#fff2d9'],json:['JSON','#687280','#eef0f3'],yaml:['YAML','#687280','#eef0f3'],yml:['YML','#687280','#eef0f3'],sh:['SH','#087c83','#e2f5f4'],vhd:['VHD','#a14e30','#fae9e1'],vhdl:['VHD','#a14e30','#fae9e1'],sv:['SV','#a14e30','#fae9e1'],v:['V','#a14e30','#fae9e1']};
+  const LANG={swift:['Swift','#a14e30','#fae9e1'],m:['ObjC','#2563a5','#e9f2fc'],mm:['ObjC++','#2563a5','#e9f2fc'],c:['C','#2563a5','#e9f2fc'],h:['.h','#607b9b','#edf2f7'],cpp:['C++','#2563a5','#e9f2fc'],cc:['.cc','#2563a5','#e9f2fc'],hpp:['.hpp','#607b9b','#edf2f7'],py:['Py','#936b12','#fff3d2'],js:['JS','#936b12','#fff3d2'],ts:['TS','#2563a5','#e9f2fc'],tsx:['TSX','#2563a5','#e9f2fc'],jsx:['JSX','#936b12','#fff3d2'],rs:['Rs','#a14e30','#fae9e1'],go:['Go','#087c83','#e2f5f4'],cu:['CUDA','#42751f','#ebf4dc'],cuh:['.cuh','#42751f','#ebf4dc'],md:['MD','#976613','#fff2d9'],json:['JSON','#687280','#eef0f3'],yaml:['YAML','#687280','#eef0f3'],yml:['YML','#687280','#eef0f3'],sh:['SH','#087c83','#e2f5f4'],vhd:['VHD','#a14e30','#fae9e1'],vhdl:['VHD','#a14e30','#fae9e1'],sv:['SV','#a14e30','#fae9e1'],v:['V','#a14e30','#fae9e1']};
   const css=el('style');css.textContent=`
   :host{all:initial;color:#20252b;font:14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
   *{box-sizing:border-box} [hidden]{display:none!important}
@@ -421,7 +421,7 @@
   if(parts.some(x=>/^(docs?|documentation|manual|examples?|tutorials?)$/.test(x))||/\.(md|markdown|rst|adoc)$/.test(n))return 'docs';
   if(parts.some(x=>/^(scripts?|tools|utils|\.github|\.buildkite|\.ci)$/.test(x)))return 'tools';
   if(/^(cmakelists\.txt|makefile|dockerfile|cargo\.toml|package\.json|pyproject\.toml|.*\.lock)$/.test(n)||/\.(json|ya?ml|toml|ini|cfg|cmake)$/.test(n))return 'config';
-  if(/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cc|cu|cuh|rs|go|java|swift|kt|cs|s|asm|sv|svh|v|vh|vhd|vhdl|wgsl|metal|vue|svelte|sh|lua|rb|zig)$/i.test(n))return 'code';
+  if(/\.(?:[cm]?[jt]sx?|py|[ch](?:pp|xx)?|cc|cu|cuh|rs|go|java|swift|m|mm|kt|cs|s|asm|sv|svh|v|vh|vhd|vhdl|wgsl|metal|vue|svelte|sh|lua|rb|zig)$/i.test(n))return 'code';
   return 'other';
 }
   function fileExt(path){return path.split('/').at(-1).toLowerCase().match(/\.([a-z0-9_+-]{1,12})$/)?.[1]||'';}
@@ -623,6 +623,7 @@
  if(/\.(?:rs|[cm]?[jt]sx?)$/i.test(path)){m=t.match(/^(?:(?:pub(?:\([^)]*\))?|export|default|async|unsafe|const|declare|extern)\s+)*(?:fn|function)\s+([A-Za-z_$][\w$]*)\s*(?:[<(])/);if(m)add(m[1],i,'function',4.4);}
  if(/\.(?:hpp|hxx|cpp|cxx|cc|h)$/i.test(path)&&!/[;=]/.test(t)&&! /^(?:if|else|for|while|switch|return|catch|static_assert)\b/.test(t)){m=t.match(/^(?:[\w:<>*&]+\s+){1,7}([A-Za-z_]\w*)\s*\(/);if(m){const tail=code.slice(i,Math.min(i+10,code.length)).join(' '),brace=tail.indexOf('{');if(brace>=0&&!tail.slice(0,brace).includes(';'))add(m[1],i,'function',3.9);}}
  }
+ for(const a of appleDeclarations(masked,path))add(a.name,a.start,a.kind==='type'?'object':a.kind==='function'?'function':'object',a.kind==='type'?5:4.5);
  for(const u of units)if(u.role!=='other')add(u.name,u.start-1,'function',u.role==='short delegate'?3.1:4.5);
  return out;
 }
@@ -694,10 +695,73 @@
     return [...(parent?[{kind:'parent',name:parent.name,line:parent.start}]:[]),...children.map(x=>({kind:'child',name:x.name,line:x.start}))];
   }
   function declaredMembership(a,active){return !active?[]:(a?.tables||[]).flatMap(t=>t.entries.filter(e=>e.target===active.name).map(e=>({kind:'member',name:t.name,line:e.line,detail:'Declared function-pointer table entry · '+e.key})));}
+  // Apple-language declarations: lexical witnesses, never inferred runtime dispatch.
+  function appleDeclarations(masked,path){
+    const swift=/\.swift$/i.test(path),objc=/\.(?:m|mm|h)$/i.test(path);
+    if(!swift&&!objc)return [];
+    const {code}=masked,n=code.length,out=[],stack=[],pairs=new Map(),opens=Array.from({length:n},()=>[]);
+    for(let i=0;i<n;i++){
+      if(/^\s*#/.test(code[i]))continue;
+      for(let j=0;j<code[i].length;j++){const ch=code[i][j];if(ch==='{'){const p={line:i,col:j};stack.push(p);opens[i].push(p);}else if(ch==='}'&&stack.length)pairs.set(stack.pop(),i);}
+    }
+    const put=(kind,name,start,end,extra={})=>{if(name&&end>=start)out.push({kind,name,start,end,...extra});};
+    const header=(i,stop)=>{let head='',parens=0;for(let j=i;j<Math.min(n,i+25);j++){
+      const row=code[j];if(j>i&&stop.test(row.trim())&&parens===0)return null;
+      const o=opens[j].find(x=>{const part=row.slice(0,x.col);return parens+(part.match(/\(/g)||[]).length-(part.match(/\)/g)||[]).length===0;});
+      const part=o?row.slice(0,o.col):row;head+=' '+part.trim();
+      if(/;/.test(part))return null;
+      if(o)return pairs.has(o)?{head:head.trim(),end:pairs.get(o),bodyLine:j+1,bodyCol:o.col}:null;
+      parens+=(part.match(/\(/g)||[]).length-(part.match(/\)/g)||[]).length;
+    }return null;};
+    if(swift){
+      const mods=/^(?:(?:@[A-Za-z_]\w*(?:\([^)]*\))?|(?:public|private|fileprivate|internal|package|open|final|static|class|override|required|convenience|mutating|nonmutating|nonisolated|isolated|distributed|indirect|dynamic|optional|lazy|weak|unowned)(?:\(set\))?)\s+)*/;
+      const decl=t=>t.trim().replace(mods,'');
+      const stop=/^(?:@|(?:(?:public|private|fileprivate|internal|open|final|static|class|override|required|convenience|mutating|nonmutating)\s+)*(?:func|init|deinit|subscript|var|let|class|struct|enum|actor|protocol|extension)\b)/;
+      for(let i=0;i<n;i++){
+        const raw=code[i].trim();let t=decl(raw);
+        // 'class' is both a type keyword and a member modifier.
+        if(/^(?:(?:public|private|fileprivate|internal|open|final)\s+)*class\s+\w+/.test(raw)&&!/^class\s+(?:func|var|subscript)\b/.test(raw.replace(/^(?:(?:public|private|fileprivate|internal|open|final)\s+)*/,'')))t=raw.replace(/^(?:(?:public|private|fileprivate|internal|open|final)\s+)*/,'');
+        let m=t.match(/^(class|struct|enum|actor|protocol|extension)\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)/);
+        if(m){const h=header(i,stop);if(h)put('type',m[2],i,h.end,{declaration:m[1]});continue;}
+        m=t.match(/^func\s+([A-Za-z_]\w*)\s*(?:<|\()/)||t.match(/^(init|deinit|subscript)\b/);
+        if(m){const h=header(i,stop);if(h)put('function',m[1],i,h.end,{bodyLine:h.bodyLine,bodyCol:h.bodyCol,declaration:'method'});else if(out.some(x=>x.kind==='type'&&x.declaration==='protocol'&&x.start<i&&x.end>=i))put('data',m[1],i,i,{declaration:'requirement'});continue;}
+        m=t.match(/^(var|let)\s+([A-Za-z_]\w*)\b/);
+        if(m&&!out.some(x=>x.kind==='function'&&x.start<i&&x.end>=i)){
+          // Stored declarations are landmarks; only an explicit accessor body is a scope.
+          const h=m[1]==='var'&&!/=/.test(t)&&/:/.test(t)?header(i,stop):null;
+          if(h&&h.head.includes(':')&&!h.head.includes('='))put('function',m[2],i,h.end,{bodyLine:h.bodyLine,bodyCol:h.bodyCol,declaration:'property'});
+          else put('data',m[2],i,i,{declaration:'property'});
+        }
+      }
+    }else{
+      let owner=null;
+      for(let i=0;i<n;i++){
+        const t=code[i].trim();
+        const type=t.match(/^@(interface|implementation|protocol)\s+([A-Za-z_]\w*)/);
+        if(type&&!t.includes(';')){
+          owner=null;
+          for(let j=i+1;j<n;j++){if(/^\s*@(?:interface|implementation|protocol)\b/.test(code[j])&&!code[j].includes(';'))break;if(/^\s*@end\b/.test(code[j])){owner={kind:'type',name:type[2],start:i,end:j,declaration:type[1]};out.push(owner);break;}}
+          continue;
+        }
+        if(/^@end\b/.test(t)){owner=null;continue;}
+        const prop=t.match(/^@property\b.*?\b([A-Za-z_]\w*)\s*;/);
+        if(prop){put('data',prop[1],i,i,{declaration:'property'});continue;}
+        const method=t.match(/^([+-])\s*\([^)]*\)\s*([A-Za-z_]\w*)/);
+        if(method&&owner){
+          const h=header(i,/^(?:@end|@property|[+-]\s*\()/);
+          const signature=h?.head||t,labels=[...signature.matchAll(/\b([A-Za-z_]\w*)\s*:/g)].map(m=>m[1]+':');
+          const name=labels.length?labels.join(''):method[2];
+          if(h&&h.end<=owner.end)put('function',name,i,h.end,{bodyLine:h.bodyLine,bodyCol:h.bodyCol,declaration:method[1]==='+'?'class method':'instance method'});
+          else if(t.includes(';'))put('data',name,i,i,{declaration:'method declaration'});
+        }
+      }
+    }
+    return out;
+  }
   function sourceBlocks(masked,path,units=[],functions=null,containers=null){
  if(!masked)return [];
- const {lines,code}=masked,n=lines.length,py=/\.py$/i.test(path),c=/\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh)$/i.test(path);
- const spans=[],special=Array(n).fill(''),add=(kind,start,end)=>{if(start>=0&&end>=start&&end<n&&!spans.some(x=>x.kind===kind&&x.start===start&&x.end===end))spans.push({kind,start,end});};
+ const {lines,code}=masked,n=lines.length,py=/\.py$/i.test(path),swift=/\.swift$/i.test(path),c=/\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|m|mm)$/i.test(path);
+ const spans=appleDeclarations(masked,path),special=Array(n).fill(''),add=(kind,start,end)=>{if(start>=0&&end>=start&&end<n&&!spans.some(x=>x.kind===kind&&x.start===start&&x.end===end))spans.push({kind,start,end});};
  // Comments and preprocessor runs are lexical evidence, not semantic roles.
  let comment=false,doc='',directive=false;
  for(let i=0;i<n;i++){
@@ -708,7 +772,7 @@
   if(!m&&/^\/\*/.test(t)&&!py){special[i]='comment';comment=!t.includes('*/');continue;}
   if(!m&&(py&&/^#/.test(t)||!py&&/^\/\//.test(t))){special[i]='comment';continue;}
   if(py&&!m&&/^(?:"""|''')/.test(t)){const q=t.slice(0,3);special[i]='comment';if(t.indexOf(q,3)<0)doc=q;continue;}
-  if(c&&/^#\s*\w+/.test(m)){special[i]='directive';directive=/\\\s*$/.test(t);continue;}
+  if((c||swift)&&/^#\s*\w+/.test(m)){special[i]='directive';directive=/\\\s*$/.test(t);continue;}
   if(/^(?:import\b|from\s+\S+\s+import\b|using\s+namespace\b|(?:pub\s+)?use\s+[\w:{]|package\s+\w)/.test(m))special[i]='directive';
  }
  if(py){
@@ -721,7 +785,7 @@
    let start=i;while(start>0&&new RegExp('^\\s*@').test(code[start-1])&&code[start-1].match(/^\s*/)[0].replace(/\t/g,'    ').length===indent)start--;
    add(m[2]==='class'?'type':'function',start,end);
   }
- }else{
+ }else if(!swift){
   const stack=[],pairs=new Map(),opens=Array.from({length:n},()=>[]);const go=/\.go$/i.test(path),rust=/\.rs$/i.test(path);
   for(let i=0;i<n;i++){if(special[i]==='directive')continue;for(let j=0;j<code[i].length;j++){const ch=code[i][j];if(ch==='{'){const o={line:i,col:j};stack.push(o);opens[i].push(o);}else if(ch==='}'&&stack.length){const o=stack.pop();pairs.set(o,i);}}}
   const typeHead=/^(?:(?:export|default|abstract|pub(?:\([^)]*\))?|public|private|protected|static|final|sealed|open|unsafe|typedef|partial|internal)\s+)*(?:class|struct|interface|enum(?:\s+class)?|trait|union|record)\s+[A-Za-z_$][\w$]*/;
@@ -735,7 +799,7 @@
    }return null;
   }
   for(let i=0;i<n;i++){
-   const t=code[i].trim();if(!t||special[i])continue;
+   const t=code[i].trim();if(!t||special[i]||spans.some(x=>x.name&&x.kind==='function'&&x.start<=i&&x.end>=i))continue;
    const type=typeHead.test(t)||/^type\s+\w+\s+(?:struct|interface)\b/.test(t)||/^impl(?:\s|<)/.test(t);
    const explicit=/^(?:(?:export|default|async|pub(?:\([^)]*\))?|unsafe|const|extern|static|public|private|protected|final|override|virtual|inline)\s+)*(?:fn|func|function)\s+(?:\([^)]*\)\s*)?[A-Za-z_$][\w$]*/.test(t);
    const cLike=/^(?:(?:[\w:<>*&~]+\s+)+)?(?:[A-Za-z_]\w*::)*~?[A-Za-z_]\w*\s*\(/.test(t)&&! /^(?:if|else|for|while|switch|catch|return|throw|assert|sizeof|match|with|do|new)\b/.test(t);
@@ -775,13 +839,16 @@
   if(end>i)add(/^\s*(?:export\s+)?type\s+[\w$]+\s*=/.test(t)?'type':'data',i,end);
  }
  if(functions)for(const span of spans.filter(x=>x.kind==='function')){
+   if(span.name){functions.push({name:span.name,start:span.start+1,end:span.end+1,bodyLine:span.bodyLine,bodyCol:span.bodyCol,declaration:span.declaration});continue;}
    const head=code.slice(span.start,Math.min(span.end+1,span.start+12)).join(' ').split('{')[0];
    const explicit=head.match(/\b(?:def|fn|function)\s+([\w$]+)\s*[<(]/)||head.match(/\bfunc\s+(?:\([^)]*\)\s*)?([\w$]+)\s*\(/);
    const arrow=head.match(/\b(?:const|let|var)\s+([\w$]+)\s*=/);
    const regular=[...head.matchAll(/([\w$]+)\s*\(/g)].find(m=>! /^(?:if|for|while|switch|sizeof|decltype|alignas|__attribute__|noexcept)$/.test(m[1])&&!/^[A-Z][A-Z0-9_]{3,}$/.test(m[1]));
-   const name=(explicit||arrow||regular)?.[1];if(name)functions.push({name,start:span.start+1,end:span.end+1});
+   const qualified=/\.mm$/i.test(path)?head.match(/\b\w+::(~?[A-Za-z_]\w*)\s*\(/):null;
+   const name=(qualified||explicit||arrow||regular)?.[1];if(name)functions.push({name,start:span.start+1,end:span.end+1});
  }
  if(containers)for(const span of spans.filter(x=>x.kind==='type')){
+   if(span.name){containers.push({name:span.name,start:span.start+1,end:span.end+1,declaration:span.declaration});continue;}
    const head=code.slice(span.start,Math.min(span.end+1,span.start+12)).join(' ').split('{')[0],m=head.match(/\b(?:class|struct|interface|enum(?:\s+class)?|trait|union|record)\s+([A-Za-z_$][\w$]*)/)||head.match(/\btype\s+([A-Za-z_$][\w$]*)\s+(?:struct|interface)\b/);
    if(m)containers.push({name:m[1],start:span.start+1,end:span.end+1});
  }
@@ -941,6 +1008,7 @@
   for(let i=u.start-1;i<u.end;i++){
    if(owners[i]!==u)continue;
    let t=code[i];if(/^\s*#/.test(t))continue;
+   if(!header&&u.bodyLine){if(i+1<u.bodyLine)continue;header=true;t=t.slice(u.bodyCol+1);}
    if(!header){
     // Ignore decorators, multiline signatures, and parameter defaults.
     if(py&&/^\s*@/.test(t))continue;
@@ -957,6 +1025,15 @@
     cue('call',raw,i+1);
     if(/^[A-Z][A-Z0-9_]{3,}$/.test(name))continue;
     if(!refs.has(raw))refs.set(raw,[raw,i+1]);
+   }
+   if(/\.(?:m|mm|h)$/i.test(path)){
+    // Direct bracket-message witnesses (same-line only); no receiver type inference.
+    for(const m of t.matchAll(/\[\s*(?:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\])\s+([A-Za-z_]\w*)\s*([^\[\]]*)\]/g)){
+     const labels=[...((m[1]+m[2]).matchAll(/\b([A-Za-z_]\w*)\s*:/g))].map(x=>x[1]+':');
+     const name=labels.length?labels.join(''):m[1];
+     if(!labels.length&&m[2].trim())continue;
+     cue('call',name,i+1);if(!refs.has(name))refs.set(name,[name,i+1]);
+    }
    }
    if(cues){
     // Qualified member syntax is access evidence, not resolved object identity.
@@ -1199,7 +1276,7 @@
  const add=(map,key,v)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(v);};
  for(const [path,ix] of index){
   if(!ix.functions?.every(u=>Array.isArray(u.refs))||!ix.functions.length)continue;files++;
-  for(const u of ix.functions){if(!callableName(u.name))continue;const node={path,name:u.name,start:u.start,end:u.end,refs:u.refs,effect:u.effect};add(defs,u.name,node);
+  for(const u of ix.functions){if(!callableName(u.name)&&! /^(?:[A-Za-z_]\w*:)+$/.test(u.name))continue;const node={path,name:u.name,start:u.start,end:u.end,refs:u.refs,effect:u.effect};add(defs,u.name,node);
    for(const [raw,line] of u.refs){const name=raw.split(/\.|->|::/).at(-1);add(uses,name,{node,raw,line});}
   }
  }return {defs,uses,files};
@@ -1371,7 +1448,7 @@
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return expertDomain(path)==='rtl'?28:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return /\.(?:swift|m|mm|h)$/i.test(path)?29:expertDomain(path)==='rtl'?28:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1527,24 +1604,24 @@
   for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);card.append(timeline(x,jump=>openFile(e,jump),'wide'));const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.label,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), t.raw+' · '+(t.exact?'Lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
   read.append(doc);
 }
-  function lexicalSource(path){return /\.(?:[cm]?[jt]sx?|py|c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|rs|go|java|swift|kt|cs)$/i.test(path||'');}
+  function lexicalSource(path){return /\.(?:[cm]?[jt]sx?|py|c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|rs|go|java|swift|m|mm|kt|cs)$/i.test(path||'');}
   function maskedSource(text,path){
   if(!lexicalSource(path))return null;
-  const lines=text.split('\n'), code=[], python=/\.py$/i.test(path);
+  const lines=text.split('\n'), code=[], python=/\.py$/i.test(path),swift=/\.swift$/i.test(path);
   // Cheap conservative lexical mask, not an AST. Preserve line identities.
   // Skip multiline comments/strings and quoted text; template interpolation
   // and unusual literal syntaxes may be missed rather than guessed.
-  let state='';
+  let state='',commentDepth=0;
   for(const line of lines){
     let out='';
     for(let i=0;i<line.length;i++){
       const c=line[i],n=line[i+1],tri=line.slice(i,i+3);
-      if(state==='/*'){if(c==='*'&&n==='/'){state='';i++;}continue;}
+      if(state==='/*'){if(swift&&c==='/'&&n==='*'){commentDepth++;i++;}else if(c==='*'&&n==='/'){if(--commentDepth<=0)state='';i++;}continue;}
       if(state==='"""'||state==="'''"){if(tri===state){state='';i+=2;}continue;}
       if(state){if(c==='\\'){i++;continue;}if(c===state)state='';continue;}
-      if(c==='/'&&n==='*'){state='/*';out+=' ';i++;continue;}
+      if(c==='/'&&n==='*'){state='/*';commentDepth=1;out+=' ';i++;continue;}
       if(c==='/'&&n==='/'&&!python||python&&c==='#')break;
-      if(python&&(tri==='"""'||tri==="'''")){state=tri;i+=2;out+=' ';continue;}
+      if((python||swift)&&(tri==='"""'||python&&tri==="'''")){state=tri;i+=2;out+=' ';continue;}
       if(c==='"'||c==="'"||c==='`'){state=c;out+=' ';continue;}
       out+=c;
     }
@@ -1654,7 +1731,7 @@
   function relatedPaths(entry,text){
     const parent=entry.path.split('/').slice(0,-1), candidates=new Map(),paths=new Set(snapshot.entries.filter(x=>x.type==='blob').map(x=>x.path));
     function add(spec,line){if(!spec||/^(?:https?:|#|\/)/i.test(spec))return;let parts=spec.startsWith('.')?parent.slice():[];for(const p of spec.split('/')){if(p==='.'||!p)continue;if(p==='..'){if(!parts.length)return;parts.pop();}else parts.push(p);}let p=parts.join('/');for(const q of [p,p+'.py',p+'.js',p+'.ts',p+'.tsx',p+'/__init__.py',p+'/index.js',p+'/index.ts'])if(paths.has(q)&&q!==entry.path&&!candidates.has(q)){candidates.set(q,line);break;}}
-    const lines=text.split('\n');for(let i=0;i<lines.length&&candidates.size<20;i++){const l=lines[i];for(const m of l.matchAll(/(?:from\s+|import\s*|require\s*\(\s*)["']([^"']+)["']/g))if(m[1].startsWith('.'))add(m[1],i+1);const py=l.match(/^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))/);if(py){const p=py[1]||py[2];if(!p.startsWith('.'))add(p.replace(/\./g,'/'),i+1);else{const leading=p.match(/^\.+/)[0].length;add('./'+'../'.repeat(leading-1)+p.slice(leading).replace(/\./g,'/'),i+1);}}
+    const lines=text.split('\n');for(let i=0;i<lines.length&&candidates.size<20;i++){const l=lines[i];const inc=l.match(/^\s*#\s*(?:import|include)\s*"([^"]+)"/);if(inc){add('./'+inc[1],i+1);if(![...candidates.values()].includes(i+1)){const matches=[...paths].filter(p=>p.endsWith('/'+inc[1])||p===inc[1]);if(matches.length===1&&matches[0]!==entry.path)candidates.set(matches[0],i+1);}}for(const m of l.matchAll(/(?:from\s+|import\s*|require\s*\(\s*)["']([^"']+)["']/g))if(m[1].startsWith('.'))add(m[1],i+1);const py=l.match(/^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))/);if(py){const p=py[1]||py[2];if(!p.startsWith('.'))add(p.replace(/\./g,'/'),i+1);else{const leading=p.match(/^\.+/)[0].length;add('./'+'../'.repeat(leading-1)+p.slice(leading).replace(/\./g,'/'),i+1);}}
       if(/\.md$/i.test(entry.path))for(const m of l.matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)/g))add('./'+m[1],i+1);
     }return [...candidates].map(([path,line])=>({path,line}));
   }
