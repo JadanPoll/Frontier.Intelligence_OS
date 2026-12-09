@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.59
+// @version      0.4.60
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.59', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.60', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -83,7 +83,7 @@
 .blocklet-tree,.blocklet-choice,.blocklet-children{align-items:center}
 .beacon-footer .blocklet-tree .blocklet-more.blocklet-gap,.blocklet-side .blocklet-gap{align-self:center}
 .beacon-footer .blocklet-pin{grid-column:2;grid-row:1;min-height:23px;padding:2px 6px;font-size:13px;color:#657288}
-.blocklet-side[hidden]{display:none!important}.nav.blocklet-pinned>:not(.blocklet-side){display:none!important}.blocklet-side{display:flex;flex:1;min-height:0;flex-direction:column;padding:5px;gap:4px}.blocklet-side-bar{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:12px}.blocklet-side-bar strong{overflow-wrap:anywhere}.blocklet-side-scroll{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain}
+.blocklet-side[hidden]{display:none!important}.nav.blocklet-pinned>:not(.blocklet-side){display:none!important}.blocklet-side{display:flex;flex:1;min-height:0;flex-direction:column;padding:5px;gap:4px}.blocklet-side-bar{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:12px}.blocklet-side-bar strong{overflow-wrap:anywhere;min-width:0;flex:1}.blocklet-side-mode{font-size:11px;flex:none;min-height:25px;padding:3px 6px}.blocklet-side-mode[aria-pressed=true]{background:#eee6f7;color:#6843a8}.blocklet-side-scroll{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain}
 .blocklet-tree .blocklet-send{font-size:10px;min-height:19px!important;padding:0 3px!important;background:transparent!important;color:#8995a8;border:0}
 .blocklet-tree .blocklet-browse{display:flex;align-items:center;gap:5px;width:100%;font-size:11px;color:#677582}.blocklet-browse button{min-height:21px;padding:1px 6px}
 .blocklet-shared{font-size:11px;color:#657288;font-weight:600;padding:0 3px}
@@ -2057,7 +2057,11 @@
         if(tokens.length>36000)fail('Scope too large for blocklet preview');
       }
       if(stack.length)fail('Unbalanced delimiters');
-      const n=tokens.length,at=i=>tokens[i]?.v,op=i=>tokens[i]?.directive?tokens[i].v.match(/^#\s*(\w+)/)?.[1]:'',source=(a,b)=>src.slice(tokens[a].start,tokens[b].end).trim().replace(/\s+/g,' ');
+      const n=tokens.length,at=i=>tokens[i]?.v,op=i=>tokens[i]?.directive?tokens[i].v.match(/^#\s*(\w+)/)?.[1]:'',source=(a,b)=>{
+        let out='',last=tokens[a].start;
+        for(let k=a;k<=b;k++){const t=tokens[k];out+=src.slice(last,t.start).replace(/\s+/g,' ')+src.slice(t.start,t.end);last=t.end;}
+        return out.trim();
+      };
       const make=(kind,label,a,b,children=[])=>({kind,label,start:tokens[a].line,end:tokens[b].last,children,id:kind+':'+tokens[a].start});
       const close=i=>{const j=pairs.get(i);if(j===undefined)fail('Unresolved delimiter');return j;};
       function callsIn(a,b){
@@ -2476,9 +2480,12 @@
    if(!view.length)view=[[scope.start,Math.min(scope.end,scope.start+19)]];
    const bar=el('div',undefined,'blocklet-side-bar'),name=el('strong',subtree?nodes.length===1?blockletFace(nodes[0]).text:u.name+'() · selection':u.name+'()'),target=el('div',undefined,'blocklet-side-scroll');
    const close=()=>{closeBlockletSide();blockPin.setAttribute('aria-pressed','false');};
-   bar.append(name,button('×',close,'Restore directory pane'));blockletSide.replaceChildren(bar,target);blockletSide.hidden=false;nav.classList.add('blocklet-pinned');blockPin.setAttribute('aria-pressed','true');
+   let structural=false;
+   const mode=button('Sketch',()=>{structural=!structural;mode.textContent=structural?'Structure':'Sketch';mode.setAttribute('aria-pressed',String(structural));redraw();},'Switch between compressed sketches and original block structure without moving source');
+   mode.className='blocklet-side-mode';mode.setAttribute('aria-pressed','false');
+   bar.append(name,mode,button('×',close,'Restore directory pane'));blockletSide.replaceChildren(bar,target);blockletSide.hidden=false;nav.classList.add('blocklet-pinned');blockPin.setAttribute('aria-pressed','true');
    function browse(dir,gap){view=blockletBrowseRange(scope,view,dir,gap);expanded.clear();redraw();target.scrollTop=0;}
-   function redraw(){const y=target.scrollTop,tree=buildBlockletView(u,nodes,view,expanded,true,redraw,browse,true);
+   function redraw(){const y=target.scrollTop,tree=buildBlockletView(u,nodes,view,expanded,true,redraw,browse,true,structural);
      wireBlockletDrag(tree,blockletSide,(d,dx)=>{if(Math.abs(dx)>45&&tree.querySelector('.blocklet-gap,.blocklet-fold[aria-expanded="false"]'))browse(dx<0?1:-1);},()=>!!tree.querySelector('.blocklet-gap,.blocklet-fold[aria-expanded="false"]'));
      target.replaceChildren(tree);target.scrollTop=y;}
    redraw();
@@ -2500,7 +2507,7 @@
    wireBlockletDrag(treeBox,local,(d,dx,dy,e)=>{if(dx< -45&&blockletDropInside(e.clientX,e.clientY,nav.getBoundingClientRect()))paintPinned(u,d.root);},()=>true);
    const scroll=local.scrollTop;local.replaceChildren(treeBox);local.scrollTop=scroll;return true;
  }
- function buildBlockletView(u,roots,view,expanded,all,redraw,browse,pinned){
+ function buildBlockletView(u,roots,view,expanded,all,redraw,browse,pinned,structural=false){
    const hits=n=>blockletIntersects(n,view),treeBox=el('div',undefined,'blocklet-tree');
    function jump(n){jumpTo(n.start,n.raw||n.label,{start:n.start,end:n.end});}
    function depthAccent(e,depth){e.dataset.depth=String(depth%5);}
@@ -2575,22 +2582,22 @@
    }
    function node(n,depth,root=n){
      if(n.kind==='choice'){if(n.children.length===1)return node(n.children[0],depth,root);const box=el('div',undefined,'blocklet-choice');depthAccent(box,depth);for(const b of n.children)box.append(node(b,depth,root));return box;}
-     if(!expanded.get(n.id+':raw')){
+     if(!structural&&!expanded.get(n.id+':raw')){
        const direct=blockletAssignmentMatrix(n),priority=direct?null:blockletPriorityMatrix(n);
        if(direct||priority){const box=direct?assignmentSketch(n,direct,depth):prioritySketch(n,priority,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;}
      }
-     const matrix=blockletMatrix(n);if(matrix&&!expanded.get(n.id+':raw')){
+     const matrix=structural?null:blockletMatrix(n);if(matrix&&!expanded.get(n.id+':raw')){
        const box=compactMatrix(n,matrix,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
      }
-     const table=blockletSwitchTable(n);if(table&&!expanded.get(n.id+':raw')){
+     const table=structural?null:blockletSwitchTable(n);if(table&&!expanded.get(n.id+':raw')){
        const box=compactTable(n,table,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
      }
-     const has=n.children.length>0&&!blockletInlineCalls(n),container=el('div',undefined,has?'blocklet-node':'blocklet-leaf');container.dataset.kind=n.kind;depthAccent(container,depth);
-     const h=el('div',undefined,'blocklet-head'),face=blockletFace(n),label=chip('',n,'blocklet-label');label.setAttribute('aria-label',(n.witness||n.label)+' · line '+n.start);if(n.witness)label.title=n.witness+' · L'+n.start;
+     const has=n.children.length>0&&(structural||!blockletInlineCalls(n)),container=el('div',undefined,has?'blocklet-node':'blocklet-leaf');container.dataset.kind=n.kind;depthAccent(container,depth);
+     const h=el('div',undefined,'blocklet-head'),face=blockletFace(n),label=chip('',n,'blocklet-label');if(structural&&n.witness)face.text=n.witness;label.setAttribute('aria-label',(n.witness||n.label)+' · line '+n.start);if(n.witness)label.title=n.witness+' · L'+n.start;
      if(face.glyph)label.append(el('span',face.glyph,'blocklet-glyph'));label.append(el('span',face.text,'blocklet-text'));
      if(face.type){const badge=el('sup',face.type,'blocklet-type');badge.title=face.typeName;label.append(badge);}
      h.append(label);container.append(h);
-     const inventory=blockletCaseInventory(n);
+     const inventory=structural?null:blockletCaseInventory(n);
      if(inventory){
        const key=n.id+':inventory',show=expanded.get(key)??pinned;
        const b=button(show?'▤':'☷ '+n.children.length,()=>{expanded.set(key,!show);redraw();},show?'Show nested case bodies':'Show case-label inventory');b.className='blocklet-more';h.append(b);
@@ -2610,7 +2617,7 @@
      const selected=showAll||expanded.get(id+':all')?ns:ns.filter(hits),set=new Set(selected);let skipped=[];
      function flush(){if(!skipped.length)return;const gap=[skipped[0].start,skipped.at(-1).end],count=skipped.length;const b=button('… +'+count,()=>{if(browse)browse(0,gap);else paintPinned(u,root,gap);},'Browse '+count+' operations at L'+gap[0]+'–'+gap[1]);b.className='blocklet-more blocklet-gap';if(parent===treeBox)b._blockletRoot=skipped.slice();parent.append(b);skipped=[];}
      for(let i=0;i<ns.length;i++){
-       const n=ns[i],sketch=blockletSequenceSketch(ns,i);
+       const n=ns[i],sketch=structural?null:blockletSequenceSketch(ns,i);
        // A complete sketch remains meaningful even when only part of its
        // source is visible. Large runs are bounded by the recognizers.
        if(sketch&&sketch.nodes.some(x=>set.has(x))){
@@ -2621,7 +2628,7 @@
          i+=sketch.nodes.length-1;continue;
        }
        if(!set.has(n)){skipped.push(n);continue;}flush();
-       const run=blockletGuardRun(ns,i);
+       const run=structural?null:blockletGuardRun(ns,i);
        if(run&&run.every((_,j)=>set.has(ns[i+j]))&&!expanded.get(id+':raw:'+i)){
          const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);if(parent===treeBox)box._blockletRoot=ns.slice(i,i+run.length);parent.append(box);i+=run.length-1;
        }else{const rendered=node(n,depth,root||n);if(parent===treeBox)rendered._blockletRoot=n;parent.append(rendered);}
