@@ -16,6 +16,13 @@
     }
   ],
   "astPatterns": [
-    "if ($COND) { $CALL($$$ARGS); return; }"
+    {
+      "rule": {
+        "pattern": {
+          "context": "if ($COND) { $CALL($$$ARGS); return; }",
+          "strictness": "relaxed"
+        }
+      }
+    }
   ]
 }

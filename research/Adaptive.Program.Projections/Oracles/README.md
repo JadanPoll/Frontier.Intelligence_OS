@@ -12,6 +12,8 @@ After encountering an interesting candidate in `--json` output: inspect at least
 
 ### Matching via upstream ast-grep
 
-Where appropriate, add `astPatterns` as an array of ast-grep pattern strings. For instance `if ($COND) return $VALUE;` generalizes a conditional early return across identifiers and expressions. The hunter evaluates them against real parsed C/C++ syntax and includes source-located `structuralQueries` evidence in the generated inventory. These are stronger than a simple `guard:exit.return` signature but still do not establish runtime equivalence.
+Where appropriate, add `astPatterns` as an array of ast-grep pattern strings or native matcher objects. For instance `if ($COND) return $VALUE;` generalizes a conditional early return across identifiers and expressions. The hunter evaluates them against real parsed C/C++ syntax and includes source-located `structuralQueries` evidence in the generated inventory. These are stronger than a simple `guard:exit.return` signature but still do not establish runtime equivalence.
 
 An oracle without `astPatterns` continues to participate in the cheap shape-signature catalog. Keep source-pinned examples and check each query against them in `Sketch.AstGrep.test.cjs`. Reject patterns that only describe accidental adjacency.
+
+For annotated source, use a native object such as `{ "rule": { "pattern": { "context": "if ($COND) { $CALL($$$ARGS); return; }", "strictness": "relaxed" } } }`. Relaxed matching skips comments, **not additional named operations**. The negative contrast is tested in CI.

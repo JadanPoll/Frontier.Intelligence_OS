@@ -51,8 +51,10 @@ An AST node signature is not a semantic idiom. We still rank candidate source wi
 
 ## Declarative oracle queries
 
-Oracle JSON files may additionally contain an `astPatterns` array of **ast-grep metavariable queries**, such as `if ($COND) return $VALUE;`. The analyzer runs those patterns directly on the upstream C/C++ AST. The generated report separates `structuralQueries` from shape-signature `patterns`, so a concrete ast-grep match is not confused with a coincidentally identical operation sequence. Every query match retains a pinned Git blob, source range and short excerpt. A stored real oracle snippet is tested against its own declarative pattern on CI.
+Oracle JSON files may additionally contain an `astPatterns` array of **ast-grep metavariable queries** (strings or upstream rule-config objects), such as `if ($COND) return $VALUE;`. The analyzer runs those patterns directly on the upstream C/C++ AST. The generated report separates `structuralQueries` from shape-signature `patterns`, so a concrete ast-grep match is not confused with a coincidentally identical operation sequence. Every query match retains a pinned Git blob, source range and short excerpt. A stored real oracle snippet is tested against its own declarative pattern on CI.
 
 Use this mechanism instead of writing another source-expression parser for a new oracle. Each query is intentionally **language syntax-dependent**; generalize through explicit C/C++ queries as needed, not by pretending different grammars are semantically interchangeable.
 
 The report also records recovered Tree-sitter `ERROR` nodes as `syntaxErrorNodes`; discovered function count does not imply a whole file was parsed without recovery. `--frontend=pocket` remains a diagnostic baseline.
+
+Use an ast-grep rule object with `pattern: {context: '...', strictness: 'relaxed'}` only when needed to ignore comments between otherwise matched statements. Unlike our old homebuilt scanner, the upstream matcher retains named AST nodes and rejects extra real statements. Test both a positive pinned oracle and a contrasting negative case.
