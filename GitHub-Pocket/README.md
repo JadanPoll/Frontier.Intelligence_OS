@@ -18,3 +18,9 @@ node research/Adaptive.Program.Projections/Benchmark.cjs --all
 ```
 
 Syntax and Sketches are genuinely isolated closures; the Reader cannot access their private helpers or weak-map caches. The intelligence and shell remain coupled to UI state, and we have not claimed fully independent modules. Prefer to refine those boundaries through real workflow failures rather than introduce dependency injection everywhere. Keep the generated script single-file and preserve its `@updateURL` behavior.
+
+## Automatic distribution build
+
+Edit and push the five source engines in this folder. [GitHub Actions](../.github/workflows/github-pocket-build.yml) runs `Build.cjs`, validates all sketch trigger cases, and commits the regenerated root `GitHub-Pocket.user.js` **only when it differs**. No generated file edits are required from the contributor. The action filters to source/build changes, so its output-only commit does not loop.
+
+The result remains a single installable Tampermonkey script; no additional browser runtime requests or dependencies. There may be a short window between pushing an engine change and the bot publishing its generated userscript. The workflow requires Actions to be enabled and its token to be allowed to write repository contents; branch protections may block the push, in which case inspect the workflow failure. Run `node GitHub-Pocket/Build.cjs` locally to publish synchronously or `node GitHub-Pocket/Build.cjs --check` to verify a built copy.

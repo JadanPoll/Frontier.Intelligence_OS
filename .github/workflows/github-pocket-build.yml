@@ -1,0 +1,43 @@
+name: Build GitHub Pocket userscript
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GitHub-Pocket/*.js'
+      - 'GitHub-Pocket/Build.cjs'
+      - '.github/workflows/github-pocket-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: github-pocket-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regenerate and verify
+        run: |
+          node GitHub-Pocket/Build.cjs
+          node GitHub-Pocket/Build.cjs --check
+          node research/Adaptive.Program.Projections/Sketch.Triggers.test.cjs
+          git diff --check
+      - name: Commit generated userscript only if changed
+        run: |
+          if git diff --quiet -- GitHub-Pocket.user.js; then
+            echo 'Already synchronized; no commit needed.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- GitHub-Pocket.user.js
+          git commit -m 'build: regenerate GitHub-Pocket.user.js'
+          git push origin HEAD:main
