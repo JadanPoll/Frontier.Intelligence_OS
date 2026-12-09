@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.63
+// @version      0.4.64
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.63', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.64', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -106,6 +106,8 @@
 .blocklet-current-lane{min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;align-items:center;padding:2px}
 
 .blocklet-guard-list{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;justify-content:flex-start}.blocklet-guard-list button.blocklet-label{white-space:normal!important;text-align:left;max-width:100%;font-size:11px!important}.blocklet-matrix td:has(.blocklet-guard-list){white-space:normal;min-width:90px}
+
+.blocklet-matrix th.blocklet-aligned-label{text-align:left;max-width:280px;min-width:100px;font-weight:400;font-family:ui-monospace,monospace;font-size:10px}.blocklet-matrix td .blocklet-cell{max-width:200px;white-space:normal!important;overflow-wrap:anywhere}
 
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
@@ -2482,7 +2484,111 @@
     }
     return active>=2&&total>=3&&total<=30?{selector,rows,total}:null;
   }
-  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletConvergence(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
+  // Numeric slots are a visual template only; exact per-cell witnesses survive.
+  function blockletNumericParts(text){
+    const parts=[],values=[];let p=0;
+    const re=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|0[xX][0-9a-fA-F]+|\d+/g;
+    for(const m of text.matchAll(re)){
+      if(/^["']/.test(m[0]))continue;
+      parts.push(text.slice(p,m.index));values.push(m[0]);p=m.index+m[0].length;
+    }
+    parts.push(text.slice(p));return {parts,values,key:JSON.stringify(parts)};
+  }
+  function blockletAlignedRun(ns,i){
+    function branch(n){const b=n?.kind==='choice'&&n.children.length===1?n.children[0]:null;return b?.kind==='branch'&&/^if\s+\(/.test(b.label)?b:null;}
+    const a=branch(ns[i]);if(!a)return null;
+    const head=blockletNumericParts(a.label);if(!head.values.length)return null;
+    const groups=[];
+    for(let j=i;j<ns.length&&groups.length<8;j++){
+      const b=branch(ns[j]);if(!b)break;
+      const p=blockletNumericParts(b.label);
+      if(p.key!==head.key||groups.some(g=>g.b.label===b.label))break;
+      groups.push({b,node:ns[j],head:p});
+    }
+    if(groups.length<3)return null;
+    function flatten(b){
+      const out=[];
+      function walk(nodes,depth){
+        for(const n of nodes){
+          if(n.kind==='choice'){walk(n.children,depth);continue;}
+          const text=n.witness||n.label,parts=blockletNumericParts(text);
+          out.push({node:n,text,parts,depth,key:n.kind+'|'+depth+'|'+parts.key});
+          // Calls inside expressions already appear in their exact witness.
+          if(!/^(?:call|state|expression|statement|exit)$/.test(n.kind))walk(n.children,depth+1);
+        }
+      }
+      walk(b.children,0);return out;
+    }
+    const seqs=groups.map(g=>flatten(g.b));if(seqs.some(x=>x.length<4||x.length>130))return null;
+    let rows=seqs[0].map(x=>({key:x.key,cells:[x]})),matches=0;
+    for(let k=1;k<seqs.length;k++){
+      const seq=seqs[k],a=rows.length,b=seq.length;
+      if(a>200)return null;
+      const dp=Array.from({length:a+1},()=>new Uint16Array(b+1));
+      for(let x=a-1;x>=0;x--)for(let y=b-1;y>=0;y--)dp[x][y]=rows[x].key===seq[y].key?1+dp[x+1][y+1]:Math.max(dp[x+1][y],dp[x][y+1]);
+      if(dp[0][0]<Math.min(a,b)*.45)return null;
+      matches+=dp[0][0];const next=[];let x=0,y=0;
+      while(x<a||y<b){
+        if(x<a&&y<b&&rows[x].key===seq[y].key){next.push({key:rows[x].key,cells:[...rows[x++].cells,seq[y++]]});}
+        else if(y<b&&(x===a||dp[x][y+1]>dp[x+1][y])){next.push({key:seq[y].key,cells:[...Array(k).fill(null),seq[y++]]});}
+        else next.push({key:rows[x].key,cells:[...rows[x++].cells,null]});
+      }
+      rows=next;
+    }
+    if(rows.length>160||matches<8)return null;
+    const shared=rows.filter(r=>r.cells.every(Boolean)).length;
+    if(shared<4)return null;
+    for(const r of rows){
+      const c=r.cells.find(Boolean),slots=c.parts.values.map((v,j)=>r.cells.some(x=>x&&x.parts.values[j]!==v)?j:-1).filter(j=>j>=0);
+      r.template=c.parts.parts.map((p,j)=>p+(j<c.parts.values.length?(slots.includes(j)?'‹'+(slots.indexOf(j)+1)+'›':c.parts.values[j]):'')).join('');
+      r.slots=slots;r.depth=c.depth;
+    }
+    return {kind:'aligned',nodes:groups.map(g=>g.node),groups,rows,shared};
+  }
+  function blockletPath(text){return /^[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[\s*(?:[A-Za-z_]\w*|0[xX][\da-fA-F]+|\d+)\s*\])*$/.test(text);}
+  function blockletTransferMatrix(n){
+    const cases=blockletCaseRows(n);if(!cases||cases.length<3||cases.length>16)return null;
+    const columns=[],rows=[];let count=0;
+    for(const c of cases){
+      const cells=new Map(),prefix=[];let writing=false;
+      for(const x of c.body){
+        if(!writing&&x.kind==='call'&&x.witness){prefix.push(x);continue;}
+        const m=x.kind==='state'&&!x.children.length&&x.label.match(/^(.+?)\s*=\s*([^=]+)$/);
+        if(!m||!blockletPath(m[1].trim())||!blockletPath(m[2].trim())||!m[1].includes('[')&&!m[2].includes('['))return null;
+        writing=true;const dst=m[1].trim(),src=m[2].trim();if(cells.has(src))return null;
+        if(!columns.includes(src))columns.push(src);
+        cells.set(src,{dst,node:x});count++;
+      }
+      rows.push({...c,cells,prefix});
+    }
+    if(columns.length<2||columns.length>12||count<6||rows.some(r=>[...r.cells.keys()].some((k,i,a)=>i&&columns.indexOf(k)<columns.indexOf(a[i-1]))))return null;
+    if(count<rows.length*columns.length*.45||!columns.some(k=>rows.filter(r=>r.cells.has(k)).length>=3))return null;
+    return {columns,rows};
+  }
+  // A set of explicit mask tests on one source. Unmentioned bits are unknown.
+  function blockletBitDecode(ns,i){
+    const nodes=[],fields=[],names=new Set();let source='',used=0n;
+    for(let j=i;j<ns.length&&nodes.length<32;j++){
+      const n=ns[j],m=n?.kind==='state'&&!n.children.length&&n.label.match(/^(?:(?:const\s+)?bool\s+)?([A-Za-z_]\w*)\s*=\s*\(\s*([A-Za-z_]\w*)\s*&\s*(0[xX][\da-fA-F]+|\d+)[uUlL]*\s*\)\s*(?:(\?)\s*(true|false)\s*:\s*(true|false)|(!=|==)\s*0)$/);
+      if(!m||source&&source!==m[2]||names.has(m[1])||m[1]===m[2]||m[3]&&m[4]&&m[5]===m[6])break;
+      let bits;try{bits=BigInt(m[3]);}catch{break;}
+      if(!bits||bits>0xffffffffn||(used&bits)!==0n||(bits&(bits-1n))!==0n)break;
+      let bit=0;while((bits>>BigInt(bit))!==1n)bit++;
+      source=m[2];used|=bits;names.add(m[1]);nodes.push(n);
+      fields.push({name:m[1],bit,invert:m[4]?m[5]==='false':m[7]==='==',node:n});
+    }
+    return nodes.length>=3?{kind:'decode',nodes,source,fields}:null;
+  }
+  function blockletReadRun(ns,i){
+    const nodes=[],rows=[];let call='';
+    for(let j=i;j<ns.length&&nodes.length<32;j++){
+      const n=ns[j],c=n?.children?.[0],m=n?.kind==='state'&&n.children.length===1&&c.kind==='call'&&!c.children.length&&c.witness&&n.label.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
+      if(!m||m[2]!==c.witness||call&&call!==c.witness)break;
+      call=c.witness;nodes.push(n);rows.push({name:m[1],node:n});
+    }
+    return nodes.length>=3?{kind:'reads',nodes,rows,call}:null;
+  }
+  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
   // A landmark is a witnessed, substantial table previously encountered in
   // this function, not an inferred data/control dependency.
   function blockletLandmark(roots,view,prior,dismissed){
@@ -2660,6 +2766,23 @@
      if(m.kind==='literal'){
        b.append(el('span','← '+m.value+' · '+m.nodes.length+' consecutive writes','blocklet-shared'));
        const row=el('div',undefined,'blocklet-children');m.nodes.forEach((n,i)=>row.append(chip(m.names[i],n,'blocklet-label')));b.append(row);
+     }else if(m.kind==='aligned'){
+       b.append(el('span','Aligned variants · '+m.groups.length+' branches · '+m.shared+' shared-shape rows','blocklet-shared'));
+       const t=tableGrid(b,['Operation / template',...m.groups.map((g,i)=>'V'+(i+1))]);
+       const header=el('tr');header.append(el('th','Guard'));for(const g of m.groups)valueCell(header,blockletFace(g.b).text,g.b);t.append(header);
+       for(const r of m.rows){
+         const tr=el('tr'),th=el('th',r.template);th.className='blocklet-aligned-label';th.style.paddingLeft=(3+Math.min(r.depth,5)*5)+'px';tr.append(th);
+         for(const c of r.cells){if(c){const v=r.slots.length?r.slots.map(k=>c.parts.values[k]).join(' · '):'✓';valueCell(tr,v,c.node);}else valueCell(tr,'',null);}t.append(tr);
+       }
+       b.append(el('span','‹n› = differing numeric slot · ✓ = same displayed operation · — = no aligned operation; alignment is syntactic, not equivalence','blocklet-shared'));
+     }else if(m.kind==='decode'){
+       b.append(el('span',m.source+' · explicit bit tests','blocklet-shared'));
+       const row=el('div',undefined,'blocklet-bit-strip');
+       for(const f of [...m.fields].sort((a,b)=>b.bit-a.bit)){const x=el('div',undefined,'blocklet-bit-field');x.append(el('span',String(f.bit),'small'),chip((f.invert?'¬':'')+f.name,f.node,'blocklet-label'));row.append(x);}
+       b.append(row,el('span','Unlisted bits not shown · ¬ = true when bit clear','blocklet-shared'));
+     }else if(m.kind==='reads'){
+       b.append(el('span',m.call+' → · '+m.rows.length+' separate calls','blocklet-shared'));
+       const row=el('div',undefined,'blocklet-children');for(const r of m.rows)row.append(chip(r.name,r.node,'blocklet-label'));b.append(row,el('span','Source order · not one shared returned value','blocklet-shared'));
      }else if(m.kind==='convergence'){
        b.append(el('span',m.name+' ← '+m.seed+' · ordered '+m.direction+' replacements','blocklet-shared'));
        const t=tableGrid(b,['Candidate','Enclosing conditions']);
@@ -2679,6 +2802,14 @@
        if(high>=0)field(0,high,'0');b.append(strip,el('span','Conditional fields set to 1 when label holds; masked fields retain listed bits','blocklet-shared'));
      }
      return b;
+   }
+   function transferSketch(n,m,depth){
+     const b=sketchBox(depth);b.append(chip('◈ '+blockletFace(n).text,n,'blocklet-label'),el('span','Source → destination','blocklet-shared'));
+     const prefix=m.rows.some(r=>r.prefix.length),t=tableGrid(b,['Case',...(prefix?['Preceding calls']:[]),...m.columns]);
+     for(const r of m.rows){const tr=el('tr'),th=el('th');caseLabel(th,r);tr.append(th);
+       if(prefix){const td=el('td'),g=el('div',undefined,'blocklet-guard-list');for(const x of r.prefix)g.append(chip(x.witness,x,'blocklet-label'));if(!r.prefix.length)g.append(el('span','—'));td.append(g);tr.append(td);}
+       for(const k of m.columns){const w=r.cells.get(k);valueCell(tr,w?.dst,w?.node);}t.append(tr);}
+     b.append(el('span','Columns are source expressions; cells are assignment destinations. Source order retained. — = no listed transfer','blocklet-shared'));return b;
    }
    function stateWriteSketch(n,m,depth){
      const b=sketchBox(depth);b.append(chip('◈ '+m.selector,n,'blocklet-label'),el('span','Explicit state updates','blocklet-shared'));
@@ -2730,6 +2861,10 @@
      }
      const matrix=structural?null:blockletMatrix(n);if(matrix&&!expanded.get(n.id+':raw')){
        const box=compactMatrix(n,matrix,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
+     }
+     const transfers=structural?null:blockletTransferMatrix(n);
+     if(transfers&&!expanded.get(n.id+':raw')){
+       const box=transferSketch(n,transfers,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show full case bodies');b.className='blocklet-more';box.append(b);return box;
      }
      const stateWrites=structural?null:blockletStateWrites(n);
      if(stateWrites&&!expanded.get(n.id+':raw')){
