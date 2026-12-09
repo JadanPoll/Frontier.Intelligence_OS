@@ -181,3 +181,27 @@ Observed failures include zlib's `inflateInit2_` and `inflate`, Lua's `luaV_exec
 The first missing broad *candidate* is guarded error handling, cleanup, and local producer/use chains; the corpus shows many conditionals, exits, and calls, but that by itself does not justify a visual graph. Compare representative real functions in the flat, Structure and Sketch interfaces first. Existing pure repetition sketches can be a poor fit for code whose meaningful structure is an error path or dependent sequence. Prioritize semantic clarity and source evidence over visual compression ratio.
 
 **Measurement limitations:** the per-file cap gives sectors equal influence rather than measuring population frequency; the detector can miss valid C++ bodies, especially complex inline/template cases; sample functions are deterministic but not a statistically representative industry sample. Source pinning prevents upstream movement from silently changing the comparison. Library/specialized headers may overrepresent abstraction code. No claim of "80% of C/C++" is justified, and no Safari comprehension comparison has yet been conducted. Use Tree-sitter C/C++ grammar corpora separately for edge-syntax stress, and larger real-function corpora only after this small testbed exposes a material decision.
+
+
+### Full detected-function sensitivity sweep (same pinned sources)
+
+Executing the same committed `Benchmark.cjs --all --json` logic against all 1,349 detected functions in the 12 pinned files (cached source content, no GitHub mutation) gave **1,333 parsed**, **16 parse failures**, and **50 functions with one or more specialized sketches** (3.75% of parsed). The 347-function equal-per-file sample found 11/341 (3.23%), so the central conclusion is not an artifact of the smaller sample. These percentages **must not** be interpreted as comprehension coverage.
+
+| Project | Parsed / detected | Functions with specialized sketches |
+|---|---:|---:|
+| Lua | 31 / 32 | 3 |
+| zlib | 19 / 21 | 0 |
+| curl | 31 / 31 | 0 |
+| libuv | 42 / 43 | 3 |
+| FreeRTOS | 121 / 130 | 1 |
+| Redis | 206 / 206 | 15 |
+| fmt | 41 / 41 | 0 |
+| TinyXML2 | 201 / 201 | 10 |
+| Protobuf | 54 / 54 | 0 |
+| GoogleTest | 394 / 396 | 15 |
+| LLVM Support | 167 / 168 | 1 |
+| OpenCV drawing | 26 / 26 | 2 |
+
+Across these 1,333 parsed functions, structural motifs were present as follows (functions can contribute to multiple motifs): call 1,157, exit 824, assignment 752, conditional 710, loop 241, preprocessor 114, switch 29. Specialized recognitions comprised 45 repeated-call regions, nine guarded-exit regions, three case inventories, and one transformation region (plus additional repeated call regions within individual functions). Under this corpus, a few fundamental structural relationships are pervasive; automatic *specialized compression* is comparatively rare. Do not add diagrams simply to make coverage climb.
+
+The highest-value potential next investigation is not a new diagram family picked by count. Inspect actual guarded-error/call/cleanup compositions in these source files, distinguish which are already obvious in nested Blocklets from which merit a new, compact representation, and then revisit the prioritization. This full run also uncovered nine FreeRTOS parser failures (versus two in the small sample), making preprocessor-aware parser diagnostics a concrete candidate for a bounded improvement.
