@@ -119,6 +119,6 @@ node research/Adaptive.Program.Projections/Benchmark.cjs --json
 node research/Adaptive.Program.Projections/Benchmark.cjs --all
 ```
 
-No package installation required (Node 18+). The first run fetches the exact public Git blobs and verifies SHA-1; subsequent runs reuse the ignored \`.cache/\` directory. GitHub's unauthenticated API limits apply on cold runs; \`GITHUB_TOKEN\` is optional. The sample is deterministic, capped at 30 detected functions per file by default. \`--all\` scans all detected functions. Baseline details and limitations appear in [Landscape.md](Landscape.md).
+No package installation required (Node 18+). The first run fetches the exact public Git blobs and verifies SHA-1; subsequent runs reuse the ignored `.cache/` directory. GitHub's unauthenticated API limits apply on cold runs; `GITHUB_TOKEN` is optional. The sample is deterministic, capped at 30 detected functions per file by default. `--all` scans all detected functions. Baseline details and limitations appear in [Landscape.md](Landscape.md).
 
 **Do not read the hit rate as "percentage of code understood":** raw source and structural Blocklets remain available even if no specialized sketch is selected. This benchmark measures recognition and parser failure on varied production code; assessing human comprehension requires actual reading trials. Function detection itself may miss valid C++ forms, so the denominator is *detected functions*, not all real definitions.

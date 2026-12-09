@@ -162,7 +162,7 @@ Do not generalize or delete these experimental mechanisms solely on architectura
 
 ## Independent production-code benchmark — initial v0.4.67 baseline
 
-The deterministic 30-functions-per-file sample spans 12 independent upstream repositories (six C and six C++) and 12 pinned Git blobs, recorded in [Benchmark.sources.json](Benchmark.sources.json). The Node-only [Benchmark.cjs](Benchmark.cjs) dynamically extracts the exact recognizers, parser and function detector from the current \`GitHub-Pocket.user.js\`; it does not recreate the algorithms for the benchmark. A comparable connector-backed pass with those same functions established these results:
+The deterministic 30-functions-per-file sample spans 12 independent upstream repositories (six C and six C++) and 12 pinned Git blobs, recorded in [Benchmark.sources.json](Benchmark.sources.json). The Node-only [Benchmark.cjs](Benchmark.cjs) dynamically extracts the exact recognizers, parser and function detector from the current `GitHub-Pocket.user.js`; it does not recreate the algorithms for the benchmark. A comparable connector-backed pass with those same functions established these results:
 
 | Observation | Count |
 |---|---:|
@@ -174,7 +174,7 @@ The deterministic 30-functions-per-file sample spans 12 independent upstream rep
 
 **Structural motif presence among 341 parsed functions** (not exclusive, and not indicators of comprehension): calls 296, assignments 240, exits 232, conditional constructs 213, loops 67, preprocessor 35, switches 10. The compact-recognizer count is strikingly low (11/341) outside the original GBA/pokefirered/xv6 sources. That is not automatically a bad outcome: many ordinary functions do not warrant a compressed table, and the source and structural blocklets still render. The key question becomes which important cross-domain *questions* the current representation fails to answer, not how to push hit count toward 80%.
 
-Observed failures include zlib's \`inflateInit2_\` and \`inflate\`, Lua's \`luaV_execute\`, libuv's \`uv__read\`, and FreeRTOS \`prvYieldForTask\` and \`xTaskIncrementTick\`. Diagnose their macro/preprocessor/nesting boundaries before adding parser recovery. No recovery rule was committed from this census.
+Observed failures include zlib's `inflateInit2_` and `inflate`, Lua's `luaV_execute`, libuv's `uv__read`, and FreeRTOS `prvYieldForTask` and `xTaskIncrementTick`. Diagnose their macro/preprocessor/nesting boundaries before adding parser recovery. No recovery rule was committed from this census.
 
 ### Next controlled investigation
 
