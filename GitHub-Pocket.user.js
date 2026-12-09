@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.46
+// @version      0.4.47
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.46', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.47', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -1813,6 +1813,37 @@
  for(const r of f.roles||[])if(selected.has('role:'+r.kind)||r.secondary&&selected.has('role:'+r.secondary.kind))ranges.push([r.start,r.end]);
  return contiguousRanges(ranges);
 }
+  // Conditional directive families are one investigation unit, even when
+  // branch bodies are far apart. Nested conditions retain their own identity;
+  // a header guard must not swallow every define/import inside the header.
+  function directiveGroups(f){
+    const ranges=focusRanges(f,['block:directive']),path=f.entry?.path||'';
+    if(!/\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|m|mm|swift)$/i.test(path))return ranges.map(r=>({start:r[0],end:r[1],parts:[r]}));
+    const lines=f.text.split('\n'),stack=[],groups=[],ordinary=[];
+    const group=parts=>({start:parts[0][0],end:parts.at(-1)[1],parts});
+    for(const [a,b] of ranges){
+      for(let i=a;i<=b;i++){
+        const start=i,op=lines[i-1]?.match(/^\s*#\s*(if|ifdef|ifndef|elif|elseif|elifdef|elifndef|else|endif)\b/)?.[1];
+        while(i<b&&/\\\s*$/.test(lines[i-1]||''))i++;
+        const part=[start,i];
+        if(/^(?:if|ifdef|ifndef)$/.test(op||'')){stack.push([part]);continue;}
+        if(/^(?:elif|elseif|elifdef|elifndef|else|endif)$/.test(op||'')&&stack.length){
+          stack.at(-1).push(part);if(op==='endif')groups.push(group(stack.pop()));continue;
+        }
+        ordinary.push(part);
+      }
+    }
+    // A malformed/unclosed family is not a proven logical unit.
+    for(const parts of stack)ordinary.push(...parts);
+    for(const r of contiguousRanges(ordinary))groups.push(group([r]));
+    return groups.sort((a,b)=>a.start-b.start||a.end-b.end);
+  }
+  function directiveStep(groups,anchor,direction){
+    if(!groups.length)return null;
+    const inside=groups.findIndex(g=>g.parts.some(([a,b])=>anchor>=a&&anchor<=b));
+    if(inside>=0)return groups[(inside+direction+groups.length)%groups.length];
+    return direction>0?(groups.find(g=>g.start>anchor)||groups[0]):([...groups].reverse().find(g=>g.start<anchor)||groups.at(-1));
+  }
   function renderSource(){
  const f=current,pre=el('pre',undefined,'source'),regions=f.regions||[],blocks=f.blocks||[],roles=f.roles||[],lines=f.text.split('\n'),jump=f.jump,allGlossary=fileGlossary(f),domain=f.domain||'',functions=domain?f.scopes||[]:f.functions||f.structure||[];
  const isLandmark=t=>t.evidence==='subject'||t.evidence==='object'||t.evidence==='function'||functions.some(u=>u.name===t.raw);
@@ -1856,8 +1887,9 @@
  const rail=timeline(f,j=>jumpTo(j.line,j.term,j.range?{start:j.range[0],end:j.range[1]}:null),'wide');
  const railRow=el('div',undefined,'timeline-row');railRow.append(rail);
  const legend=el('div',undefined,'focus-legend'),legendList=el('div',undefined,'focus-list'),actions=el('div',undefined,'focus-actions');
+ const logicalDirectives=directiveGroups(f);
  const available=[...((regions.length||glossary.length)?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,(domainLabels(domain)?.[k]||['Comment','Define/import','Type','Function','Data'][i]),blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[0]==='lexical'||x[2].length);
- for(const [key,label,rs] of available){const blocksCount=focusRanges(f,[key]).length,description=label+' · '+blocksCount+' contiguous '+(blocksCount===1?'block':'blocks')+' · tap to filter; tap again to remove';const b=button(label,()=>toggle(key),description);b.className='focus-key';if(key!=='block:comment'&&blocksCount){b.append(el('sup',String(blocksCount)));b.setAttribute('aria-label',label+' · '+blocksCount+' contiguous '+(blocksCount===1?'block':'blocks'));}if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));if(key==='lexical'){b.title='Show or hide purple discovery highlights; preference remembered'+(blocksCount?' · '+blocksCount+' contiguous discovery regions':'');b.dataset.discovery=String(discoveryVisible);}legendButtons.push({key,b,rs});legendList.append(b);}
+ for(const [key,label,rs] of available){const grouped=key==='block:directive',blocksCount=grouped?logicalDirectives.length:focusRanges(f,[key]).length,unit=grouped?' logical ':' contiguous ',description=label+' · '+blocksCount+unit+(blocksCount===1?'block':'blocks')+' · tap to filter; tap again to remove';const b=button(label,()=>toggle(key),description);b.className='focus-key';if(key!=='block:comment'&&blocksCount){b.append(el('sup',String(blocksCount)));b.setAttribute('aria-label',label+' · '+blocksCount+unit+(blocksCount===1?'block':'blocks'));}if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));if(key==='lexical'){b.title='Show or hide purple discovery highlights; preference remembered'+(blocksCount?' · '+blocksCount+' contiguous discovery regions':'');b.dataset.discovery=String(discoveryVisible);}legendButtons.push({key,b,rs});legendList.append(b);}
  const count=el('span',undefined,'focus-count'),prev=button('‹',()=>step(-1),'Previous matching range'),next=button('›',()=>step(1),'Next matching range'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusFold=true;f.focusReveal=null;apply(true);},'Clear all source filters');
  fold.className='focus-action';clear.className='focus-action';prev.className=next.className='focus-action';prev.setAttribute('aria-label','Previous matching range');next.setAttribute('aria-label','Next matching range');actions.append(count,prev,next,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
  function sizeEndSpace(){const height=Math.ceil(read.clientHeight*(1-SOURCE_FOCAL_FRACTION));if(height>0&&endSpace.style.height!==height+'px')endSpace.style.height=height+'px';}
@@ -1996,7 +2028,7 @@
    local.append(el('span',n+' local'+coverage+(remote.status==='loading'?' · GitHub…':remote.status==='ready'?' · '+remote.groups.length+' GitHub files':remote.status==='error'?' · GitHub unavailable':''),'ref-label'));
  }
  refRefresh=domain?update:refreshRefs;
- function step(direction){if(!ranges.length)return;const anchor=lastVisible[0]?.[0]||1;const inside=ranges.findIndex(r=>anchor>=r[0]&&anchor<=r[1]);let target;if(inside>=0)target=ranges[(inside+direction+ranges.length)%ranges.length];else target=direction>0?(ranges.find(r=>r[0]>anchor)||ranges[0]):([...ranges].reverse().find(r=>r[1]<anchor)||ranges.at(-1));jumpTo(target[0], 'Matching range', {start:target[0],end:target[1]});}
+ function step(direction){if(!ranges.length)return;const anchor=lastVisible[0]?.[0]||1;if(keys.length===1&&keys[0]==='block:directive'){const g=directiveStep(logicalDirectives,anchor,direction);if(g)jumpTo(g.start,'Directive group',{start:g.start,end:g.parts[0][1]});return;}const inside=ranges.findIndex(r=>anchor>=r[0]&&anchor<=r[1]);let target;if(inside>=0)target=ranges[(inside+direction+ranges.length)%ranges.length];else target=direction>0?(ranges.find(r=>r[0]>anchor)||ranges[0]):([...ranges].reverse().find(r=>r[1]<anchor)||ranges.at(-1));jumpTo(target[0], 'Matching range', {start:target[0],end:target[1]});}
  function toggle(key){if(key==='lexical'){discoveryVisible=!discoveryVisible;try{localStorage.setItem('github-pocket-discovery-v1',discoveryVisible?'on':'off');}catch(e){log('discovery-pref-write-error',{message:String(e)});}paintDiscovery();if(!refLens&&!selectedCue)local.hidden=!discoveryVisible||!hasLocal;measure();update();renderNav();return;}const i=keys.indexOf(key);if(i>=0)keys.splice(i,1);else{if(!keys.length)f.focusFold=true;keys.push(key);}f.focusReveal=null;apply(true);}
  function paintDiscovery(){pre.dataset.discovery=String(discoveryVisible);group.dataset.discovery=String(discoveryVisible);rail.setDiscovery(discoveryVisible);for(const {key,b} of legendButtons)if(key==='lexical'){b.dataset.discovery=String(discoveryVisible);b.setAttribute('aria-pressed',String(discoveryVisible));}}
  function apply(move=false){
@@ -2010,7 +2042,7 @@
    }
    pre.dataset.filtered=String(active);rail.setFilter(keys);
    for(const {key,b} of legendButtons)b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));paintDiscovery();
-   actions.hidden=!active;prev.disabled=next.disabled=!ranges.length;fold.disabled=!ranges.length;fold.setAttribute('aria-pressed',String(folded));fold.textContent=folded?'Unfold':'Fold';count.textContent=ranges.length+' ranges · '+ranges.reduce((n,r)=>n+r[1]-r[0]+1,0)+'/'+lines.length+' lines';
+   actions.hidden=!active;prev.disabled=next.disabled=!ranges.length;fold.disabled=!ranges.length;fold.setAttribute('aria-pressed',String(folded));fold.textContent=folded?'Unfold':'Fold';count.textContent=(keys.length===1&&keys[0]==='block:directive'?logicalDirectives.length+' groups · ':'')+ranges.length+' ranges · '+ranges.reduce((n,r)=>n+r[1]-r[0]+1,0)+'/'+lines.length+' lines';
    measure();
    if(move){
      let target=anchor;if(active&&!ranges.some(r=>anchor>=r[0]&&anchor<=r[1]))target=ranges.find(r=>r[0]>=anchor)?.[0]||ranges[0]?.[0]||anchor;
