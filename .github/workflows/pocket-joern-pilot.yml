@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'research/Adaptive.Program.Projections/Dependence/**'
+      - 'research/Adaptive.Program.Projections/Dependence/source.c'
+      - 'research/Adaptive.Program.Projections/Dependence/Compare.sc'
+      - 'research/Adaptive.Program.Projections/Dependence/CompareShapes.cjs'
+      - 'research/Adaptive.Program.Projections/Dependence/Verify.cjs'
+      - 'research/Adaptive.Program.Projections/Dependence/README.md'
       - '.github/workflows/pocket-joern-pilot.yml'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   dependence:
@@ -17,19 +21,34 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Run upstream Joern analysis
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify equal shallow signatures first
+        run: |
+          npm install --prefix research/Adaptive.Program.Projections --no-package-lock --no-audit --no-fund
+          node research/Adaptive.Program.Projections/Dependence/CompareShapes.cjs
+      - name: Run actual Joern dataflow analysis
         run: |
           docker run --rm --memory=5g \
             -v "$PWD/research/Adaptive.Program.Projections/Dependence:/app" \
             -w /app ghcr.io/joernio/joern:master \
             joern --script /app/Compare.sc --param inputPath=/app/source.c --param outFile=/app/observed.tsv
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Validate positive and negative dataflow witnesses
+      - name: Verify source-to-sink distinction
         run: node research/Adaptive.Program.Projections/Dependence/Verify.cjs
-      - name: Publish examined evidence
+      - name: Upload evidence
         uses: actions/upload-artifact@v4
         with:
           name: joern-dependence-evidence
           path: research/Adaptive.Program.Projections/Dependence/observed.*
+      - name: Persist verified Joern evidence
+        run: |
+          git add -- research/Adaptive.Program.Projections/Dependence/observed.json
+          if git diff --cached --quiet; then
+            echo 'Evidence unchanged.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'build: record source-backed Joern dependence contrast'
+          git push origin HEAD:main
