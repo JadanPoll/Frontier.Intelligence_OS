@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.67
+// @version      0.4.68
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.67', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.68', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -2108,7 +2108,16 @@
       function sequence(stop){const out=[];while(i<n&&!stop()){const before=i;out.push(statement());if(i<=before)fail('No statement progress');}return out;}
       function body(){
         if(at(i)==='{'){const a=i++,end=close(a),children=sequence(()=>i===end);if(i!==end)fail('Scope boundary mismatch');i++;return children;}
-        if(i>=n||at(i)==='}'||tokens[i].directive)fail('Conditional body crosses an unsupported boundary');return [statement()];
+        if(i>=n||at(i)==='}')fail('Conditional body crosses an unsupported boundary');
+         if(tokens[i].directive){
+           // A preprocessor selection may supply exactly one statement for
+           // an if body. Reject empty/multistatement arms: scope is ambiguous.
+           if(!/^#\s*(?:if|ifdef|ifndef)\b/.test(at(i)))fail('Conditional body crosses an unsupported boundary');
+           const selected=statement();
+           if(selected.kind!=='choice'||selected.children.some(b=>b.kind!=='compile'||b.children.length!==1))fail('Ambiguous conditional preprocessor body');
+           return [selected];
+         }
+         return [statement()];
       }
       function header(){const a=i;if(at(i)!=='(')fail('Unsupported control header');const end=close(i);i=end+1;return source(a,end);}
       function branch(a,label,kind='branch'){const children=body();return make(kind,label,a,i-1,children);}

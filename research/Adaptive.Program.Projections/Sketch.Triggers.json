@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "description": "Minimal independent C-like function bodies; assumed identifiers exist in scope; not standalone compilable translation units.",
+  "version": "0.4.68",
+  "cases": [
+    {
+      "id": "calls",
+      "group": "sequence",
+      "label": "Repeated call / argument strip",
+      "min": 3,
+      "body": "send(1); send(2); send(3);"
+    },
+    {
+      "id": "literal",
+      "group": "sequence",
+      "label": "Common literal assignment set",
+      "min": 4,
+      "body": "a=0; b=0; c=0; d=0;"
+    },
+    {
+      "id": "bits",
+      "group": "sequence",
+      "label": "Bit-field construction strip",
+      "min": 5,
+      "body": "uint8_t v=input & 0x01; if (a) v |= 0x02; if (b) v |= 0x04; if (c) v |= 0x08; out=v;"
+    },
+    {
+      "id": "decode",
+      "group": "sequence",
+      "label": "Bit-test decoding strip",
+      "min": 3,
+      "body": "bool a=(flags & 0x01)!=0; bool b=(flags & 0x02)!=0; bool c=(flags & 0x04)!=0;"
+    },
+    {
+      "id": "extract",
+      "group": "sequence",
+      "label": "Masked right-shift extraction offsets",
+      "min": 3,
+      "body": "out.a=v & MASK; out.b=(v >> 5) & MASK; out.c=(v >> 10) & MASK;"
+    },
+    {
+      "id": "pack",
+      "group": "sequence",
+      "label": "OR/left-shift packing offsets",
+      "min": 1,
+      "body": "value=lo | (hi << 8);"
+    },
+    {
+      "id": "convergence",
+      "group": "sequence",
+      "label": "Ordered candidate-replacement table",
+      "min": 4,
+      "body": "int best=seed; if (x < best) best=x; if (y < best) best=y; if (z < best) best=z; return best;"
+    },
+    {
+      "id": "aligned",
+      "group": "sequence",
+      "label": "Aligned numeric sibling variants",
+      "min": 3,
+      "body": "if (ch == 0) { a0=0; b0=0; c0=0; d0=0; } if (ch == 1) { a1=1; b1=1; c1=1; d1=1; } if (ch == 2) { a2=2; b2=2; c2=2; d2=2; }"
+    },
+    {
+      "id": "split",
+      "group": "sequence",
+      "label": "Direct/shifted destination pairs",
+      "min": 3,
+      "body": "low0=addr0; high0=addr0 >> 16; low1=addr1; high1=addr1 >> 16; low2=addr2; high2=addr2 >> 16;"
+    },
+    {
+      "id": "producer",
+      "group": "sequence",
+      "label": "Repeated expression-to-call pairs",
+      "min": 3,
+      "body": "tmp=foo0; push(tmp,0); tmp=foo1; push(tmp,1); tmp=foo2; push(tmp,2);"
+    },
+    {
+      "id": "masks",
+      "group": "sequence",
+      "label": "Feature-mask member set",
+      "min": 3,
+      "body": "features &= ~FLAG_A; features &= ~FLAG_B; features &= ~FLAG_C;"
+    },
+    {
+      "id": "transform",
+      "group": "sequence",
+      "label": "Unary transformation mapping",
+      "min": 3,
+      "body": "out.a=convert(in.a); out.b=convert(in.b); out.c=convert(in.c);"
+    },
+    {
+      "id": "reads",
+      "group": "sequence",
+      "label": "Repeated-call destination inventory",
+      "min": 3,
+      "body": "a=read(); b=read(); c=read();"
+    },
+    {
+      "id": "exits",
+      "group": "sequence",
+      "label": "Ordered guarded-exit table",
+      "min": 3,
+      "body": "if (!ready) return 0; if (!valid) return 1; if (!found) return 2;"
+    },
+    {
+      "id": "guard",
+      "group": "guard",
+      "label": "Shared-target guarded-write strips",
+      "min": 2,
+      "body": "if (a) x=1; if (b) x=2;"
+    },
+    {
+      "id": "assignment",
+      "group": "switch",
+      "label": "Case-by-field assignment matrix",
+      "min": 3,
+      "body": "switch(mode){case 0: a=1; b=2; break; case 1: a=3; b=4; break; case 2: a=5; b=6; break;}"
+    },
+    {
+      "id": "priority",
+      "group": "switch",
+      "label": "Case-by-first-matching-guard matrix",
+      "min": 3,
+      "body": "switch(mode){case 0: if (p) x=1; else x=2; break; case 1: if (p) x=3; else x=4; break; case 2: if (p) x=5; else x=6; break;}"
+    },
+    {
+      "id": "matrix",
+      "group": "switch",
+      "label": "Case-by-independent-guard matrix",
+      "min": 2,
+      "body": "switch(mode){case 0: if (a) flags |= 1; if (b) flags |= 2; break; case 1: if (a) flags |= 3; if (b) flags |= 4; break;}"
+    },
+    {
+      "id": "transfer",
+      "group": "switch",
+      "label": "Banked source-to-destination matrix",
+      "min": 3,
+      "body": "switch(mode){case 0: reg[0]=bank[0]; reg[1]=bank[1]; break; case 1: reg[0]=bank[0]; reg[1]=bank[1]; break; case 2: reg[0]=bank[0]; reg[1]=bank[1]; break;}"
+    },
+    {
+      "id": "stateWrites",
+      "group": "switch",
+      "label": "Explicit state-update inventory",
+      "min": 3,
+      "body": "switch(state){case 0: state=1; break; case 1: state=2; break; case 2: state=3; break;}"
+    },
+    {
+      "id": "switchTable",
+      "group": "switch",
+      "label": "Case-to-single-assignment mapping",
+      "min": 2,
+      "body": "switch(mode){case 0: out=7; break; case 1: out=8; break;}"
+    },
+    {
+      "id": "caseInventory",
+      "group": "switch",
+      "label": "Large dispatch-case directory",
+      "min": 12,
+      "body": "switch(op){case 0: fire0(); break; case 1: fire1(); break; case 2: fire2(); break; case 3: fire3(); break; case 4: fire4(); break; case 5: fire5(); break; case 6: fire6(); break; case 7: fire7(); break; case 8: fire8(); break; case 9: fire9(); break; case 10: fire10(); break; case 11: fire11(); break;}"
+    }
+  ],
+  "negativeTests": [
+    {
+      "id": "two-calls",
+      "not": "calls",
+      "body": "send(1); send(2);"
+    },
+    {
+      "id": "mixed-mask-source",
+      "not": "decode",
+      "body": "bool a=(x & 1)!=0; bool b=(x & 2)!=0; bool c=(y & 4)!=0;"
+    },
+    {
+      "id": "split-mismatched-offset",
+      "not": "split",
+      "body": "lo0=x0; hi0=x0 >> 8; lo1=x1; hi1=x1 >> 8; lo2=x2; hi2=x2 >> 16;"
+    },
+    {
+      "id": "mixed-exit-mode",
+      "not": "exits",
+      "body": "if (a) return 1; if (b) goto done; if (c) return 2; done: return 0;"
+    },
+    {
+      "id": "guarded-multiple-preprocessor-statements",
+      "error": "Ambiguous conditional preprocessor body",
+      "body": "if (ready)\n#ifdef A\n foo(); bar();\n#else\n baz();\n#endif\n after();"
+    },
+    {
+      "id": "guarded-single-preprocessor-statement",
+      "parse": true,
+      "body": "if (ready)\n#ifdef A\n foo();\n#else\n baz();\n#endif\n after();"
+    }
+  ]
+}
