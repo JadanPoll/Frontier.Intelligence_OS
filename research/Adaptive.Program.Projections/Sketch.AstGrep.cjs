@@ -56,17 +56,19 @@ function statement(n){
  // Unknown syntax stays visible as a source-backed, opaque statement, not silently dropped.
  return [node('statement',n,[],n.text())];
 }
-function functions(source,filename){
+function inspect(source,filename){
  const root=parse(lang(filename),source).root();
  const defs=root.findAll({rule:{kind:'function_definition'}});
- return defs.map(f=>({
+ const funcs=defs.map(f=>({
   name:f.field('declarator')?.text().replace(/\s+/g,' ').slice(0,110)||'anonymous',
   start:start(f),end:end(f),children:body(f.field('body')),source:f
  }));
+ const errorNodes=root.findAll({rule:{kind:'ERROR'}});
+ return {functions:funcs,syntaxErrors:errorNodes.length,
+  query:pattern=>root.findAll(pattern).map(n=>({
+   text:n.text(),start:start(n),end:end(n)
+  }))};
 }
-function probe(source,filename,pattern){
- return parse(lang(filename),source).root().findAll(pattern).map(n=>({
-  text:n.text(),start:start(n),end:end(n)
- }));
-}
-module.exports={functions,probe,lang};
+function functions(source,filename){return inspect(source,filename).functions;}
+function probe(source,filename,pattern){return inspect(source,filename).query(pattern);}
+module.exports={inspect,functions,probe,lang};

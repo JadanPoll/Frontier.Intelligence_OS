@@ -9,3 +9,9 @@ Statuses: `represented` (already rendered), `structure` (existing structural UI 
 The hunter consumes these files for both corpus and arbitrary source scans. It does not add oracles automatically: generated `../Sketch.Inventory.json` is the broad observational memory; reviewed oracles are our explicit design decisions. The reader can still access the original Git blob at every saved line range. Signatures capture one level of witnessed operations and do not prove equivalent dataflow or side effects.
 
 After encountering an interesting candidate in `--json` output: inspect at least two contrasting real examples, ask what a competent engineer would sketch, decide whether the view changes reading, and either add an oracle or document why existing representation suffices. Preserve source-line witnesses. Keep the database small enough to review.
+
+### Matching via upstream ast-grep
+
+Where appropriate, add `astPatterns` as an array of ast-grep pattern strings. For instance `if ($COND) return $VALUE;` generalizes a conditional early return across identifiers and expressions. The hunter evaluates them against real parsed C/C++ syntax and includes source-located `structuralQueries` evidence in the generated inventory. These are stronger than a simple `guard:exit.return` signature but still do not establish runtime equivalence.
+
+An oracle without `astPatterns` continues to participate in the cheap shape-signature catalog. Keep source-pinned examples and check each query against them in `Sketch.AstGrep.test.cjs`. Reject patterns that only describe accidental adjacency.

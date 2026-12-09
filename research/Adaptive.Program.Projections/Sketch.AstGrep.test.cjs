@@ -18,4 +18,13 @@ assert.equal(query.length,1,'ast-grep metavariable pattern search failed');
 assert(query[0].text.includes('release(buffer)'));
 assert.equal(ast.lang('file.cc'),'cpp');
 assert.equal(ast.lang('file.c'),'c');
+const db=require('./Sketch.OracleDB.cjs');
+for(const oracle of db.load().filter(x=>x.astPatterns?.length)){
+ const code='int oracle(){\n'+oracle.examples[0].snippet+'\nreturn 0;\n}';
+ for(const pattern of oracle.astPatterns){
+  const matches=ast.probe(code,oracle.examples[0].path,pattern);
+  assert(matches.length>0,oracle.id+' ast-grep query did not match its real pinned source witness');
+  assert(matches.some(m=>m.text.includes('if')),oracle.id+' lacks anchored conditional');
+ }
+}
 console.log('Upstream Tree-sitter C/C++ parsing, normalized source witnesses, and structural metavariable query passed');

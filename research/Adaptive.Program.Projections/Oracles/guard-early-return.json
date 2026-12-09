@@ -14,5 +14,8 @@
       "end": 207,
       "snippet": "    if (state == Z_NULL) return Z_MEM_ERROR;"
     }
+  ],
+  "astPatterns": [
+    "if ($COND) return $VALUE;"
   ]
 }

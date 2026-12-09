@@ -48,3 +48,11 @@ Use `--frontend=pocket` only for regression comparison with the former pocket-bu
 - **Coiling / Mining Semantic Loop Idioms**, **IdioMine**, **CrossCode**, and **Alma** motivated the discovery/presentation separation. Their algorithms have *not* been copied or claimed as implemented. Full dependence graphs, loop semantics, training an idiom miner and runtime-trace visualizations remain outside this pilot.
 
 An AST node signature is not a semantic idiom. We still rank candidate source witnesses using actual examples and measure whether a drawing changes a reading task. The new parser can recognize more syntactically complex code; whether it yields *useful* new oracles remains an empirical question.
+
+## Declarative oracle queries
+
+Oracle JSON files may additionally contain an `astPatterns` array of **ast-grep metavariable queries**, such as `if ($COND) return $VALUE;`. The analyzer runs those patterns directly on the upstream C/C++ AST. The generated report separates `structuralQueries` from shape-signature `patterns`, so a concrete ast-grep match is not confused with a coincidentally identical operation sequence. Every query match retains a pinned Git blob, source range and short excerpt. A stored real oracle snippet is tested against its own declarative pattern on CI.
+
+Use this mechanism instead of writing another source-expression parser for a new oracle. Each query is intentionally **language syntax-dependent**; generalize through explicit C/C++ queries as needed, not by pretending different grammars are semantically interchangeable.
+
+The report also records recovered Tree-sitter `ERROR` nodes as `syntaxErrorNodes`; discovered function count does not imply a whole file was parsed without recovery. `--frontend=pocket` remains a diagnostic baseline.

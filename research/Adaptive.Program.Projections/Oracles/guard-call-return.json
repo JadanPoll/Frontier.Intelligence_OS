@@ -14,5 +14,8 @@
       "end": 1059,
       "snippet": "    if (buf.base == NULL || buf.len == 0) {\n      /* User indicates it can't or won't handle the read. */\n      stream->read_cb(stream, UV_ENOBUFS, &buf);\n      return;\n    }"
     }
+  ],
+  "astPatterns": [
+    "if ($COND) { $CALL($$$ARGS); return; }"
   ]
 }

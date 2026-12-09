@@ -14,5 +14,8 @@
       "end": 218,
       "snippet": "    if (ret != Z_OK) {\n        ZFREE(strm, state);\n        strm->state = Z_NULL;\n    }"
     }
+  ],
+  "astPatterns": [
+    "if ($COND) { $CALL($$$ARGS); $TARGET = $VALUE; }"
   ]
 }

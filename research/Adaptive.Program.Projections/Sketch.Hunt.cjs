@@ -51,11 +51,15 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
  if(!['ast-grep','pocket'].includes(frontend))throw Error('Unknown frontend '+frontend);
  const engine=frontend==='pocket'?bench.engine(fs.readFileSync(path.resolve(root,'../../GitHub-Pocket.user.js'),'utf8')):null;
  const treeSitter=frontend==='ast-grep'?require('./Sketch.AstGrep.cjs'):null;
- const groups=new Map(),stats={files:0,detected:0,scanned:0,parsed:0,failures:0,occurrences:0};
+ const groups=new Map(),queryGroups=new Map(),stats={files:0,detected:0,scanned:0,parsed:0,failures:0,occurrences:0,syntaxErrorNodes:0,queryOccurrences:0};
  const failures=[];
  for(const spec of entries){
   const content=await load(spec),lines=content.split('\n'),functions=[];
-  if(treeSitter)functions.push(...treeSitter.functions(content,spec.path));
+  const inspection=treeSitter?treeSitter.inspect(content,spec.path):null;
+  if(inspection){
+   functions.push(...inspection.functions);
+   stats.syntaxErrorNodes+=inspection.syntaxErrors;
+  }
   else {
    const masked=engine.maskedSource(content,spec.path);
    engine.sourceBlocks(masked,spec.path,engine.surfaceLift(masked,spec.path),functions,[]);
@@ -79,6 +83,18 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
     }
    }
   }
+  // Oracle queries are run by upstream ast-grep on the same parsed tree.
+  // They are independent evidence from our shallow operation signatures.
+  if(inspection)for(const oracle of oracles)for(const rule of oracle.astPatterns||[]){
+   const hits=inspection.query(rule);
+   if(!hits.length)continue;
+   let q=queryGroups.get(oracle.id);
+   if(!q){q={oracle:oracle.id,status:oracle.status,occurrences:0,repositories:new Set(),examples:[]};queryGroups.set(oracle.id,q);}
+   q.occurrences+=hits.length;q.repositories.add(spec.repository);
+   stats.queryOccurrences+=hits.length;
+   for(const hit of hits)if(q.examples.length<4&&!q.examples.some(x=>x.repository===spec.repository&&x.path===spec.path))
+    q.examples.push({repository:spec.repository,path:spec.path,blob:spec.blob,span:[hit.start,hit.end],excerpt:hit.text.slice(0,500)});
+  }
  }
  const patterns=[...groups.values()].map(g=>{
   const review=db.classify(g.id,oracles);
@@ -86,10 +102,12 @@ async function scan({entries=bench.manifest.entries,load=bench.readBlob,limit=30
    languages:[...g.langs].sort(),status:review.status,oracle:review.oracle,
    examples:g.examples.sort((a,b)=>a.repository.localeCompare(b.repository)||a.path.localeCompare(b.path)||a.span[0]-b.span[0]).slice(0,4)};
  }).sort((a,b)=>(a.status==='unreviewed'?0:1)-(b.status==='unreviewed'?0:1)||b.repositories-a.repositories||b.occurrences-a.occurrences||a.signature.localeCompare(b.signature));
+ const structuralQueries=[...queryGroups.values()].map(x=>({...x,repositories:x.repositories.size}))
+  .sort((a,b)=>b.repositories-a.repositories||b.occurrences-a.occurrences||a.oracle.localeCompare(b.oracle));
  return {schema:1,irSchema:ir.schema,frontend,mode,corpus:mode==='corpus'?'Pinned Benchmark.sources.json':null,
   warning:'Structural observation only. Unreviewed means absent from the oracle database, not necessarily new, useful, or semantically equivalent.',
-  totals:{...stats,signatures:patterns.length,unreviewed:patterns.filter(x=>x.status==='unreviewed').length,oracleRecords:oracles.length},
-  failures,patterns};
+  totals:{...stats,signatures:patterns.length,unreviewed:patterns.filter(x=>x.status==='unreviewed').length,oracleRecords:oracles.length,queryOraclesMatched:structuralQueries.length},
+  structuralQueries,failures,patterns};
 }
 async function run(){
  const source=await inputs(),limit=process.argv.includes('--all')?Infinity:positive(arg('limit')||'30','--limit');

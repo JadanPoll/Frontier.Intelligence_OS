@@ -37,6 +37,8 @@ try{
  assert(data.patterns.some(x=>x.signature==='guard:exit.return'&&x.oracle==='guard-early-return'));
  assert(data.patterns.some(x=>x.signature==='guard:call>assign'&&x.oracle==='guard-call-write'));
  assert(data.patterns.some(x=>x.signature==='guard:call>call>exit.return'&&x.status==='unreviewed'));
+ assert(data.structuralQueries.some(q=>q.oracle==='guard-early-return'&&q.occurrences>0),'ast-grep query missed early-return oracle');
+ assert(data.structuralQueries.some(q=>q.oracle==='guard-call-write'&&q.occurrences>0),'ast-grep query missed call-write oracle');
  const witness=data.patterns.find(x=>x.signature==='guard:call>assign').examples[0];
  assert.equal(witness.blob,hunter.gitHash(fs.readFileSync(file,'utf8')));
  assert(witness.excerpt.includes('ZFREE')&&witness.span[0]>=1);
