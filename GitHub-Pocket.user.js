@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.50
+// @version      0.4.51
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.50', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.51', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -1446,7 +1446,7 @@
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return expertDomain(path)==='rtl'?28:expertDomain(path)?27:lexicalSource(path)?31:17;}
+  function indexVersion(path){return expertDomain(path)==='rtl'?28:expertDomain(path)?27:lexicalSource(path)?32:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1521,9 +1521,12 @@
       let m,detail='variable';
       if(c){
         if(/^(?:typedef|using|return|case|goto|namespace|static_assert|template|@|extern\s+"|[A-Z_]+_BEGIN\b|[A-Z_]+_END\b)/.test(t))continue;
+        // Function-pointer variables are data, not prototypes named after a return type.
+        const ptr=t.match(/^(?:[\w:<>]+\s+)+\(\s*\*\s*([A-Za-z_]\w*)\s*\)\s*\([^;{}]*\)\s*(?:;|=)/);
+        if(ptr){out.push({name:ptr[1],start:i+1,end:i+1,kind:'global',detail:/^extern\b/.test(t)?'Extern function pointer':'Function pointer'});continue;}
         // Simple prototypes, distinct from executable function scopes.
         m=t.match(/^(?:(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|[*&]+)\s+)+[*&]*\s*([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?;/);
-        if(m&&!/\b(?:if|while|for|switch)\b/.test(t)){out.push({name:m[1],start:i+1,end:i+1,kind:'prototype',detail:'Function declaration'});continue;}
+        if(m&&callableName(m[1])&&!/\b(?:if|while|for|switch)\b/.test(t)){out.push({name:m[1],start:i+1,end:i+1,kind:'prototype',detail:'Function declaration'});continue;}
         m=t.match(/^((?:(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:<[^;{}()=]+>)?|[*&]+)\s+)+)([*&]*\s*[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*(?=[;={])/);
         if(!m)continue;
         const name=m[2].trim().replace(/^[*&]+\s*/,'');
@@ -1572,14 +1575,6 @@
   const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],containers=[],blocks=sourceBlocks(masked,entry.path,structure,functions,containers),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:indexVersion(entry.path),fileDeclarations:fileDeclarations(masked,entry.path,functions,containers),containers,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
-  function sourceGlossary(index){
-  const terms=new Map();let scanned=0;
-  for(const [path,x] of index){if(!x.sourceScanned)continue;scanned++;
-    for(const t of x.overview||x.terms||[]){let v=terms.get(t.term);if(!v)terms.set(t.term,v={term:t.term,label:t.label,raw:t.raw,files:0,count:0,examples:[]});v.files++;v.count+=t.count;if(v.examples.length<3)v.examples.push([path,t.line]);}
-  }
-  const rank=x=>Math.log1p(Math.min(x.count,35))*Math.log1p((scanned+1)/x.files)*(x.label.includes(' ')?1.5:1);
-  return {scanned,distinct:terms.size,rows:[...terms.values()].sort((a,b)=>rank(b)-rank(a)||a.term.localeCompare(b.term))};
-}
   const ROLE_LABELS={"setup":"Setup","cleanup":"Cleanup","compute":"Compute","memory":"Memory","parse":"Parse","validate":"Validate","sync":"Sync","io":"I/O","dispatch":"Dispatch","recovery":"Recovery","coordination":"Coordinate","delegate":"Delegate"};
   let discoveryVisible=true;try{discoveryVisible=localStorage.getItem('github-pocket-discovery-v1')!=='off';}catch(e){log('discovery-pref-read-error',{message:String(e)});}
   function timeline(ix,onJump,kind='compact'){
