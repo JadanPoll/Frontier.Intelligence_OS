@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.64
+// @version      0.4.65
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.64', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.65', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -2540,8 +2540,10 @@
     if(shared<4)return null;
     for(const r of rows){
       const c=r.cells.find(Boolean),slots=c.parts.values.map((v,j)=>r.cells.some(x=>x&&x.parts.values[j]!==v)?j:-1).filter(j=>j>=0);
-      r.template=c.parts.parts.map((p,j)=>p+(j<c.parts.values.length?(slots.includes(j)?'‹'+(slots.indexOf(j)+1)+'›':c.parts.values[j]):'')).join('');
-      r.slots=slots;r.depth=c.depth;
+      const unique=[],slotMap=new Map();
+      for(const j of slots){const vector=JSON.stringify(r.cells.map(x=>x?x.parts.values[j]:null));let k=unique.findIndex(v=>v.vector===vector);if(k<0){k=unique.length;unique.push({vector,j});}slotMap.set(j,k+1);}
+      r.template=c.parts.parts.map((p,j)=>p+(j<c.parts.values.length?(slotMap.has(j)?'‹'+slotMap.get(j)+'›':c.parts.values[j]):'')).join('');
+      r.slots=unique.map(x=>x.j);r.depth=c.depth;
     }
     return {kind:'aligned',nodes:groups.map(g=>g.node),groups,rows,shared};
   }
@@ -2588,7 +2590,57 @@
     }
     return nodes.length>=3?{kind:'reads',nodes,rows,call}:null;
   }
-  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
+  function blockletMaskRun(ns,i){
+    const nodes=[],rows=[];let target='',op='';
+    for(let j=i;j<ns.length&&nodes.length<32;j++){
+      const n=ns[j],m=n?.kind==='state'&&!n.children.length&&n.label.match(/^([A-Za-z_]\w*)\s*(\|=|&=|\^=)\s*(.+)$/);
+      if(!m||target&&(target!==m[1]||op!==m[2]))break;
+      const rhs=m[3],p=rhs.match(/^(~)?\(\s*1[uUlL]*\s*<<\s*([A-Za-z_]\w*|\d+)\s*\)$/);
+      if(!p&&!/^(?:~)?(?:[A-Za-z_]\w*|0[xX][\da-fA-F]+|\d+)[uUlL]*$/.test(rhs))break;
+      target=m[1];op=m[2];nodes.push(n);rows.push({value:rhs,node:n});
+    }
+    return nodes.length>=3?{kind:'masks',nodes,rows,target,op}:null;
+  }
+  function blockletTransformRun(ns,i){
+    const nodes=[],rows=[];let name='',base='';
+    for(let j=i;j<ns.length&&nodes.length<32;j++){
+      const n=ns[j],c=n?.children?.[0],m=n?.kind==='state'&&n.children.length===1&&c.kind==='call'&&c.args?.length===1&&!c.children.length&&n.label.match(/^(.+?)\s*=\s*(.+)$/);
+      if(!m||m[2]!==c.witness||!blockletPath(m[1].trim()))break;
+      const lhs=m[1].trim(),b=lhs.match(/^([A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*)?)(?:\[[^\]]+\]|(?:\.|->)[A-Za-z_]\w*)$/);
+      if(!b||name&&(name!==c.raw||base!==b[1]))break;
+      name=c.raw;base=b[1];nodes.push(n);rows.push({dst:lhs,arg:c.args[0],node:n});
+    }
+    return nodes.length>=3?{kind:'transform',nodes,rows,name}:null;
+  }
+  // A literal pair of writes from the same expression, one shifted.
+  // No assumption about address type, register width or physical layout.
+  function blockletSplitWrites(ns,i){
+    const nodes=[],rows=[];let shift='';
+    for(let j=i;j+1<ns.length&&rows.length<16;j+=2){
+      const a=ns[j],b=ns[j+1],pa=a.kind==='state'&&a.label.match(/^(.+?)\s*=\s*([^=]+)$/),pb=b.kind==='state'&&b.label.match(/^(.+?)\s*=\s*(.+?)\s*>>\s*(\d+)$/);
+      if(!pa||!pb||pa[2]!==pb[2]||pa[1]===pb[1]||shift&&shift!==pb[3])break;
+      if(!/^(?:\*\w+\([A-Za-z_]\w*\)|[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[[A-Za-z_0-9]+\])*)$/.test(pa[1])||!/^(?:\*\w+\([A-Za-z_]\w*\)|[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[[A-Za-z_0-9]+\])*)$/.test(pb[1]))break;
+      if(!/^(?:\([A-Za-z_]\w*\)\s*)?[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[[A-Za-z_0-9]+\])*$/.test(pa[2]))break;
+      shift=pb[3];nodes.push(a,b);rows.push({source:pa[2],direct:pa[1],shifted:pb[1],a,b});
+    }
+    return rows.length>=3?{kind:'split',nodes,rows,shift}:null;
+  }
+  function blockletProducerRun(ns,i){
+    const nodes=[],rows=[];let name='',temp='',argIndex=-1,argForm='',argc=0;
+    for(let j=i;j+1<ns.length&&rows.length<16;j+=2){
+      const a=ns[j],b=ns[j+1],w=a.kind==='state'&&a.label.match(/^([A-Za-z_]\w*)\s*=\s*([^=]+)$/);
+      if(!w||b.kind!=='call'||!b.args||!b.raw||a.children.length)break;
+      const idx=b.args.map((v,k)=>v===w[1]||v==='&'+w[1]?k:-1).filter(k=>k>=0);
+      if(idx.length!==1||name&&(name!==b.raw||temp!==w[1]||argIndex!==idx[0]||argForm!==b.args[idx[0]]||argc!==b.args.length))break;
+      name=b.raw;temp=w[1];argIndex=idx[0];argForm=b.args[argIndex];argc=b.args.length;
+      nodes.push(a,b);rows.push({expr:w[2],args:b.args,a,b});
+    }
+    if(rows.length<3)return null;
+    const common=rows[0].args.map((v,k)=>rows.every(r=>r.args[k]===v)?v:null),vary=common.map((v,k)=>v===null?k:-1).filter(k=>k>=0);
+    if(!vary.length)return null;
+    return {kind:'producer',nodes,rows,name,temp,common,vary};
+  }
+  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletBitDecode(ns,i)||blockletConvergence(ns,i)||blockletAlignedRun(ns,i)||blockletSplitWrites(ns,i)||blockletProducerRun(ns,i)||blockletMaskRun(ns,i)||blockletTransformRun(ns,i)||blockletReadRun(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
   // A landmark is a witnessed, substantial table previously encountered in
   // this function, not an inferred data/control dependency.
   function blockletLandmark(roots,view,prior,dismissed){
@@ -2766,6 +2818,20 @@
      if(m.kind==='literal'){
        b.append(el('span','← '+m.value+' · '+m.nodes.length+' consecutive writes','blocklet-shared'));
        const row=el('div',undefined,'blocklet-children');m.nodes.forEach((n,i)=>row.append(chip(m.names[i],n,'blocklet-label')));b.append(row);
+     }else if(m.kind==='masks'){
+       b.append(el('span',m.target+' '+m.op+' · '+m.nodes.length+' ordered operations','blocklet-shared'));
+       const row=el('div',undefined,'blocklet-children');for(const r of m.rows)row.append(chip(r.value,r.node,'blocklet-label'));b.append(row);
+     }else if(m.kind==='transform'){
+       b.append(el('span',m.name+'(input) → destination','blocklet-shared'));
+       const t=tableGrid(b,['Input','Destination']);for(const r of m.rows){const tr=el('tr');valueCell(tr,r.arg,r.node);valueCell(tr,r.dst,r.node);t.append(tr);}
+     }else if(m.kind==='split'){
+       b.append(el('span','Repeated direct / shifted writes','blocklet-shared'));
+       const t=tableGrid(b,['Expression','Direct destination','>> '+m.shift+' destination']);for(const r of m.rows){const tr=el('tr');valueCell(tr,r.source,r.a);valueCell(tr,r.direct,r.a);valueCell(tr,r.shifted,r.b);t.append(tr);}
+       b.append(el('span','Exact expressions · no inferred register width','blocklet-shared'));
+     }else if(m.kind==='producer'){
+       b.append(el('span',m.temp+' ← expression → '+m.name+'('+m.common.map(x=>x===null?'·':x).join(', ')+')','blocklet-shared'));
+       const t=tableGrid(b,['Expression',...m.vary.map(k=>'arg '+(k+1))]);for(const r of m.rows){const tr=el('tr');valueCell(tr,r.expr,r.a);for(const k of m.vary)valueCell(tr,r.args[k],r.b);t.append(tr);}
+       b.append(el('span','Each row executes its assignment then call','blocklet-shared'));
      }else if(m.kind==='aligned'){
        b.append(el('span','Aligned variants · '+m.groups.length+' branches · '+m.shared+' shared-shape rows','blocklet-shared'));
        const t=tableGrid(b,['Operation / template',...m.groups.map((g,i)=>'V'+(i+1))]);
