@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.61
+// @version      0.4.62
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.61', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.62', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -104,6 +104,8 @@
 .blocklet-anchor-bar{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#637eaa;padding:0 2px}
 .beacon-footer .blocklet-anchor-bar button{font-size:12px!important;min-height:18px!important;padding:0 4px!important;line-height:1}
 .blocklet-current-lane{min-width:0;max-height:100%;overflow:auto;overscroll-behavior:contain;display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;align-items:center;padding:2px}
+
+.blocklet-guard-list{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;justify-content:flex-start}.blocklet-guard-list button.blocklet-label{white-space:normal!important;text-align:left;max-width:100%;font-size:11px!important}.blocklet-matrix td:has(.blocklet-guard-list){white-space:normal;min-width:90px}
 
   .content h1,.content h2,.content h3,.content h4{line-height:1.25;margin:18px 0 8px}.content p{margin:8px 0;white-space:pre-wrap}.content ul{padding-left:22px}
   .related{display:flex;flex:0 0 auto;gap:5px;flex-wrap:wrap;padding:5px;border-top:1px solid #edf0f3;max-height:76px;overflow:auto}
@@ -2396,7 +2398,91 @@
     if(labels.length)rows.push({labels:labels.splice(0),names:[],node:n.children.at(-1)});
     return rows;
   }
-  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
+  // Ordered comparison-and-replacement, NOT a proof of mathematical min/max.
+  function blockletConvergence(ns,i){
+    const first=ns[i],m=first?.label.match(/^(?:int|unsigned(?: int)?|long|u?int(?:8|16|32|64)_t|size_t|auto)\s+([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)$/);
+    if(first?.kind!=='state'||!m||first.children.length)return null;
+    const name=m[1],rows=[],nodes=[first];let direction='';
+    const esc=x=>x.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
+    function parse(n,guards=[],setup=null){
+      if(n.kind!=='choice'||n.children.length!==1)return null;
+      const b=n.children[0];
+      if(b.kind==='compile'){
+        if(!/^#\s*(?:if|ifdef|ifndef)\b/.test(b.label)||b.children.length!==1)return null;
+        return parse(b.children[0],[...guards,b],setup);
+      }
+      if(b.kind!=='branch'||!/^if\s+\(/.test(b.label))return null;
+      const condition=blockletFace(b).text,body=b.children;
+      if(body.length===1&&body[0].kind==='choice')return parse(body[0],[...guards,b],setup);
+      if(body.length===2&&body[1].kind==='choice'&&!setup){
+        const d=body[0],decl=d.label.match(/^(?:int|unsigned(?: int)?|long|u?int(?:8|16|32|64)_t|size_t|auto)\s+([A-Za-z_]\w*)\s*=\s*(.+)$/);
+        if(d.kind!=='state'||!decl||decl[1]===name)return null;
+        return parse(body[1],[...guards,b],{name:decl[1],expr:decl[2],node:d});
+      }
+      if(body.length!==1)return null;
+      const w=blockletWrite(body[0]);if(!w||w.lhs!==name||w.op!=='='||!/^[A-Za-z_]\w*$/.test(w.rhs)||w.node.children.length||w.rhs===name||setup&&setup.name!==w.rhs)return null;
+      // Only split off a final conjunction comparison; no reordering of guards,
+      // no accepting an OR condition or a comparison buried in other syntax.
+      const cmp=new RegExp('^'+esc(w.rhs)+'\\s*([<>])\\s*'+esc(name)+'$'),parts=condition.match(/^(.*)\s+&&\s+\(([^()]*)\)$/);
+      let c=cmp.exec(condition),eligible='';
+      if(!c&&parts){
+        c=cmp.exec(parts[2]);eligible=parts[1].trim();
+        // A top-level OR would make this decomposition invalid.
+        let depth=0,quote='',escaped=false;
+        for(let k=0;k<eligible.length;k++){const ch=eligible[k];if(quote){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch===quote)quote='';continue;}if(ch==='"'||ch==="'")quote=ch;else if(ch==='('||ch==='[')depth++;else if(ch===')'||ch===']')depth--;else if(depth===0&&eligible.slice(k,k+2)==='||')return null;}
+        if(depth!==0||quote)return null;
+      }
+      if(!c)return null;
+      return {candidate:w.rhs,op:c[1],guards,eligible,branch:b,write:w.node,setup};
+    }
+    let j=i+1;
+    for(;j<ns.length;j++){const row=parse(ns[j]);if(!row||direction&&direction!==row.op)break;direction=row.op;rows.push(row);nodes.push(ns[j]);}
+    if(rows.length<3)return null;
+    const tail=ns[j];const returns=tail?.kind==='exit'&&tail.label==='return '+name;
+    if(returns)nodes.push(tail);
+    return {kind:'convergence',name,seed:m[2],direction,rows,nodes,returns};
+  }
+  // Explicit writes to the selected switch expression. Not a complete FSM:
+  // calls, aliasing and earlier side effects can change state/eligibility.
+  function blockletStateWrites(n){
+    const cases=blockletCaseRows(n);if(!cases||cases.length<3||cases.length>24)return null;
+    const selector=blockletFace(n).text;
+    if(!/^[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*|\[\s*[A-Za-z_0-9]+\s*\])*$/.test(selector))return null;
+    const key=selector.replace(/\s/g,''),esc=key.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&'),assign=new RegExp('^'+esc+'=(?![=])([A-Za-z_]\\w*|(?:0[xX][\\da-fA-F]+|\\d+)[uUlL]*)$'),inc=new RegExp('^(?:'+esc+'(\\+\\+|--)|(\\+\\+|--)'+esc+')$');
+    const rows=[];let total=0,active=0;
+    for(const c of cases){
+      if(c.fallthrough)return null;
+      const writes=[];
+      function scan(ns,guards=[]){
+        for(const x of ns){
+          if(x.kind==='choice'&&x.label==='Conditional'){
+            const earlier=[];
+            for(const b of x.children){
+              if(b.kind!=='branch')return false;
+              const raw=b.label,condition=blockletFace(b).text;
+              if(!/^if\s+\(|^else if\s+\(|^else$/.test(raw))return false;
+              const path=[...guards,...earlier.map(z=>({text:'¬('+z.text+')',node:z.node}))];
+              if(raw!=='else')path.push({text:condition,node:b});
+              if(!scan(b.children,path))return false;
+              if(raw!=='else')earlier.push({text:condition,node:b});
+            }
+            continue;
+          }
+          if(x.kind==='scope'){if(!scan(x.children,guards))return false;continue;}
+          const raw=x.label.replace(/\s/g,''),a=assign.exec(raw),b=inc.exec(raw);
+          if((a||b)&&x.kind==='state'){writes.push({value:a?a[1]:(b[1]||b[2]),guards,node:x});continue;}
+          // Do not hide complex explicit writes to the same selector, or
+          // promote writes inside loops, nested switches or compile branches.
+          if(x.children.length){const mentions=y=>y.label.replace(/\s/g,'').includes(key)||y.children.some(mentions);if(x.children.some(mentions))return false;}
+          if(x.kind==='state'&&raw.includes(key)&&new RegExp(esc+'(?:[+\\-*/%&|^]?=(?!=)|\\+\\+|--)').test(raw))return false;
+        }return true;
+      }
+      if(!scan(c.body))return null;
+      if(writes.length){active++;total+=writes.length;}rows.push({...c,writes});
+    }
+    return active>=2&&total>=3&&total<=30?{selector,rows,total}:null;
+  }
+  function blockletSequenceSketch(ns,i){return blockletBitfield(ns,i)||blockletConvergence(ns,i)||blockletCallRun(ns,i)||blockletLiteralRun(ns,i);}
   // A landmark is a witnessed, substantial table previously encountered in
   // this function, not an inferred data/control dependency.
   function blockletLandmark(roots,view,prior,dismissed){
@@ -2574,6 +2660,12 @@
      if(m.kind==='literal'){
        b.append(el('span','← '+m.value+' · '+m.nodes.length+' consecutive writes','blocklet-shared'));
        const row=el('div',undefined,'blocklet-children');m.nodes.forEach((n,i)=>row.append(chip(m.names[i],n,'blocklet-label')));b.append(row);
+     }else if(m.kind==='convergence'){
+       b.append(el('span',m.name+' ← '+m.seed+' · ordered '+m.direction+' replacements','blocklet-shared'));
+       const t=tableGrid(b,['Candidate','Enclosing conditions']);
+       for(const r of m.rows){const tr=el('tr');valueCell(tr,r.setup?r.candidate+' = '+r.setup.expr:r.candidate,r.setup?.node||r.write);
+         const td=el('td'),g=el('div',undefined,'blocklet-guard-list');for(const x of r.guards)g.append(chip(x.kind==='compile'?x.label:blockletFace(x).text,x,'blocklet-label'));if(r.eligible)g.append(chip(r.eligible,r.branch,'blocklet-label'));if(!r.guards.length&&!r.eligible)g.append(el('span','—'));td.append(g);tr.append(td);t.append(tr);}
+       b.append(el('span',(m.returns?'↩ '+m.name+' · ':'')+'Replace only when candidate '+m.direction+' current value; source order retained','blocklet-shared'));
      }else if(m.kind==='calls'){
        b.append(el('span',m.name+'('+m.common.map(x=>x===null?'·':x).join(', ')+') · ×'+m.nodes.length,'blocklet-shared'));
        if(m.vary.length<=1){const row=el('div',undefined,'blocklet-children');for(const [i,n] of m.nodes.entries())row.append(chip(m.vary.length?n.args[m.vary[0]]:String(i+1),n,'blocklet-label'));b.append(row);}
@@ -2587,6 +2679,20 @@
        if(high>=0)field(0,high,'0');b.append(strip,el('span','Conditional fields set to 1 when label holds; masked fields retain listed bits','blocklet-shared'));
      }
      return b;
+   }
+   function stateWriteSketch(n,m,depth){
+     const b=sketchBox(depth);b.append(chip('◈ '+m.selector,n,'blocklet-label'),el('span','Explicit state updates','blocklet-shared'));
+     const t=tableGrid(b,['Case','Enclosing guards','Write']);
+     for(const r of m.rows){
+       const items=r.writes.length?r.writes:[null];
+       for(let i=0;i<items.length;i++){
+         const w=items[i],tr=el('tr'),th=el('th');if(i===0)caseLabel(th,r);tr.append(th);
+         const td=el('td'),g=el('div',undefined,'blocklet-guard-list');
+         if(w)for(const p of w.guards)g.append(chip(p.text,p.node,'blocklet-label'));if(!w?.guards.length)g.append(el('span','—'));td.append(g);tr.append(td);
+         valueCell(tr,w?w.value:'',w?.node);t.append(tr);
+       }
+     }
+     b.append(el('span','Writes in source order · ++/-- relative update · — no listed write; other actions omitted, not a complete transition model','blocklet-shared'));return b;
    }
    function compactMatrix(n,m,depth){
      const box=el('div',undefined,'blocklet-node blocklet-factor blocklet-matrix');depthAccent(box,depth);
@@ -2624,6 +2730,10 @@
      }
      const matrix=structural?null:blockletMatrix(n);if(matrix&&!expanded.get(n.id+':raw')){
        const box=compactMatrix(n,matrix,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
+     }
+     const stateWrites=structural?null:blockletStateWrites(n);
+     if(stateWrites&&!expanded.get(n.id+':raw')){
+       const box=stateWriteSketch(n,stateWrites,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show full case bodies');b.className='blocklet-more';box.append(b);return box;
      }
      const table=structural?null:blockletSwitchTable(n);if(table&&!expanded.get(n.id+':raw')){
        const box=compactTable(n,table,depth),b=button('⋯',()=>{expanded.set(n.id+':raw',true);redraw();},'Show original separate case blocklets');b.className='blocklet-more';box.append(b);return box;
