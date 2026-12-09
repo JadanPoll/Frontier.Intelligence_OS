@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "engine": "joern",
+  "fixture": {
+    "repository": "madler/zlib",
+    "path": "inflate.c",
+    "blob": "787810e5526418f135f3bc4c3edffea460347bb1",
+    "requestedFunction": "inflateInit2_"
+  },
+  "experiment": "Unfiltered data-flow slice of standalone, pinned source file versus method-filtered variable usages.",
+  "dataFlow": {
+    "status": "present",
+    "nodes": 164,
+    "edges": 243
+  },
+  "variableUsages": {
+    "status": "empty",
+    "methodGroups": 0,
+    "examples": []
+  },
+  "qualification": "A missing slice is an observed absence under this Joern invocation, not proof that the source lacks data dependencies. Pinned source is parsed without the full zlib include/build context."
+}
