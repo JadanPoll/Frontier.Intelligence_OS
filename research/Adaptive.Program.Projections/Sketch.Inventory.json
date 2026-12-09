@@ -12,8 +12,8 @@
     "failures": 15,
     "occurrences": 6457,
     "signatures": 330,
-    "unreviewed": 327,
-    "oracleRecords": 3
+    "unreviewed": 323,
+    "oracleRecords": 7
   },
   "failures": [
     {
@@ -102,235 +102,6 @@
     }
   ],
   "patterns": [
-    {
-      "signature": "run:assign>assign>assign",
-      "type": "run",
-      "occurrences": 539,
-      "repositories": 12,
-      "files": 12,
-      "languages": [
-        "C",
-        "C++"
-      ],
-      "status": "unreviewed",
-      "oracle": null,
-      "examples": [
-        {
-          "repository": "curl/curl",
-          "path": "lib/transfer.c",
-          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
-          "function": "sendrecv_dl",
-          "span": [
-            201,
-            203
-          ],
-          "excerpt": "  int maxloops = 10;\n  bool safe_eos = FALSE;\n  bool rcvd_eagain = FALSE;",
-          "witness": [
-            "int maxloops = 10",
-            "bool safe_eos = FALSE",
-            "bool rcvd_eagain = FALSE"
-          ]
-        },
-        {
-          "repository": "FreeRTOS/FreeRTOS-Kernel",
-          "path": "tasks.c",
-          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
-          "function": "xTaskPeriodicDelay",
-          "span": [
-            2384,
-            2388
-          ],
-          "excerpt": "            xIncrements = xTicksElapsed / xTimeIncrement;\n            xTicksIncrements = xIncrements * xTimeIncrement;\n\n            /* Update to the last wake time */\n            *pxPreviousWakeTime += xTicksIncrements;",
-          "witness": [
-            "xIncrements = xTicksElapsed / xTimeIncrement",
-            "xTicksIncrements = xIncrements * xTimeIncrement",
-            "*pxPreviousWakeTime += xTicksIncrements"
-          ]
-        },
-        {
-          "repository": "libuv/libuv",
-          "path": "src/unix/stream.c",
-          "blob": "0696be52bedd03410633135b573625bec9fb889e",
-          "function": "uv__stream_init",
-          "span": [
-            87,
-            89
-          ],
-          "excerpt": "  stream->read_cb = NULL;\n  stream->alloc_cb = NULL;\n  stream->close_cb = NULL;",
-          "witness": [
-            "stream->read_cb = NULL",
-            "stream->alloc_cb = NULL",
-            "stream->close_cb = NULL"
-          ]
-        },
-        {
-          "repository": "lua/lua",
-          "path": "lvm.c",
-          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
-          "function": "forprep",
-          "span": [
-            216,
-            218
-          ],
-          "excerpt": "  TValue *pinit = s2v(ra);\n  TValue *plimit = s2v(ra + 1);\n  TValue *pstep = s2v(ra + 2);",
-          "witness": [
-            "TValue *pinit = s2v(ra)",
-            "TValue *plimit = s2v(ra + 1)",
-            "TValue *pstep = s2v(ra + 2)"
-          ]
-        }
-      ]
-    },
-    {
-      "signature": "guard:assign",
-      "type": "guard",
-      "occurrences": 311,
-      "repositories": 12,
-      "files": 12,
-      "languages": [
-        "C",
-        "C++"
-      ],
-      "status": "unreviewed",
-      "oracle": null,
-      "examples": [
-        {
-          "repository": "curl/curl",
-          "path": "lib/transfer.c",
-          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
-          "function": "xfer_recv_resp",
-          "span": [
-            170,
-            172
-          ],
-          "excerpt": "  if(!eos_reliable && !data->req.header && data->req.size != -1) {\n    blen = curlx_sotouz_range(data->req.size - data->req.bytecount, 0, blen);\n  }",
-          "witness": [
-            "if (!eos_reliable && !data->req.header && data->req.size != -1)",
-            "blen = curlx_sotouz_range(data->req.size - data->req.bytecount, 0, blen)"
-          ]
-        },
-        {
-          "repository": "FreeRTOS/FreeRTOS-Kernel",
-          "path": "tasks.c",
-          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
-          "function": "prvInitialiseNewTask",
-          "span": [
-            1819,
-            1822
-          ],
-          "excerpt": "        if( ( uxPriority & portPRIVILEGE_BIT ) != 0U )\n        {\n            xRunPrivileged = pdTRUE;\n        }",
-          "witness": [
-            "if ( ( uxPriority & portPRIVILEGE_BIT ) != 0U )",
-            "xRunPrivileged = pdTRUE"
-          ]
-        },
-        {
-          "repository": "libuv/libuv",
-          "path": "src/unix/stream.c",
-          "blob": "0696be52bedd03410633135b573625bec9fb889e",
-          "function": "uv__stream_init",
-          "span": [
-            102,
-            106
-          ],
-          "excerpt": "    if (err < 0)\n        /* In the rare case that \"/dev/null\" isn't mounted open \"/\"\n         * instead.\n         */\n        err = uv__open_cloexec(\"/\", O_RDONLY);",
-          "witness": [
-            "if (err < 0)",
-            "err = uv__open_cloexec(\"/\", O_RDONLY)"
-          ]
-        },
-        {
-          "repository": "lua/lua",
-          "path": "lvm.c",
-          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
-          "function": "luaV_flttointeger",
-          "span": [
-            130,
-            131
-          ],
-          "excerpt": "    else if (mode == F2Iceil)  /* needs ceiling? */\n      f += 1;  /* convert floor to ceiling (remember: n != f) */",
-          "witness": [
-            "else if (mode == F2Iceil)",
-            "f += 1"
-          ]
-        }
-      ]
-    },
-    {
-      "signature": "guard:call",
-      "type": "guard",
-      "occurrences": 308,
-      "repositories": 12,
-      "files": 12,
-      "languages": [
-        "C",
-        "C++"
-      ],
-      "status": "unreviewed",
-      "oracle": null,
-      "examples": [
-        {
-          "repository": "curl/curl",
-          "path": "lib/transfer.c",
-          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
-          "function": "xfer_recv_resp",
-          "span": [
-            184,
-            185
-          ],
-          "excerpt": "  if(*pnread == 0)\n    DEBUGF(infof(data, \"sendrecv_dl: we are done\"));",
-          "witness": [
-            "if (*pnread == 0)",
-            "DEBUGF(infof(data, \"sendrecv_dl: we are done\"))"
-          ]
-        },
-        {
-          "repository": "FreeRTOS/FreeRTOS-Kernel",
-          "path": "tasks.c",
-          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
-          "function": "prvCheckForRunStateChange",
-          "span": [
-            868,
-            871
-          ],
-          "excerpt": "            if( uxPrevCriticalNesting == 0U )\n            {\n                portRELEASE_ISR_LOCK( xCoreID );\n            }",
-          "witness": [
-            "if ( uxPrevCriticalNesting == 0U )",
-            "portRELEASE_ISR_LOCK( xCoreID )"
-          ]
-        },
-        {
-          "repository": "libuv/libuv",
-          "path": "src/unix/stream.c",
-          "blob": "0696be52bedd03410633135b573625bec9fb889e",
-          "function": "uv__stream_osx_select",
-          "span": [
-            172,
-            173
-          ],
-          "excerpt": "    if (uv__io_active(&stream->io_watcher, POLLIN))\n      FD_SET(fd, s->sread);",
-          "witness": [
-            "if (uv__io_active(&stream->io_watcher, POLLIN))",
-            "FD_SET(fd, s->sread)"
-          ]
-        },
-        {
-          "repository": "lua/lua",
-          "path": "lvm.c",
-          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
-          "function": "forlimit",
-          "span": [
-            186,
-            187
-          ],
-          "excerpt": "    if (!tonumber(lim, &flim)) /* cannot convert to float? */\n      luaG_forerror(L, lim, \"limit\");",
-          "witness": [
-            "if (!tonumber(lim, &flim))",
-            "luaG_forerror(L, lim, \"limit\")"
-          ]
-        }
-      ]
-    },
     {
       "signature": "run:assign>assign>choice",
       "type": "run",
@@ -801,85 +572,6 @@
             "Conditional",
             "t = tm",
             "luaV_fastget(t, key, s2v(val), luaH_get, tag)"
-          ]
-        }
-      ]
-    },
-    {
-      "signature": "run:call>call>call",
-      "type": "run",
-      "occurrences": 414,
-      "repositories": 11,
-      "files": 11,
-      "languages": [
-        "C",
-        "C++"
-      ],
-      "status": "unreviewed",
-      "oracle": null,
-      "examples": [
-        {
-          "repository": "curl/curl",
-          "path": "lib/transfer.c",
-          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
-          "function": "Curl_pretransfer",
-          "span": [
-            568,
-            570
-          ],
-          "excerpt": "        curlx_safefree(wc->pattern);\n        curlx_safefree(wc->path);\n        Curl_wildcard_init(wc); /* init wildcard structures */",
-          "witness": [
-            "curlx_safefree(wc->pattern)",
-            "curlx_safefree(wc->path)",
-            "Curl_wildcard_init(wc)"
-          ]
-        },
-        {
-          "repository": "FreeRTOS/FreeRTOS-Kernel",
-          "path": "tasks.c",
-          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
-          "function": "prvCheckForRunStateChange",
-          "span": [
-            848,
-            850
-          ],
-          "excerpt": "            portRELEASE_TASK_LOCK( xCoreID );\n            portMEMORY_BARRIER();\n            configASSERT( pxThisTCB->xTaskRunState == taskTASK_SCHEDULED_TO_YIELD );",
-          "witness": [
-            "portRELEASE_TASK_LOCK( xCoreID )",
-            "portMEMORY_BARRIER()",
-            "configASSERT( pxThisTCB->xTaskRunState == taskTASK_SCHEDULED_TO_YIELD )"
-          ]
-        },
-        {
-          "repository": "libuv/libuv",
-          "path": "src/unix/stream.c",
-          "blob": "0696be52bedd03410633135b573625bec9fb889e",
-          "function": "uv__stream_osx_select",
-          "span": [
-            223,
-            227
-          ],
-          "excerpt": "      uv_async_send(&s->async);\n      uv_sem_wait(&s->async_sem);\n\n      /* Should be processed at this stage */\n      assert((s->events == 0) || (stream->flags & UV_HANDLE_CLOSING));",
-          "witness": [
-            "uv_async_send(&s->async)",
-            "uv_sem_wait(&s->async_sem)",
-            "assert((s->events == 0) || (stream->flags & UV_HANDLE_CLOSING))"
-          ]
-        },
-        {
-          "repository": "lua/lua",
-          "path": "lvm.c",
-          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
-          "function": "forprep",
-          "span": [
-            240,
-            242
-          ],
-          "excerpt": "      chgivalue(s2v(ra), l_castU2S(count));  /* change init to count */\n      setivalue(s2v(ra + 1), step);  /* change limit to step */\n      chgivalue(s2v(ra + 2), init);  /* change step to init */",
-          "witness": [
-            "chgivalue(s2v(ra), l_castU2S(count))",
-            "setivalue(s2v(ra + 1), step)",
-            "chgivalue(s2v(ra + 2), init)"
           ]
         }
       ]
@@ -15433,6 +15125,85 @@
       ]
     },
     {
+      "signature": "run:assign>assign>assign",
+      "type": "run",
+      "occurrences": 539,
+      "repositories": 12,
+      "files": 12,
+      "languages": [
+        "C",
+        "C++"
+      ],
+      "status": "structure",
+      "oracle": "run-consecutive-assignments",
+      "examples": [
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "function": "sendrecv_dl",
+          "span": [
+            201,
+            203
+          ],
+          "excerpt": "  int maxloops = 10;\n  bool safe_eos = FALSE;\n  bool rcvd_eagain = FALSE;",
+          "witness": [
+            "int maxloops = 10",
+            "bool safe_eos = FALSE",
+            "bool rcvd_eagain = FALSE"
+          ]
+        },
+        {
+          "repository": "FreeRTOS/FreeRTOS-Kernel",
+          "path": "tasks.c",
+          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
+          "function": "xTaskPeriodicDelay",
+          "span": [
+            2384,
+            2388
+          ],
+          "excerpt": "            xIncrements = xTicksElapsed / xTimeIncrement;\n            xTicksIncrements = xIncrements * xTimeIncrement;\n\n            /* Update to the last wake time */\n            *pxPreviousWakeTime += xTicksIncrements;",
+          "witness": [
+            "xIncrements = xTicksElapsed / xTimeIncrement",
+            "xTicksIncrements = xIncrements * xTimeIncrement",
+            "*pxPreviousWakeTime += xTicksIncrements"
+          ]
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "function": "uv__stream_init",
+          "span": [
+            87,
+            89
+          ],
+          "excerpt": "  stream->read_cb = NULL;\n  stream->alloc_cb = NULL;\n  stream->close_cb = NULL;",
+          "witness": [
+            "stream->read_cb = NULL",
+            "stream->alloc_cb = NULL",
+            "stream->close_cb = NULL"
+          ]
+        },
+        {
+          "repository": "lua/lua",
+          "path": "lvm.c",
+          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
+          "function": "forprep",
+          "span": [
+            216,
+            218
+          ],
+          "excerpt": "  TValue *pinit = s2v(ra);\n  TValue *plimit = s2v(ra + 1);\n  TValue *pstep = s2v(ra + 2);",
+          "witness": [
+            "TValue *pinit = s2v(ra)",
+            "TValue *plimit = s2v(ra + 1)",
+            "TValue *pstep = s2v(ra + 2)"
+          ]
+        }
+      ]
+    },
+    {
       "signature": "guard:exit.return",
       "type": "guard",
       "occurrences": 449,
@@ -15503,6 +15274,235 @@
           "witness": [
             "if (!cvt2num(obj))",
             "return 0"
+          ]
+        }
+      ]
+    },
+    {
+      "signature": "guard:assign",
+      "type": "guard",
+      "occurrences": 311,
+      "repositories": 12,
+      "files": 12,
+      "languages": [
+        "C",
+        "C++"
+      ],
+      "status": "structure",
+      "oracle": "guard-single-assignment",
+      "examples": [
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "function": "xfer_recv_resp",
+          "span": [
+            170,
+            172
+          ],
+          "excerpt": "  if(!eos_reliable && !data->req.header && data->req.size != -1) {\n    blen = curlx_sotouz_range(data->req.size - data->req.bytecount, 0, blen);\n  }",
+          "witness": [
+            "if (!eos_reliable && !data->req.header && data->req.size != -1)",
+            "blen = curlx_sotouz_range(data->req.size - data->req.bytecount, 0, blen)"
+          ]
+        },
+        {
+          "repository": "FreeRTOS/FreeRTOS-Kernel",
+          "path": "tasks.c",
+          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
+          "function": "prvInitialiseNewTask",
+          "span": [
+            1819,
+            1822
+          ],
+          "excerpt": "        if( ( uxPriority & portPRIVILEGE_BIT ) != 0U )\n        {\n            xRunPrivileged = pdTRUE;\n        }",
+          "witness": [
+            "if ( ( uxPriority & portPRIVILEGE_BIT ) != 0U )",
+            "xRunPrivileged = pdTRUE"
+          ]
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "function": "uv__stream_init",
+          "span": [
+            102,
+            106
+          ],
+          "excerpt": "    if (err < 0)\n        /* In the rare case that \"/dev/null\" isn't mounted open \"/\"\n         * instead.\n         */\n        err = uv__open_cloexec(\"/\", O_RDONLY);",
+          "witness": [
+            "if (err < 0)",
+            "err = uv__open_cloexec(\"/\", O_RDONLY)"
+          ]
+        },
+        {
+          "repository": "lua/lua",
+          "path": "lvm.c",
+          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
+          "function": "luaV_flttointeger",
+          "span": [
+            130,
+            131
+          ],
+          "excerpt": "    else if (mode == F2Iceil)  /* needs ceiling? */\n      f += 1;  /* convert floor to ceiling (remember: n != f) */",
+          "witness": [
+            "else if (mode == F2Iceil)",
+            "f += 1"
+          ]
+        }
+      ]
+    },
+    {
+      "signature": "guard:call",
+      "type": "guard",
+      "occurrences": 308,
+      "repositories": 12,
+      "files": 12,
+      "languages": [
+        "C",
+        "C++"
+      ],
+      "status": "represented",
+      "oracle": "guard-single-call",
+      "examples": [
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "function": "xfer_recv_resp",
+          "span": [
+            184,
+            185
+          ],
+          "excerpt": "  if(*pnread == 0)\n    DEBUGF(infof(data, \"sendrecv_dl: we are done\"));",
+          "witness": [
+            "if (*pnread == 0)",
+            "DEBUGF(infof(data, \"sendrecv_dl: we are done\"))"
+          ]
+        },
+        {
+          "repository": "FreeRTOS/FreeRTOS-Kernel",
+          "path": "tasks.c",
+          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
+          "function": "prvCheckForRunStateChange",
+          "span": [
+            868,
+            871
+          ],
+          "excerpt": "            if( uxPrevCriticalNesting == 0U )\n            {\n                portRELEASE_ISR_LOCK( xCoreID );\n            }",
+          "witness": [
+            "if ( uxPrevCriticalNesting == 0U )",
+            "portRELEASE_ISR_LOCK( xCoreID )"
+          ]
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "function": "uv__stream_osx_select",
+          "span": [
+            172,
+            173
+          ],
+          "excerpt": "    if (uv__io_active(&stream->io_watcher, POLLIN))\n      FD_SET(fd, s->sread);",
+          "witness": [
+            "if (uv__io_active(&stream->io_watcher, POLLIN))",
+            "FD_SET(fd, s->sread)"
+          ]
+        },
+        {
+          "repository": "lua/lua",
+          "path": "lvm.c",
+          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
+          "function": "forlimit",
+          "span": [
+            186,
+            187
+          ],
+          "excerpt": "    if (!tonumber(lim, &flim)) /* cannot convert to float? */\n      luaG_forerror(L, lim, \"limit\");",
+          "witness": [
+            "if (!tonumber(lim, &flim))",
+            "luaG_forerror(L, lim, \"limit\")"
+          ]
+        }
+      ]
+    },
+    {
+      "signature": "run:call>call>call",
+      "type": "run",
+      "occurrences": 414,
+      "repositories": 11,
+      "files": 11,
+      "languages": [
+        "C",
+        "C++"
+      ],
+      "status": "partial",
+      "oracle": "run-distinct-calls",
+      "examples": [
+        {
+          "repository": "curl/curl",
+          "path": "lib/transfer.c",
+          "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+          "function": "Curl_pretransfer",
+          "span": [
+            568,
+            570
+          ],
+          "excerpt": "        curlx_safefree(wc->pattern);\n        curlx_safefree(wc->path);\n        Curl_wildcard_init(wc); /* init wildcard structures */",
+          "witness": [
+            "curlx_safefree(wc->pattern)",
+            "curlx_safefree(wc->path)",
+            "Curl_wildcard_init(wc)"
+          ]
+        },
+        {
+          "repository": "FreeRTOS/FreeRTOS-Kernel",
+          "path": "tasks.c",
+          "blob": "8aee2f8bb169e68dc6b9a4c4cb7a96d9cb69bf07",
+          "function": "prvCheckForRunStateChange",
+          "span": [
+            848,
+            850
+          ],
+          "excerpt": "            portRELEASE_TASK_LOCK( xCoreID );\n            portMEMORY_BARRIER();\n            configASSERT( pxThisTCB->xTaskRunState == taskTASK_SCHEDULED_TO_YIELD );",
+          "witness": [
+            "portRELEASE_TASK_LOCK( xCoreID )",
+            "portMEMORY_BARRIER()",
+            "configASSERT( pxThisTCB->xTaskRunState == taskTASK_SCHEDULED_TO_YIELD )"
+          ]
+        },
+        {
+          "repository": "libuv/libuv",
+          "path": "src/unix/stream.c",
+          "blob": "0696be52bedd03410633135b573625bec9fb889e",
+          "function": "uv__stream_osx_select",
+          "span": [
+            223,
+            227
+          ],
+          "excerpt": "      uv_async_send(&s->async);\n      uv_sem_wait(&s->async_sem);\n\n      /* Should be processed at this stage */\n      assert((s->events == 0) || (stream->flags & UV_HANDLE_CLOSING));",
+          "witness": [
+            "uv_async_send(&s->async)",
+            "uv_sem_wait(&s->async_sem)",
+            "assert((s->events == 0) || (stream->flags & UV_HANDLE_CLOSING))"
+          ]
+        },
+        {
+          "repository": "lua/lua",
+          "path": "lvm.c",
+          "blob": "cd3a36653b6cf6af1fc11c7774f426a80c82c9e7",
+          "function": "forprep",
+          "span": [
+            240,
+            242
+          ],
+          "excerpt": "      chgivalue(s2v(ra), l_castU2S(count));  /* change init to count */\n      setivalue(s2v(ra + 1), step);  /* change limit to step */\n      chgivalue(s2v(ra + 2), init);  /* change step to init */",
+          "witness": [
+            "chgivalue(s2v(ra), l_castU2S(count))",
+            "setivalue(s2v(ra + 1), step)",
+            "chgivalue(s2v(ra + 2), init)"
           ]
         }
       ]
