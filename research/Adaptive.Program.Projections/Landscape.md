@@ -76,3 +76,28 @@ All prototypes must generate their sketches from implementation evidence even wh
 - **Time, lifetime and geometry:** investigate independently; defer automatic synthesis until evidence supports it. Use authored diagrams as research references only; generate static constraints where witnessed and use actual traces only for explicitly runtime-dependent claims.
 
 Current engineering priority is a broad source-linked sketch catalog and discriminating examples, not a new parser/DSL or implementation of every shape. This folder remains part of Intelligence OS.
+
+
+## Generated-sketch experiment — guarded convergence and explicit state writes (v0.4.63)
+
+No comment drawings used. Two new local projections reuse the existing structural tree, table renderer, source witnesses, drag ownership and Sketch/Structure comparison.
+
+### Ordered candidate convergence
+
+[CPUUpdateTicks](https://github.com/visualboyadvance-m/visualboyadvance-m/blob/c580f5bb/src/core/gba/gba.cpp#L1173-L1217): seed cpuLoopTicks = lcdTicks; eight conditional replacements (scheduler delta, timers 0–3, profiling, SWI, IRQ), then return. The projection factors the repeated comparison/write into one shared header and preserves source order, nested guards, the conditional local declaration of schedDelta, and #ifdef PROFILING. It is an ordered comparison-and-replacement sketch, not a mathematical minimum proof or runtime schedule. Reject OR, top-level ternary/comma conditions and mixed comparison direction rather than assert false guard decomposition. A guard may have side effects; the displayed conditions are syntactic witnesses.
+
+### Explicit state-write inventory
+
+[FireRed field_screen_effect.c](https://github.com/pret/pokefirered/blob/master/src/field_screen_effect.c): generated three inventories in UpdateFlashLevelEffect (L123, three writes), Task_BarnDoorWipe (L278, three writes), and Task_RushInjuredPokemonToCenter (L392, five writes). Columns: switch case, enclosing conditions, exact assignment or relative ++/--. An absent write means no listed direct write, NOT unchanged state. Other actions and potential alias/call effects are omitted; this is not a complete finite-state machine. The original case bodies remain recoverable. Reject unresolved fall-through, nested writes in loops or other unsupported control structures, and ambiguous explicit updates.
+
+### Evidence and next action
+
+| Source blob | Functions detected / parsed | New sketches |
+|---|---:|---|
+| VBA-M gba.cpp 9d128b298eba6088f761cc195baa4e973247b1bd | 91 / 90 | 1 convergence |
+| FireRed battle_main.c 64c9e59b7efdd2acf399716da40d4848da91a428 | 106 / 104 | 0 state inventories |
+| FireRed field_screen_effect.c af00120974fad2cf9a461c6b7c0094e61cad36e5 | 19 / 19 | 3 state inventories |
+
+The battle state machines are important near misses: source has more complex branches, state updates and preprocessing. Investigate these before broadening the recognizer. Do not measure effectiveness from recognition count alone. Convergence is a narrow but clear win on the motivating example; recurrence across other repositories remains unestablished. Eight additional simulated rendering/source checks pass, including clickable candidate line witnesses, reversible Structure mode and ambiguous guard rejection. Live Safari unverified. Commits: 63167f5612016574f2fe3aa7ef9a80d10d8ec227 and 4f31ce7daff24febc4bc5f021611209f15c90177.
+
+Next high-leverage family: aligned repeated structures (DMA/timer channel siblings) using a shared token skeleton plus exact variation and explicit structural exceptions. Explore compact aligned representations before adopting an algorithm; do not hide channel-specific behavior in a similarity score.
