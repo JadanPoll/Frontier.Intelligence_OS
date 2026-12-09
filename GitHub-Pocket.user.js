@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub Pocket - Repository Atlas
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.49
+// @version      0.4.50
 // @description  Fast public repository viewer, static navigation, bookmarks, notes and revision-pinned context copying.
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -18,7 +18,7 @@
 (function githubPocket(){
   'use strict';
   if(window.top!==window || document.getElementById('github-pocket-atlas'))return;
-  const V='0.4.49', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
+  const V='0.4.50', API='https://api.github.com/repos/', RAW='https://raw.githubusercontent.com/';
   const FILE_LIMIT=750000, MAX_ROWS=400, shaRe=/^[a-f0-9]{40,64}$/i;
   const events=[], started=performance.now();
   let snapshot=null, current=null, dir='', filter='', raw=false, generation=0, fileGeneration=0, busy=false, cached=false, storageWarning='', shown=false, recent=[], sourceIndex=new Map();
@@ -47,7 +47,7 @@
   .scroll{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0}
   .row{width:100%;border:0;border-bottom:1px solid #edf0f3;border-radius:0;text-align:left;display:flex;gap:7px;align-items:center;padding:8px;overflow-wrap:anywhere}
    .row.active{background:#e9f2ff;color:#084b94}.row.focus{box-shadow:inset 4px 0 #c88b19;background:#fff5d9}
-  .file-label{flex:1;min-width:0}.file-heat{display:flex;gap:2px;height:8px;margin-top:4px;max-width:110px;min-width:70px}.file-heat i{flex:1;background:#e9e7ee;border-radius:1px}.file-heat i[data-level='1']{background:#dcd1ef}.file-heat i[data-level='2']{background:#b9a2df}.file-heat i[data-level='3']{background:#8e6cbf}.row .file-heat{flex:0 0 74px;margin-top:0}.atlas-terms{display:flex;gap:5px;flex-wrap:wrap}.atlas-terms button{min-height:32px;font-size:12px;padding:5px 8px}.atlas-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.atlas-file{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:4px 0}.atlas-file .file-heat{flex:0 0 90px}.file-summary{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}.file-words{font-size:11px;color:#655d79;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atlas-card{padding:8px 10px;border:1px solid #e0dce7;border-radius:8px;margin:7px 0;background:white}.atlas-card .atlas-file{border:0;padding:2px 0;min-height:30px;margin:0;font-weight:600}.atlas-card .atlas-terms{margin-top:7px}.atlas-card .atlas-terms button{background:#f7f4fb}.atlas-heat{display:flex;gap:3px;margin-top:5px}.atlas-heat button{flex:1;min-width:0;min-height:24px;padding:0;border:0;background:#e9e7ee;border-radius:3px}.atlas-heat button[data-level='1']{background:#dcd1ef}.atlas-heat button[data-level='2']{background:#b9a2df}.atlas-heat button[data-level='3']{background:#8e6cbf}
+  .file-label{flex:1;min-width:0}.file-heat{display:flex;gap:2px;height:8px;margin-top:4px;max-width:110px;min-width:70px}.file-heat i{flex:1;background:#e9e7ee;border-radius:1px}.file-heat i[data-level='1']{background:#dcd1ef}.file-heat i[data-level='2']{background:#b9a2df}.file-heat i[data-level='3']{background:#8e6cbf}.row .file-heat{flex:0 0 74px;margin-top:0}.atlas-terms{display:flex;gap:5px;flex-wrap:wrap}.atlas-terms button{min-height:32px;font-size:12px;padding:5px 8px}.atlas-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.atlas-file{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin:4px 0}.atlas-file .file-heat{flex:0 0 90px}.file-summary{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}.file-words{font-size:11px;color:#655d79;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atlas-card{padding:8px 10px;border:1px solid #e0dce7;border-radius:8px;margin:7px 0;background:white}.atlas-card .atlas-file{border:0;padding:2px 0;min-height:30px;margin:0;font-weight:600}.atlas-card .atlas-terms{margin-top:3px}.atlas-section-title{font-size:12px;font-weight:650;color:#647080;margin-top:8px}.atlas-section-title sup,.atlas-terms sup{font-size:10px;line-height:0;margin-left:3px;color:#7656a6}.atlas-terms button[data-family=true]{box-shadow:inset 2px 0 #9c7bc9;color:#62458c}.atlas-terms .atlas-more{background:white!important;border-style:dashed;color:#647080}.atlas-card .atlas-terms button{background:#f7f4fb}.atlas-heat{display:flex;gap:3px;margin-top:5px}.atlas-heat button{flex:1;min-width:0;min-height:24px;padding:0;border:0;background:#e9e7ee;border-radius:3px}.atlas-heat button[data-level='1']{background:#dcd1ef}.atlas-heat button[data-level='2']{background:#b9a2df}.atlas-heat button[data-level='3']{background:#8e6cbf}
   .coverage{font-size:10px;color:#87919d;white-space:nowrap;line-height:1.2}.coverage[data-indexed='true']{color:#6a469c;font-weight:650}.nav-entry[data-indexed='1']{box-shadow:inset 3px 0 #b49bd9}.nav-entry{display:flex;align-items:center;border-bottom:1px solid #edf0f3}.nav-entry>.row{flex:1;min-width:0;border-bottom:0}.nav-entry:has(.row.active){background:#e9f2ff}.nav-entry:has(.row.focus){background:#fff5d9}.source-timeline{display:flex;align-items:center;min-height:30px;border:0;background:transparent;padding:5px 7px;touch-action:manipulation;cursor:crosshair}.source-timeline.compact{flex:0 0 82px;min-width:0;padding:6px 5px}.source-timeline.wide{width:100%;min-height:25px;padding:4px 0}.timeline-track{position:relative;display:block;width:100%;height:10px;background:#e9e7ee;border-radius:3px;overflow:hidden}.wide .timeline-track{height:15px}.timeline-mark{position:absolute;top:0;height:100%;min-width:2px;background:#dcd1ef}.timeline-mark[data-level="2"]{background:#b9a2df}.timeline-mark[data-level="3"]{background:#8e6cbf}.timeline-cursor{position:absolute;top:0;height:100%;border:1.5px solid #334155;background:#ffffff20;min-width:3px;pointer-events:none}.source-timeline:focus-visible{outline:2px solid #2563a5}.vocab-strip .source-timeline.wide{max-width:none!important;min-height:25px!important;padding:4px 0!important}.path{font-weight:600;overflow-wrap:anywhere}.content{padding:14px;line-height:1.55;overflow-wrap:anywhere}
   pre{margin:8px 0;white-space:pre;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f5f7fa;padding:10px;border-radius:5px;tab-size:4}
    .source-end-space{display:block;background:#f0f2f5;user-select:none;-webkit-user-select:none;pointer-events:none;overflow-anchor:none}.source-end-space:before{content:'End of file';display:block;padding:8px 12px;color:#87919d;font:11px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;white-space:normal}pre.source{margin:0;padding:8px 0 18px;background:white;min-height:100%;min-width:100%;width:max-content;overflow:visible;border-radius:0;line-height:1.55}.source-chunk{display:flex;align-items:stretch;min-width:100%;line-height:inherit;white-space:pre}.source-gutter{flex:0 0 6ch;text-align:right;padding-right:1.2ch;color:#8a939d;user-select:none;-webkit-user-select:none;background:#f6f8fa}.source-code{flex:1;padding:0 12px;white-space:pre;min-width:0}.source[data-discovery="false"] .source-term{background:transparent!important;text-decoration:none!important}.overview-words[data-discovery="false"] button{background:#f3f5f7!important;color:#34465b!important;box-shadow:none!important}.timeline-track[data-discovery="false"] .timeline-mark[data-layer="lexical"]{visibility:hidden;pointer-events:none}.vocab-strip .focus-key[data-discovery="false"]{opacity:.55;border-color:transparent!important;background:white!important}.vocab-strip .focus-key[data-discovery="true"]{border-color:#ac8bd7!important;background:#f5effb!important;color:#584078!important;box-shadow:none!important}.source-term{background:#d7c6ef;color:inherit;border-radius:2px;text-decoration:underline;text-decoration-color:#9979c7;text-underline-offset:2px}.source-jump .source-code{outline:1px solid #bd9b56;outline-offset:-1px}
@@ -435,7 +435,7 @@
   function roleInventory(entries){const counts={};for(const e of entries)if(e.type==='blob'){const k=fileKind(e.path);counts[k]=(counts[k]||0)+1;}return counts;}
   function selectEntries(entries,dir,role,ext,term,query,index){
   const prefix=dir&&!query&&!term?dir+'/':'',terms=query.toLowerCase().split(/\s+/).filter(Boolean);
-  return entries.filter(e=>e.type==='blob'&&e.path.startsWith(prefix)&&(!role||fileKind(e.path)===role)&&(!ext||fileExt(e.path)===ext)&&terms.every(t=>e.path.toLowerCase().includes(t))&&(!term||(term.kind==='path'?pathWords(e.path).includes(term.term):(index.get(e.path)?.overview||index.get(e.path)?.terms||[]).some(t=>t.term===term.term))));
+  return entries.filter(e=>e.type==='blob'&&e.path.startsWith(prefix)&&(!role||fileKind(e.path)===role)&&(!ext||fileExt(e.path)===ext)&&terms.every(t=>e.path.toLowerCase().includes(t))&&(!term||(term.kind==='path'?pathWords(e.path).includes(term.term):term.kind==='prefix'?structuralInventory(index.get(e.path)||{}).some(u=>structuralPrefix(u.name)===term.term):(index.get(e.path)?.overview||index.get(e.path)?.terms||[]).some(t=>t.term===term.term))));
 }
   function discoveryEntries(entries){const own=entries.filter(e=>e.type==='blob'&&(fileKind(e.path)==='code'||expertDomain(e.path)));return own.length?own:entries;}
   function folderPreview(path){
@@ -1446,7 +1446,7 @@
   }
 
   function expertDomain(path){const n=path.split('/').at(-1);return /\.(?:v|vh|sv|svh|vhd|vhdl)$/i.test(n)?'rtl':/^CMakeLists\.txt$/i.test(n)||/\.cmake$/i.test(n)?'cmake':/^(?:GNUmakefile|Makefile)$/i.test(n)||/\.mk$/i.test(n)?'make':'';}
-  function indexVersion(path){return /\.(?:swift|m|mm|h)$/i.test(path)?30:expertDomain(path)==='rtl'?28:expertDomain(path)?27:/\.cc$/i.test(path)?20:17;}
+  function indexVersion(path){return expertDomain(path)==='rtl'?28:expertDomain(path)?27:lexicalSource(path)?31:17;}
   function domainIndex(path,text,domain=expertDomain(path)){
     if(domain==='rtl')return rtlIndex(path,text);
     const lines=text.split('\n'),scopes=[],cues=[],defs=[],refs=[],blocks=[],overview=[],seen=new Set();
@@ -1505,13 +1505,71 @@
   function domainRelations(index,domain,key){const out=[];if(!key)return out;for(const [path,x] of index){if(x.domain!==domain)continue;for(const d of x.defs||[])if(d.key===key)out.push({path,line:d.line,label:d.name,direction:'definition'});for(const d of x.refs||[])if(d.key===key)out.push({path,line:d.line,label:d.owner||key.split(':').slice(1).join(':'),direction:domain==='make'&&d.owner==='.PHONY'?'member':'use'});}return out;}
   function domainLabels(domain){return domain==='rtl'?{type:'Design unit',function:'Process',data:'Assignment / instance',directive:'Directive',comment:'Comment'}:domain==='cmake'?{type:'Target declaration',function:'Build operation',data:'Data',directive:'Configuration',comment:'Comment'}:domain==='make'?{type:'Target declaration',function:'Rule / recipe',data:'Data',directive:'Variable / include',comment:'Comment'}:null;}
 
+  // File-scope declaration witnesses. Complex or ambiguous syntax is omitted.
+  function fileDeclarations(masked,path,functions,containers){
+    if(!masked)return [];
+    const c=/\.(?:c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|m|mm)$/i.test(path),swift=/\.swift$/i.test(path),js=/\.[cm]?[jt]sx?$/i.test(path),py=/\.py$/i.test(path);
+    if(!c&&!swift&&!js&&!py)return [];
+    const {code,lines}=masked,out=[],n=code.length,covered=new Uint8Array(n);
+    for(const u of [...functions,...containers])covered.fill(1,Math.max(0,u.start-1),Math.min(n,u.end));
+    let depth=0,continuation=false;
+    for(let i=0;i<n;i++){
+      const t=code[i].trim(),before=depth;
+      if(continuation||/^\s*#/.test(t)){continuation=/\\\s*$/.test(lines[i]);continue;}
+      if(!py)depth=Math.max(0,depth+(t.match(/\{/g)||[]).length-(t.match(/\}/g)||[]).length);
+      if(covered[i]||before||!t)continue;
+      let m,detail='variable';
+      if(c){
+        if(/^(?:typedef|using|return|case|goto|namespace|static_assert|template|@|extern\s+"|[A-Z_]+_BEGIN\b|[A-Z_]+_END\b)/.test(t))continue;
+        // Simple prototypes, distinct from executable function scopes.
+        m=t.match(/^(?:(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|[*&]+)\s+)+[*&]*\s*([A-Za-z_]\w*)\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?;/);
+        if(m&&!/\b(?:if|while|for|switch)\b/.test(t)){out.push({name:m[1],start:i+1,end:i+1,kind:'prototype',detail:'Function declaration'});continue;}
+        m=t.match(/^((?:(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:<[^;{}()=]+>)?|[*&]+)\s+)+)([*&]*\s*[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*(?=[;={])/);
+        if(!m)continue;
+        const name=m[2].trim().replace(/^[*&]+\s*/,'');
+        if(!/^[A-Za-z_]\w*$/.test(name)||/^(?:class|struct|enum|union)\s*$/.test(m[1])||/^[A-Z_]+\s+$/.test(m[1])||/^(?:if|while|for|switch)\b/.test(m[1]))continue;
+        detail=/\bextern\b/.test(m[1])&&!t.includes('=')?'Extern declaration':/\b(?:const|constexpr)\b/.test(m[1])?'Constant':'Variable';
+        out.push({name,start:i+1,end:i+1,kind:'global',detail});continue;
+      }
+      if(swift)m=t.match(/^(?:(?:public|private|fileprivate|internal|package|nonisolated|static|lazy)\s+)*(let|var)\s+([A-Za-z_]\w*)\b/);
+      else if(js)m=t.match(/^(?:(?:export|declare)\s+)*(const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?=[:=;])/);
+      else if(py&&/^\S/.test(code[i])){const p=t.match(/^([A-Za-z_]\w*)\s*(?::[^=]+)?=(?!=)/);if(p)m=['','var',p[1]];}
+      if(m)out.push({name:m[2],start:i+1,end:i+1,kind:'global',detail:m[1]==='const'||m[1]==='let'&&swift?'Constant':'Variable'});
+    }
+    return out;
+  }
+  function structuralInventory(ix){
+    if(ix.domain)return [];
+    const rows=[],seen=new Set();
+    const add=(u,kind)=>{if(!u?.name||!Number.isInteger(u.start))return;const id=kind+'|'+u.name+'|'+u.start;if(seen.has(id))return;seen.add(id);rows.push({name:u.name,start:u.start,end:u.end||u.start,kind,detail:u.detail||u.declaration||kind});};
+    for(const u of ix.functions||ix.structure||[])add(u,'function');
+    for(const u of ix.containers||[])add(u,'type');
+    for(const u of ix.fileDeclarations||[])add(u,u.kind);
+    return rows.sort((a,b)=>a.start-b.start);
+  }
+  // Shared identifier segment, not semantic equivalence or a dependency.
+  function structuralPrefix(name){
+    const n=name.replace(/^(?:g_|s_|k_|m_)/,'').replace(/^_+/,'');
+    const tokens=n.replace(/([A-Z]+)([A-Z][a-z])/g,'$1_$2').replace(/([a-z0-9])([A-Z])/g,'$1_$2').split(/_+/).filter(Boolean);
+    const p=(tokens[0]||'').toLowerCase();
+    return tokens.length>1&&p.length>=3&&!/^(?:get|set|init|is|has|can|new|old|tmp|test|read|write|create|update|free|load|save|static|const|public|private|internal|apply)$/.test(p)?p:'';
+  }
+  function structuralFamilies(index){
+    const map=new Map();
+    for(const [path,ix] of index)for(const u of structuralInventory(ix)){
+      const prefix=structuralPrefix(u.name);if(!prefix)continue;
+      let f=map.get(prefix);if(!f)map.set(prefix,f={prefix,paths:new Set(),names:new Set(),count:0});
+      f.paths.add(path);f.names.add(u.name);f.count++;
+    }
+    return [...map.values()].filter(f=>f.paths.size>=2&&f.names.size>=3).sort((a,b)=>b.paths.size-a.paths.size||b.names.size-a.names.size||a.prefix.localeCompare(b.prefix));
+  }
   function indexFile(entry,text){
   if(expertDomain(entry.path)){const ix=domainIndex(entry.path,text);ix.links=relatedPaths(entry,text);const paths=new Set(snapshot.entries.filter(e=>e.type==='blob').map(e=>e.path)),parent=entry.path.split('/').slice(0,-1);for(const [i,line] of text.split('\n').entries()){let m,tail;if(ix.domain==='cmake'){m=line.match(/^\s*add_subdirectory\s*\(\s*"?([\w./-]+)"?(?=[\s)])/i);if(m)tail=m[1]+'/CMakeLists.txt';else {m=line.match(/^\s*include\s*\(\s*"?([\w./-]+\.cmake)"?(?=[\s)])/i);if(m)tail=m[1];}}else if(ix.domain==='make'){m=line.match(/^\s*(?:-?include|sinclude)\s+([\w./-]+)(?:\s*#.*)?\s*$/);if(m)tail=m[1];}else {m=line.match(/^\s*\x60include\s+"([\w./-]+)"/);if(m)tail=m[1];}if(!tail||tail.startsWith('/'))continue;const parts=parent.slice();let valid=true;for(const p of tail.split('/')){if(p==='..'){if(!parts.length){valid=false;break;}parts.pop();}else if(p&&p!=='.')parts.push(p);}const dest=parts.join('/');if(valid&&dest!==entry.path&&paths.has(dest)&&!ix.links.some(x=>x.path===dest))ix.links.push({path:dest,line:i+1});if(ix.links.length>=20)break;}return ix;}
   const masked=maskedSource(text,entry.path),regions=vocabularyRegions(masked),mechanisms=sourceCandidate(text,entry.path,masked),links=relatedPaths(entry,text),terms=sourceTerms(masked,regions),lines=text.split('\n').length;
   const heat=masked?Array(12).fill(0):[];
   if(masked)for(const r of regions){const wanted=new Set(r.clues.map(t=>t.toLowerCase())),found=new Map();for(let i=r.start-1;i<r.end;i++)for(const m of masked.code[i].matchAll(/[A-Za-z_$][A-Za-z0-9_$]*/g)){const k=m[0].toLowerCase();if(wanted.has(k)&&!found.has(k))found.set(k,i+1);}r.clueLines=Object.fromEntries(found);}
   for(const r of regions){const a=Math.min(11,Math.floor((r.start-1)*12/lines)),b=Math.min(11,Math.floor((r.end-1)*12/lines));for(let i=a;i<=b;i++)heat[i]=Math.max(heat[i],r.rank===1?3:r.rank<=3?2:1);}
-  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],containers=[],blocks=sourceBlocks(masked,entry.path,structure,functions,containers),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:indexVersion(entry.path),containers,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
+  const structure=surfaceLift(masked,entry.path),overview=masked?liftedOverview(orientationTerms(masked),structure,masked,entry.path):documentOverview(text,entry.path);const functions=[],containers=[],blocks=sourceBlocks(masked,entry.path,structure,functions,containers),associations=structuralAssociations(masked,entry.path,functions),roles=classifyFunctions(masked,functions);callReferences(masked,entry.path,functions);return {structureVersion:indexVersion(entry.path),fileDeclarations:fileDeclarations(masked,entry.path,functions,containers),containers,associations,regions,mechanisms,links,terms,structure,blocks,functions,roles,overview,localBeacons:localBeaconIndex(masked,overview),lines,heat,sourceScanned:!!masked||overview.length>0};
 }
   function getPathAtlas(){if(pathAtlas)return pathAtlas;const all=snapshot.entries,counts=roleInventory(all),selected=discoveryEntries(all),a=buildPathAtlas(selected);return pathAtlas={...a,totalFiles:Object.values(counts).reduce((n,c)=>n+c,0),roleCounts:counts,scope:counts.code?'likely first-party implementation':'all retrieved paths (no recognized implementation)'};}
   function sourceGlossary(index){
@@ -1543,7 +1601,7 @@
  bar.onkeydown=e=>{let line;if(e.key==='ArrowRight'||e.key==='ArrowLeft')line=position+(e.key==='ArrowRight'?1:-1)*Math.max(1,Math.round(n/12));else if(e.key==='Home')line=1;else if(e.key==='End')line=n;else return;e.preventDefault();e.stopPropagation();choose(line);};
  return bar;
 }
-  function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':'indexed source signatures'));}
+  function selectTerm(kind,term){scanView=false;termFilter={kind,term};filter='';search.value='';renderNav();rows.scrollTop=0;say('Glossary · '+term+' · '+(kind==='path'?'path names':kind==='prefix'?'shared declaration prefix':'indexed source signatures'));}
   function scanCandidates(entries,scope,index,maxFiles=24,maxBytes=2000000){
  const prefix=scope?scope+'/':'',levels=new Map();let eligible=0;
  for(const e of entries){if(!isScannable(e)||!e.path.startsWith(prefix)||(index.get(e.path)?.sourceScanned&&index.get(e.path)?.structureVersion===indexVersion(e.path)))continue;eligible++;
@@ -1591,17 +1649,58 @@
  return out.slice(0,limit).map(t=>({...t,label:t.raw,occurrences:[t.line]}));
 }
   function renderAtlas(){
-  title.textContent='Repository landscape';const pa=getPathAtlas(),sg=sourceGlossary(sourceIndex),doc=el('div',undefined,'content');
-  const head=el('div',undefined,'atlas-head');head.append(el('strong','Landscape'),el('span',pa.totalFiles+' files · '+sg.scanned+' indexed','small'));doc.append(head);
-  if(scanSummary)doc.append(el('p','Last scan '+scanSummary.scope+' · '+scanSummary.done+'/'+scanSummary.planned+' indexed · '+scanSummary.failed.length+' failed','small'));
-  doc.append(el('h3','Path glossary'),el('p','Names across '+pa.files+' '+pa.scope+' files. Tap a term to find files.','small'));
-  const p=el('div',undefined,'atlas-terms');for(const x of pa.rows.slice(0,48))p.append(button(x.term+' · '+x.files,()=>selectTerm('path',x.term),x.examples.join('\n')));doc.append(p);
-  doc.append(el('h3','Source glossary'),el('p',sg.scanned?'Candidate concepts from scanned source; tap to find matching indexed files.':'Tap Scan beside file search, or open source files.','small'));
-  const q=el('div',undefined,'atlas-terms');for(const x of sg.rows.slice(0,48))q.append(button(x.label+' · '+x.files,()=>selectTerm('source',x.term),x.examples.map(([p,l])=>p+':'+l).join('\n')));doc.append(q);
-  doc.append(el('h3','Scanned files'));
-  for(const [p,x] of sourceIndex){if(!x.sourceScanned)continue;const e=snapshot.entries.find(e=>e.path===p);if(!e)continue;const card=el('div',undefined,'atlas-card'),b=button(p,()=>openFile(e),p);b.className='atlas-file';card.append(b);card.append(timeline(x,jump=>openFile(e,jump),'wide'));const terms=el('div',undefined,'atlas-terms');for(const t of fileGlossary(x)){terms.append(button(t.label,()=>openFile(e,{line:t.line,range:t.range||null,term:t.raw}), t.raw+' · '+(t.exact?'Lexical occurrence at L':'Candidate region starting L')+t.line));}card.append(terms);doc.append(card);}
-  read.append(doc);
-}
+    title.textContent='Repository landscape';const pa=getPathAtlas(),doc=el('div',undefined,'content'),families=structuralFamilies(sourceIndex),familyMap=new Map(families.map(f=>[f.prefix,f]));
+    const indexed=[...sourceIndex].filter(([p,x])=>x.sourceScanned),head=el('div',undefined,'atlas-head');
+    head.append(el('strong','Landscape'),el('span',pa.totalFiles+' files · '+indexed.length+' indexed','small'));doc.append(head);
+    if(scanSummary)doc.append(el('p','Last scan '+scanSummary.scope+' · '+scanSummary.done+'/'+scanSummary.planned+' indexed · '+scanSummary.failed.length+' failed','small'));
+    if(families.length){
+      doc.append(el('h3','Shared declaration prefixes'),el('p','Shared spelling across indexed files; not a dependency.','small'));
+      const familyRow=el('div',undefined,'atlas-terms');for(const f of families.slice(0,24)){const b=button(f.prefix,()=>selectTerm('prefix',f.prefix),f.names.size+' distinct names across '+f.paths.size+' indexed files');b.dataset.family='true';b.append(el('sup',String(f.paths.size)));familyRow.append(b);}doc.append(familyRow);
+    }
+    const pathGroup=el('details');pathGroup.append(el('summary','Path glossary · '+pa.rows.length));const p=el('div',undefined,'atlas-terms');for(const x of pa.rows.slice(0,48))p.append(button(x.term+' · '+x.files,()=>selectTerm('path',x.term),x.examples.join('\n')));pathGroup.append(p);doc.append(pathGroup);
+    doc.append(el('h3','Scanned files'));
+    const entries=new Map(snapshot.entries.filter(e=>e.type==='blob').map(e=>[e.path,e]));
+    function section(card,label,items,entry){
+      if(!items.length)return;
+      const title=el('div',label,'atlas-section-title');title.append(el('sup',String(items.length)));card.append(title);
+      const terms=el('div',undefined,'atlas-terms'),limit=16;let expanded=false;
+      function paint(){
+        terms.replaceChildren();
+        for(const u of (expanded?items:items.slice(0,limit))){
+          const b=button(u.name,()=>openFile(entry,{line:u.start,range:[u.start,u.end],term:u.name}),u.detail+' · L'+u.start+(u.end!==u.start?'–'+u.end:''));
+          const family=familyMap.get(structuralPrefix(u.name));
+          if(family){b.dataset.family='true';b.title+=' · '+family.prefix+' prefix in '+family.paths.size+' indexed files';}
+          terms.append(b);
+        }
+        if(items.length>limit){const more=button(expanded?'Show less':'+'+(items.length-limit)+' more',()=>{expanded=!expanded;paint();},'Expand or collapse declaration inventory');more.className='atlas-more';terms.append(more);}
+      }
+      paint();card.append(terms);
+    }
+    for(const [path,x] of indexed){
+      const e=entries.get(path);if(!e)continue;
+      const card=el('div',undefined,'atlas-card'),b=button(path,()=>openFile(e),path);b.className='atlas-file';card.append(b,timeline(x,jump=>openFile(e,jump),'wide'));
+      const inv=structuralInventory(x);
+      if(x.domain){
+        const labels=domainLabels(x.domain)||{},items=(x.scopes||[]).filter(u=>u.name).map(u=>({...u,detail:u.label||u.kind||'Source declaration'}));
+        for(const k of ['function','type','data','directive'])section(card,labels[k]||k,items.filter(u=>u.kind===k),e);
+        if(!items.length)section(card,'Source witnesses',fileGlossary(x).map(t=>({name:t.label,start:t.line,end:t.line,detail:'Lexical witness'})),e);
+      }else{
+        section(card,'Functions',inv.filter(u=>u.kind==='function'),e);
+        section(card,'Function declarations',inv.filter(u=>u.kind==='prototype'),e);
+        section(card,'Types',inv.filter(u=>u.kind==='type'),e);
+        section(card,'Global / file-scope data',inv.filter(u=>u.kind==='global'),e);
+        if(x.fileDeclarations===undefined&&lexicalSource(path))card.append(el('div','Data inventory not yet indexed · open file or Scan to refresh','small'));
+        if(!inv.length){
+          const md=/\.(?:md|markdown)$/i.test(path);
+          const fallback=fileGlossary(x).filter(t=>md||t.evidence==='subject'||t.kind==='comment');
+          section(card,md?'Document headings':'Source notes',fallback.map(t=>({name:t.label,start:t.line,end:t.line,detail:md?'Heading':'Lexical witness'})),e);
+          if(!fallback.length&&x.fileDeclarations!==undefined)card.append(el('div','No recognized declarations','small'));
+        }
+      }
+      doc.append(card);
+    }
+    read.append(doc);
+  }
   function lexicalSource(path){return /\.(?:[cm]?[jt]sx?|py|c|h|cc|cpp|cxx|hpp|hxx|cu|cuh|rs|go|java|swift|m|mm|kt|cs)$/i.test(path||'');}
   function maskedSource(text,path){
   if(!lexicalSource(path))return null;
