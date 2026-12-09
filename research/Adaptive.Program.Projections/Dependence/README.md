@@ -26,3 +26,7 @@ joern-slice usages -o /app/usages.json /app/workspace/pocket-dependence-probe/cp
 ```
 
 The CPG is produced once by `Compare.sc`; both stock slicers reuse it instead of reparsing C code. `data-flow.json` supplies Joern-created nodes with `code`, `lineNumber`, `parentMethod`, `parentFile` and directed `edges`; `usages.json` contains parameter/local variable interaction slices. These are **real existing output formats** that Pocket can directly use when designing source-linked whiteboard views. The GitHub Actions artifact contains both raw files; the smaller validated `observed.json` is committed to the repository. The slicer may omit unsupported constructs or emit incomplete graphs; the upstream data-flow verdict remains separately validated.
+
+## Real-library source probe
+
+The same CI workflow additionally reads the **immutable `madler/zlib:inflate.c` Git blob** declared in `../Benchmark.sources.json` (and verifies its Git-object SHA) before running the upstream data-flow and usage slicers over `inflateInit2_`. It uploads the raw `zlib-data-flow.json` and `zlib-usages.json` outputs. This is a representative source probe, not a guarantee that the header/macro context is fully resolved. If it produces no useful dependency witnesses, that is an evidence-based limit of source-only analysis, not a reason to fabricate an edge.
