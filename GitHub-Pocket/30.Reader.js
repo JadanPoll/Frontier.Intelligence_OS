@@ -309,8 +309,20 @@
        }
      }
      if(has){
-       const state=expanded.get(n.id),open=state===undefined?(hits(n)||n.kind==='call'):state;
+       const state=expanded.get(n.id),outcomes=!structural&&n.kind==='branch'&&n.children.length<=2&&n.children.every(x=>/^(?:call|state|exit)$/.test(x.kind)&&!x.children.length)&&n.children.some(x=>x.kind==='exit'||x.kind==='call')?n.children:null;
+       const open=state===undefined?(outcomes?false:(hits(n)||n.kind==='call')):state;
        const toggle=button(open?'▾':'▸ '+n.children.length,()=>{expanded.set(n.id,!open);redraw();},open?'Collapse nested blocklets':'Expand '+n.children.length+' nested blocklets');toggle.className='blocklet-fold';toggle.setAttribute('aria-expanded',String(open));h.prepend(toggle);
+       // Whiteboard cue: summarize directly witnessed outcomes only. Preserve
+       // source order; do not infer cleanup, ownership, or CFG edges.
+       if(!open&&outcomes){
+         const consequence=el('span',undefined,'blocklet-guard-list');
+         for(const action of outcomes){
+           const exact=action.witness||action.label;
+           const glyph=action.kind==='exit'?'↩ ':action.kind==='call'?'↓ ':'← ';
+           consequence.append(chip(glyph+(exact.length>64?exact.slice(0,61)+'…':exact),action,'blocklet-label'));
+         }
+         h.append(consequence);
+       }
        if(open){const inner=el('div',undefined,'blocklet-children');container.append(inner);children(inner,n.children,state===true||n.kind==='call',n.id,depth+1,root);}
      }return container;
    }

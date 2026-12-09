@@ -29,6 +29,7 @@ jobs:
           node GitHub-Pocket/Build.cjs
           node GitHub-Pocket/Build.cjs --check
           node research/Adaptive.Program.Projections/Sketch.Triggers.test.cjs
+          node research/Adaptive.Program.Projections/Whiteboard.Consequences.test.cjs
           git diff --check
       - name: Commit generated userscript only if changed
         run: |
