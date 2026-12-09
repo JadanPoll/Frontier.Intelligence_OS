@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.28
+// @version      0.1.29
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -290,7 +290,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.28',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.29',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -718,7 +718,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
     // Older captures serialized a language header plus multiline inline CODE.
     // Recover only a recognized language, a multiline body and a closing tick.
     function legacyCodeAt(lines,i){
-      const open=lines[i].match(/^\s*(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)\s*(\x60{1,2})(?!\x60)(.*)$/i);
+      const open=lines[i].match(/^\s*(?:python|lean|javascript|typescript|js|ts|html|css|bash|shell|sh|zsh|c|c\+\+|cpp|c#|rust|go|java|kotlin|swift|sql|json|yaml|yml|xml|text|plaintext|markdown|md|latex|tex|verilog|vhdl|systemverilog|assembly|asm|webassembly|wasm|wat|wast|ruby|php|r|lua|matlab|cmake|makefile|dockerfile)\s*(\x60{1,2})(?!\x60)(.*)$/i);
       if(!open)return null;
       if(/^[ \t]*[a-z][a-z0-9_+#.-]*\x60/i.test(lines[i])&&open[2].endsWith(open[1])){
         const raw=open[2].slice(0,-open[1].length);
