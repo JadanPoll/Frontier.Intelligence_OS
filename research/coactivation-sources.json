@@ -559,6 +559,123 @@
         "querySelector",
         "async function"
       ]
+    },
+    {
+      "name": "Java",
+      "domain": "Software.Java",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Java.glossary.json",
+      "anchors": [
+        "Java programming",
+        "Java language",
+        "JVM",
+        "javac",
+        "java.util",
+        "java.lang",
+        "Java Virtual Machine"
+      ],
+      "extensions": [
+        ".java"
+      ],
+      "recognition": [
+        "JDK",
+        "class loader",
+        "type erasure"
+      ]
+    },
+    {
+      "name": "Swift",
+      "domain": "Software.Swift",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Swift.glossary.json",
+      "anchors": [
+        "Swift programming",
+        "Swift language",
+        "SwiftUI",
+        "swiftc",
+        "SwiftPM",
+        "UIKit"
+      ],
+      "extensions": [
+        ".swift"
+      ],
+      "recognition": [
+        "protocol conformance",
+        "actor isolation",
+        "optional binding"
+      ]
+    },
+    {
+      "name": "NumPy",
+      "domain": "Software.Python.NumPy",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.NumPy.glossary.json",
+      "anchors": [
+        "NumPy",
+        "numpy.ndarray",
+        "np.ndarray",
+        "np.einsum",
+        "np.array"
+      ],
+      "recognition": [
+        "broadcasting",
+        "ufunc",
+        "ndarray"
+      ]
+    },
+    {
+      "name": "PyTorch",
+      "domain": "Software.Python.PyTorch",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.PyTorch.glossary.json",
+      "anchors": [
+        "PyTorch",
+        "torch.nn",
+        "torch.Tensor",
+        "torch.autograd",
+        "torch.compile",
+        "torch.cuda",
+        "import torch"
+      ],
+      "recognition": [
+        "autograd",
+        "state_dict",
+        "DataLoader"
+      ]
+    },
+    {
+      "name": "TensorFlow",
+      "domain": "Software.Python.TensorFlow",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.TensorFlow.glossary.json",
+      "anchors": [
+        "TensorFlow",
+        "tf.keras",
+        "tf.function",
+        "tf.GradientTape",
+        "tf.data",
+        "Keras"
+      ],
+      "recognition": [
+        "SavedModel",
+        "AutoGraph",
+        "MirroredStrategy"
+      ]
+    },
+    {
+      "name": "C algorithmic patterns",
+      "domain": "Software.C.Algorithmic_Patterns",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/C.Algorithmic_Patterns.glossary.json",
+      "anchors": [
+        "C.Algorithmic_Patterns",
+        "container_of",
+        "pthread_cond_wait",
+        "atomic_compare_exchange_weak"
+      ],
+      "extensions": [
+        ".c",
+        ".h"
+      ],
+      "recognition": [
+        "intrusive linked list",
+        "ring buffer",
+        "free list allocator"
+      ]
     }
   ],
   "routingVersion": 2
