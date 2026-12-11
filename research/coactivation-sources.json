@@ -502,8 +502,8 @@
     },
     {
       "name": "ElectronJS",
-      "domain": "Software.ElectronJS",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/ElectronJS.glossary.json",
+      "domain": "Software.JavaScript.ElectronJS",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/JavaScript.ElectronJS.glossary.json",
       "anchors": [
         "Electron.js",
         "ElectronJS",
@@ -520,8 +520,8 @@
     },
     {
       "name": "React",
-      "domain": "Software.React",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/React.glossary.json",
+      "domain": "Software.JavaScript.React",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/JavaScript.React.glossary.json",
       "anchors": [
         "ReactJS",
         "React.js",
@@ -535,6 +535,29 @@
         "component",
         "hooks",
         "reconciliation"
+      ]
+    },
+    {
+      "name": "JavaScript",
+      "domain": "Software.JavaScript",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/JavaScript.glossary.json",
+      "anchors": [
+        "JavaScript",
+        "ECMAScript",
+        "Node.js",
+        "package.json",
+        "Tampermonkey"
+      ],
+      "extensions": [
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".jsx"
+      ],
+      "recognition": [
+        "Promise.all",
+        "querySelector",
+        "async function"
       ]
     }
   ],

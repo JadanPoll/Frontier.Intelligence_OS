@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.30
+// @version      0.1.28
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -69,7 +69,7 @@ const makeEngine=function engine(){
    const named=match(route.anchors,title),visible=match(route.anchors,local),nearby=match(route.anchors,near),cues=match(route.recognition,local),titleCues=match(route.recognition,title);
    const explicit=ctx.extraction==='manual search',pageAnchors=match(route.anchors,page),pageCues=match(route.recognition,page);
    const gp=(ctx.githubPath||'').toLowerCase(),repoPath='jadanpoll/'+route.repo.toLowerCase(),dir=route.path.split('/').slice(0,-1).join('/').toLowerCase();
-   const dotted=route.path.match(/^([^/.]+)\.glossary\.json$/i)?.[1]?.toLowerCase();
+   const dotted=route.path.match(/^([^/]+)\.glossary\.json$/i)?.[1]?.toLowerCase();
    const own=!route.parent&&(gp===repoPath||gp.startsWith(repoPath+'/')&&(dir?gp.includes('/'+dir+'/')||gp.endsWith('/'+dir):dotted?gp.split('/').some(part=>part===dotted||part.startsWith(dotted+'.')):true));
    const raw=[ctx.githubPath,ctx.title,ctx.local,ctx.section,ctx.page].filter(Boolean).join('\n').toLowerCase();const extensionHits=(route.extensions||[]).filter(ext=>new RegExp('\\'+ext+'(?=$|[^a-z0-9_])','i').test(raw));
    const explicitName=(explicit&&norm(ctx.local)===norm(route.name))||((route.extensions||[]).length>0&&norm(ctx.title)===norm(route.name));
@@ -290,7 +290,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.30',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.28',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
