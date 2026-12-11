@@ -483,6 +483,59 @@
         "typeclass",
         "lake build"
       ]
+    },
+    {
+      "name": "SQLite",
+      "domain": "Software.SQLite",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/SQLite.glossary.json",
+      "anchors": [
+        "SQLite",
+        "sqlite3",
+        "better-sqlite3",
+        "libsqlite3"
+      ],
+      "recognition": [
+        "write-ahead log",
+        "query plan",
+        "prepared statement"
+      ]
+    },
+    {
+      "name": "ElectronJS",
+      "domain": "Software.ElectronJS",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/ElectronJS.glossary.json",
+      "anchors": [
+        "Electron.js",
+        "ElectronJS",
+        "electron forge",
+        "electron-builder",
+        "BrowserWindow",
+        "ipcRenderer"
+      ],
+      "recognition": [
+        "preload script",
+        "context isolation",
+        "main process"
+      ]
+    },
+    {
+      "name": "React",
+      "domain": "Software.React",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/React.glossary.json",
+      "anchors": [
+        "ReactJS",
+        "React.js",
+        "ReactDOM",
+        "useState",
+        "useEffect",
+        "react-dom"
+      ],
+      "recognition": [
+        "JSX",
+        "component",
+        "hooks",
+        "reconciliation"
+      ]
     }
   ],
   "routingVersion": 2
