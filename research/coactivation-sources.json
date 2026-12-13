@@ -676,6 +676,235 @@
         "ring buffer",
         "free list allocator"
       ]
+    },
+    {
+      "name": "Make",
+      "domain": "Software.Make",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Make.glossary.json",
+      "anchors": [
+        "GNU Make",
+        "Makefile",
+        "GNU make manual",
+        "MAKEFLAGS"
+      ],
+      "recognition": [
+        "prerequisites",
+        "pattern rule",
+        "phony target",
+        "automatic variables"
+      ]
+    },
+    {
+      "name": "CMake",
+      "domain": "Software.CMake",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/CMake.glossary.json",
+      "anchors": [
+        "CMake",
+        "CMakeLists.txt",
+        "target_link_libraries",
+        "add_executable",
+        "cmake_minimum_required"
+      ],
+      "recognition": [
+        "add_subdirectory",
+        "find_package",
+        "CMAKE_BUILD_TYPE"
+      ]
+    },
+    {
+      "name": "SystemVerilog",
+      "domain": "Software.SystemVerilog",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/SystemVerilog.glossary.json",
+      "anchors": [
+        "SystemVerilog",
+        "always_ff",
+        "always_comb",
+        "iverilog",
+        "Verilator"
+      ],
+      "recognition": [
+        "logic synthesis",
+        "nonblocking assignment",
+        "endmodule",
+        "genvar"
+      ],
+      "extensions": [
+        ".sv",
+        ".svh"
+      ]
+    },
+    {
+      "name": "Bash",
+      "domain": "Software.Bash",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Bash.glossary.json",
+      "anchors": [
+        "Bash",
+        "bash script",
+        "shellcheck",
+        "#!/bin/bash",
+        "/usr/bin/env bash"
+      ],
+      "recognition": [
+        "pipefail",
+        "shell expansion",
+        "positional arguments"
+      ],
+      "extensions": [
+        ".sh",
+        ".bash"
+      ]
+    },
+    {
+      "name": "CUDA",
+      "domain": "Software.C.CUDA",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/C.CUDA.glossary.json",
+      "anchors": [
+        "CUDA",
+        "nvcc",
+        "cudaMalloc",
+        "cudaMemcpy",
+        "threadIdx",
+        "blockIdx",
+        "__global__"
+      ],
+      "recognition": [
+        "grid stride",
+        "shared memory",
+        "coalesced access"
+      ],
+      "extensions": [
+        ".cu",
+        ".cuh"
+      ]
+    },
+    {
+      "name": "JVM",
+      "domain": "Software.Java.JVM",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Java.JVM.glossary.json",
+      "anchors": [
+        "JVM",
+        "Java Virtual Machine",
+        "javap",
+        "invokevirtual",
+        "invokestatic",
+        "iload_0"
+      ],
+      "recognition": [
+        "operand stack",
+        "constant pool",
+        "bytecode verification"
+      ],
+      "extensions": [
+        ".class"
+      ]
+    },
+    {
+      "name": "SwiftUI",
+      "domain": "Software.Swift.SwiftUI",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Swift.SwiftUI.glossary.json",
+      "anchors": [
+        "SwiftUI",
+        "NavigationStack",
+        "@State",
+        "@Binding",
+        "WindowGroup",
+        "@Observable"
+      ],
+      "recognition": [
+        "ViewModifier",
+        "ObservableObject",
+        "NavigationLink"
+      ]
+    },
+    {
+      "name": "Lisp",
+      "domain": "Software.Lisp",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Lisp.glossary.json",
+      "anchors": [
+        "Common Lisp",
+        "Lisp",
+        "SBCL",
+        "defmacro",
+        "defun"
+      ],
+      "recognition": [
+        "cons cell",
+        "s-expression",
+        "macroexpand",
+        "mapcar"
+      ],
+      "extensions": [
+        ".lisp",
+        ".lsp",
+        ".cl"
+      ]
+    },
+    {
+      "name": "Assembly",
+      "domain": "Software.Assembly",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Assembly.glossary.json",
+      "anchors": [
+        "RISC-V assembly",
+        "x86 assembly",
+        "ARM assembly",
+        "assembly language",
+        "riscv64-linux-gnu-objdump"
+      ],
+      "recognition": [
+        "calling convention",
+        "callee-saved",
+        "stack pointer",
+        "instruction encoding"
+      ],
+      "extensions": [
+        ".s",
+        ".asm"
+      ]
+    },
+    {
+      "name": "Linux KO",
+      "domain": "Software.C.Linux_KO",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/C.Linux_KO.glossary.json",
+      "anchors": [
+        "Linux kernel module",
+        "kernel module",
+        "module_init",
+        "module_exit",
+        "misc_register",
+        "insmod",
+        "obj-m",
+        "kbuild"
+      ],
+      "recognition": [
+        "copy_from_user",
+        "GFP_KERNEL",
+        "file_operations",
+        "pr_info"
+      ],
+      "extensions": [
+        ".ko"
+      ]
+    },
+    {
+      "name": "GDB",
+      "domain": "Software.GDB",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/GDB.glossary.json",
+      "anchors": [
+        "GDB",
+        "GNU debugger",
+        "gdb-multiarch",
+        "gdbserver",
+        "target remote"
+      ],
+      "recognition": [
+        "watchpoint",
+        "info registers",
+        "disassemble",
+        "backtrace"
+      ],
+      "extensions": [
+        ".gdb"
+      ]
     }
   ],
   "routingVersion": 2
