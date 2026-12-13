@@ -1037,6 +1037,180 @@
       "extensions": [
         ".zig"
       ]
+    },
+    {
+      "name": "Git",
+      "domain": "Software.Git",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Git.glossary.json",
+      "anchors": [
+        "git",
+        "gitignore",
+        "gitconfig"
+      ],
+      "recognition": [
+        "commit",
+        "staged",
+        "rebase",
+        "origin main"
+      ],
+      "extensions": []
+    },
+    {
+      "name": "Docker",
+      "domain": "Software.Docker",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Docker.glossary.json",
+      "anchors": [
+        "docker",
+        "dockerfile",
+        "dockerfile FROM",
+        "dockerd"
+      ],
+      "recognition": [
+        "compose.yaml",
+        "container",
+        "volume",
+        "EXPOSE"
+      ],
+      "extensions": []
+    },
+    {
+      "name": "PostgreSQL",
+      "domain": "Software.PostgreSQL",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/PostgreSQL.glossary.json",
+      "anchors": [
+        "postgresql",
+        "postgres",
+        "psql",
+        "pg_dump",
+        "pg_catalog",
+        "postgresql.conf"
+      ],
+      "recognition": [
+        "ILIKE",
+        "RETURNING",
+        "jsonb",
+        "serial"
+      ],
+      "extensions": []
+    },
+    {
+      "name": "Fortran",
+      "domain": "Software.Fortran",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Fortran.glossary.json",
+      "anchors": [
+        "fortran",
+        "gfortran",
+        "implicit none",
+        "ifort",
+        "ifx compiler"
+      ],
+      "recognition": [
+        "intent in",
+        "end program",
+        "real64",
+        "allocatable"
+      ],
+      "extensions": [
+        ".f90",
+        ".f95",
+        ".f03",
+        ".f08",
+        ".for",
+        ".f77"
+      ]
+    },
+    {
+      "name": "BASIC",
+      "domain": "Software.BASIC",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/BASIC.glossary.json",
+      "anchors": [
+        "qbasic",
+        "quickbasic",
+        "qb64",
+        "basic programming language",
+        "gw basic",
+        "commodore basic"
+      ],
+      "recognition": [
+        "PRINT",
+        "INPUT",
+        "GOSUB",
+        "DIM"
+      ],
+      "extensions": [
+        ".bas"
+      ]
+    },
+    {
+      "name": "C#",
+      "domain": "Software.CSharp",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/CSharp.glossary.json",
+      "anchors": [
+        "C#",
+        "csharp",
+        "c sharp",
+        "dotnet run",
+        "dotnet build",
+        "csproj"
+      ],
+      "recognition": [
+        "Console.WriteLine",
+        "using System",
+        "IEnumerable",
+        "Task"
+      ],
+      "extensions": [
+        ".cs",
+        ".csproj"
+      ]
+    },
+    {
+      "name": "Nix",
+      "domain": "Software.Nix",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Nix.glossary.json",
+      "anchors": [
+        "nixpkgs",
+        "nixos",
+        "nix shell",
+        "nix develop",
+        "nix build",
+        "nix eval",
+        "nix repl",
+        "nix store",
+        "mkShell",
+        "nix language",
+        "nix package manager"
+      ],
+      "recognition": [
+        "derivation",
+        "flake",
+        "stdenv",
+        "inputs"
+      ],
+      "extensions": [
+        ".nix"
+      ]
+    },
+    {
+      "name": "OpenGL",
+      "domain": "Software.OpenGL",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/OpenGL.glossary.json",
+      "anchors": [
+        "opengl",
+        "glDrawArrays",
+        "glBindVertexArray",
+        "glVertexAttribPointer",
+        "glUseProgram",
+        "glDrawElements",
+        "glBindBuffer"
+      ],
+      "recognition": [
+        "GLFW",
+        "GLAD",
+        "GL_ARRAY_BUFFER",
+        "gl_Position"
+      ],
+      "extensions": []
     }
   ],
   "routingVersion": 2

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.33
+// @version      0.1.34
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -21,7 +21,7 @@
 (function(){'use strict';
 const makeEngine=function engine(){
  const stop=new Set('a an and are as at be been by can for from has have if in into is it its may of on or that the their these this those to was were which with not also one two such use used using called known other more all some any both each same first new given find what how when where why who we you they then than through between many most article page edit search home references contents read navigation section information example'.split(' '));
- const tokens=s=>String(s||'').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+ const tokens=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\bc#(?!\w)/g,'csharp').match(/[\p{L}\p{N}]+/gu)||[];
  const norm=s=>tokens(s).join(' '), bag=s=>new Set(tokens(s).filter(w=>w.length>2&&!stop.has(w)));
  const pretty=s=>String(s||'').replace(/\.json$/,'').replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
  const url=(repo,p)=>'https://github.com/JadanPoll/'+repo+'/blob/main/'+p.split('/').map(encodeURIComponent).join('/');
@@ -290,7 +290,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.33',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.34',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
