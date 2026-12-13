@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.32
+// @version      0.1.33
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -290,7 +290,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.32',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.33',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -610,7 +610,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    d.addEventListener('toggle',()=>{if(!d.isConnected||d.open===delegateOpen.has(route.key))return;if(draftOpen){d.open=delegateOpen.has(route.key);return;}if(d.open)delegateOpen.add(route.key);else delegateOpen.delete(route.key);render();});
    const inner=el('div',undefined,'territory-body'),a=el('a','Source glossary','source-link');a.href=route.glossary;a.target='_blank';a.rel='noopener noreferrer';inner.append(a);
    const why=el('div','Recognized: '+[...new Set([...route.evidence.named,...route.evidence.visible,...route.evidence.nearby,...route.evidence.cues,...route.evidence.titleCues,...route.evidence.cachedMatches,...(route.evidence.pageAnchors||[]),...(route.evidence.pageCues||[]),...(route.evidence.extensionHits||[]),...(route.evidence.explicitName||route.evidence.languageCue?[route.name]:[])])].slice(0,8).join(', ')+(route.evidence.own?' · source repository':'')+(route.evidence.child?' · via '+route.evidence.child:''),'meta');inner.append(why);if(d.open)mountInline(inner,group.id);
-   if(state?.state==='loaded'){const matches=[...result.direct,...result.related].filter(x=>x.repo===route.repo&&x.path===route.path);const selected=filtered?enriched:matches.length?matches.slice(0,12):state.records.length===1?state.records:state.records.filter(x=>x.grade>=2&&x.grade<=3).slice(0,12);if(filtered)inner.append(el('div','Study view · '+enriched.length+' enriched terms · full glossary','meta'));else if(!matches.length)inner.append(el('div','Browse collection · not a contextual match','meta'));if(d.open)chips(selected,'',inner);}
+   if(state?.state==='loaded'){const matches=[...result.direct,...result.related].filter(x=>x.repo===route.repo&&x.path===route.path);const courseOnly=state.records.length>0&&enriched.length===state.records.length&&state.records.length<=20;const selected=filtered||courseOnly?enriched:matches.length?matches.slice(0,12):state.records.length===1?state.records:state.records.filter(x=>x.grade>=2&&x.grade<=3).slice(0,12);if(filtered||courseOnly)inner.append(el('div','Study view · '+enriched.length+' enriched terms · full glossary','meta'));else if(!matches.length)inner.append(el('div','Browse collection · not a contextual match','meta'));if(d.open)chips(selected,'',inner);}
    else if(state?.state==='failed')inner.append(el('div',state.error||'Could not load glossary','warn'));
    d.append(inner);body.append(d);
   }

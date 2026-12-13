@@ -604,60 +604,6 @@
       ]
     },
     {
-      "name": "NumPy",
-      "domain": "Software.Python.NumPy",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.NumPy.glossary.json",
-      "anchors": [
-        "NumPy",
-        "numpy.ndarray",
-        "np.ndarray",
-        "np.einsum",
-        "np.array"
-      ],
-      "recognition": [
-        "broadcasting",
-        "ufunc",
-        "ndarray"
-      ]
-    },
-    {
-      "name": "PyTorch",
-      "domain": "Software.Python.PyTorch",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.PyTorch.glossary.json",
-      "anchors": [
-        "PyTorch",
-        "torch.nn",
-        "torch.Tensor",
-        "torch.autograd",
-        "torch.compile",
-        "torch.cuda",
-        "import torch"
-      ],
-      "recognition": [
-        "autograd",
-        "state_dict",
-        "DataLoader"
-      ]
-    },
-    {
-      "name": "TensorFlow",
-      "domain": "Software.Python.TensorFlow",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.TensorFlow.glossary.json",
-      "anchors": [
-        "TensorFlow",
-        "tf.keras",
-        "tf.function",
-        "tf.GradientTape",
-        "tf.data",
-        "Keras"
-      ],
-      "recognition": [
-        "SavedModel",
-        "AutoGraph",
-        "MirroredStrategy"
-      ]
-    },
-    {
       "name": "C algorithmic patterns",
       "domain": "Software.C.Algorithmic_Patterns",
       "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/C.Algorithmic_Patterns.glossary.json",
@@ -904,6 +850,167 @@
       ],
       "extensions": [
         ".gdb"
+      ]
+    },
+    {
+      "name": "Regular expressions",
+      "domain": "Software.Regular_Expressions",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Regular_Expressions.glossary.json",
+      "anchors": [
+        "regular expressions",
+        "regular expression",
+        "regex",
+        "regexp",
+        "re.compile",
+        "re.findall"
+      ],
+      "recognition": [
+        "capturing group",
+        "lookahead",
+        "backreference"
+      ]
+    },
+    {
+      "name": "HTML/CSS",
+      "domain": "Software.HTML_CSS",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/HTML_CSS.glossary.json",
+      "anchors": [
+        "HTML",
+        "CSS",
+        "HTML5",
+        "Flexbox",
+        "CSS Grid",
+        "box-sizing"
+      ],
+      "recognition": [
+        "stylesheet",
+        "CSS selector",
+        "media query"
+      ],
+      "extensions": [
+        ".html",
+        ".htm",
+        ".css"
+      ]
+    },
+    {
+      "name": "Node.js",
+      "domain": "Software.JavaScript.NodeJS",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/JavaScript.NodeJS.glossary.json",
+      "anchors": [
+        "Node.js",
+        "NodeJS",
+        "node:fs",
+        "node:http",
+        "node:child_process",
+        "node:stream",
+        "npm install"
+      ],
+      "recognition": [
+        "package-lock.json",
+        "process.argv",
+        "CommonJS"
+      ],
+      "extensions": [
+        ".mjs",
+        ".cjs"
+      ]
+    },
+    {
+      "name": "Linux CLI",
+      "domain": "Software.Linux.CLI",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Linux.CLI.glossary.json",
+      "anchors": [
+        "Linux CLI",
+        "Linux command line",
+        "GNU coreutils",
+        "strace",
+        "journalctl",
+        "xargs"
+      ],
+      "recognition": [
+        "grep",
+        "awk",
+        "sed",
+        "chmod",
+        "find",
+        "pipe"
+      ]
+    },
+    {
+      "name": "Python standard library",
+      "domain": "Software.Python.StandardLibrary",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.StandardLibrary.glossary.json",
+      "anchors": [
+        "Python standard library",
+        "pathlib",
+        "subprocess",
+        "asyncio",
+        "argparse",
+        "struct.unpack",
+        "csv.DictReader",
+        "json.loads",
+        "itertools",
+        "defaultdict"
+      ],
+      "recognition": [
+        "TemporaryDirectory",
+        "logging.getLogger",
+        "mmap",
+        "deque"
+      ],
+      "extensions": [
+        ".py"
+      ]
+    },
+    {
+      "name": "Python libraries",
+      "domain": "Software.Python.Libraries",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.Libraries.glossary.json",
+      "anchors": [
+        "NumPy",
+        "numpy.ndarray",
+        "np.ndarray",
+        "np.einsum",
+        "np.array",
+        "PyTorch",
+        "torch.nn",
+        "torch.Tensor",
+        "torch.autograd",
+        "torch.compile",
+        "torch.cuda",
+        "import torch",
+        "TensorFlow",
+        "tf.keras",
+        "tf.function",
+        "tf.GradientTape",
+        "tf.data",
+        "Keras",
+        "Python libraries",
+        "SciPy",
+        "SymPy",
+        "pandas",
+        "Matplotlib",
+        "pytest",
+        "FastAPI",
+        "requests.get",
+        "requests.Session",
+        "scipy.signal",
+        "lambdify",
+        "pd.DataFrame",
+        "plt.subplots",
+        "import requests"
+      ],
+      "recognition": [
+        "ndarray",
+        "autograd",
+        "DataLoader",
+        "curve_fit",
+        "DataFrame",
+        "pytest.fixture"
+      ],
+      "extensions": [
+        ".py"
       ]
     }
   ],
