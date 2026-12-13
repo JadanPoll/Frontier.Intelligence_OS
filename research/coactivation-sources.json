@@ -809,9 +809,10 @@
     },
     {
       "name": "Linux KO",
-      "domain": "Software.C.Linux_KO",
-      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/C.Linux_KO.glossary.json",
+      "domain": "Software.Linux.KO",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Linux.KO.glossary.json",
       "anchors": [
+        "Linux KO",
         "Linux kernel module",
         "kernel module",
         "module_init",
@@ -1011,6 +1012,30 @@
       ],
       "extensions": [
         ".py"
+      ]
+    },
+    {
+      "name": "Zig",
+      "domain": "Software.Zig",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Zig.glossary.json",
+      "anchors": [
+        "Zig programming language",
+        "ziglang",
+        "zig build",
+        "zig test",
+        "zig fmt",
+        "comptime",
+        "errdefer"
+      ],
+      "recognition": [
+        "pub fn",
+        "@import",
+        "std.mem.Allocator",
+        "comptime",
+        "errdefer"
+      ],
+      "extensions": [
+        ".zig"
       ]
     }
   ],
