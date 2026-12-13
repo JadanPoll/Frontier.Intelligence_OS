@@ -1211,6 +1211,31 @@
         "gl_Position"
       ],
       "extensions": []
+    },
+    {
+      "name": "WebAssembly",
+      "domain": "Software.WASM",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/WASM.glossary.json",
+      "anchors": [
+        "webassembly",
+        "wasm",
+        "wat2wasm",
+        "wasm2wat",
+        "wasm32",
+        "wasm64",
+        "wasm-bindgen",
+        "wasmtime"
+      ],
+      "recognition": [
+        "i32.mul",
+        "i32.add",
+        "i32.const",
+        "i32.store"
+      ],
+      "extensions": [
+        ".wasm",
+        ".wat"
+      ]
     }
   ],
   "routingVersion": 2
