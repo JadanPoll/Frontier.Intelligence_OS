@@ -1236,6 +1236,30 @@
         ".wasm",
         ".wat"
       ]
+    },
+    {
+      "name": "Qiskit",
+      "domain": "Software.Python.Qiskit",
+      "glossary": "https://github.com/JadanPoll/-Study.Programming_Languages/blob/main/Python.Qiskit.glossary.json",
+      "anchors": [
+        "Qiskit",
+        "qiskit_aer",
+        "qiskit_ibm_runtime",
+        "QuantumCircuit",
+        "StatevectorSampler",
+        "StatevectorEstimator",
+        "SparsePauliOp",
+        "generate_preset_pass_manager"
+      ],
+      "recognition": [
+        "measure_all",
+        "assign_parameters",
+        "apply_layout",
+        "get_counts",
+        "SamplerV2",
+        "EstimatorV2"
+      ],
+      "extensions": []
     }
   ],
   "routingVersion": 2
