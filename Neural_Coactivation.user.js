@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.34
+// @version      0.1.35
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -63,20 +63,27 @@ const makeEngine=function engine(){
   });
  }
  function routeMatches(routes,ctx,loaded=new Map()){
-  const title=norm(ctx.title+' '+(ctx.githubPath||'')),local=norm(ctx.local+' '+ctx.section),near=norm(ctx.broad),page=norm(ctx.page||'');
-  const match=(words,text)=>words.filter(w=>hasPhrase(text,norm(w)));
+  const explicit=ctx.extraction==='manual search';
+  const clean=v=>explicit?String(v||''):String(v||'').replace(/(?:https?:\/\/|www\.)\S+/gi,' ');
+  const heading=clean(ctx.title)+' '+(ctx.githubPath||''),focus=clean(ctx.local)+' '+clean(ctx.section);
+  const title=norm(heading),local=norm(focus),near=clean(ctx.broad),page=clean(ctx.page);
+  const texts=new Map();function match(words,source){
+   if(!texts.has(source))texts.set(source,[norm(source),source.toLowerCase()]);const [normalized,literal]=texts.get(source);
+   return words.filter(w=>/[@_#.:/]/.test(w)?literal.includes(w.toLowerCase()):hasPhrase(normalized,norm(w)));
+  }
   const scored=routes.map(route=>{
-   const named=match(route.anchors,title),visible=match(route.anchors,local),nearby=match(route.anchors,near),cues=match(route.recognition,local),titleCues=match(route.recognition,title);
-   const explicit=ctx.extraction==='manual search',pageAnchors=match(route.anchors,page),pageCues=match(route.recognition,page);
+   const named=match(route.anchors,heading),visible=match(route.anchors,focus),nearby=match(route.anchors,near),cues=match(route.recognition,focus),titleCues=match(route.recognition,heading);
+   const pageAnchors=match(route.anchors,page),pageCues=match(route.recognition,page);
    const gp=(ctx.githubPath||'').toLowerCase(),repoPath='jadanpoll/'+route.repo.toLowerCase(),dir=route.path.split('/').slice(0,-1).join('/').toLowerCase();
    const dotted=route.path.match(/^([^/]+)\.glossary\.json$/i)?.[1]?.toLowerCase();
    const own=!route.parent&&(gp===repoPath||gp.startsWith(repoPath+'/')&&(dir?gp.includes('/'+dir+'/')||gp.endsWith('/'+dir):dotted?gp.split('/').some(part=>part===dotted||part.startsWith(dotted+'.')):true));
-   const raw=[ctx.githubPath,ctx.title,ctx.local,ctx.section,ctx.page].filter(Boolean).join('\n').toLowerCase();const extensionHits=(route.extensions||[]).filter(ext=>new RegExp('\\'+ext+'(?=$|[^a-z0-9_])','i').test(raw));
+   const raw=heading+' '+focus;
+   const extensionHits=(route.extensions||[]).filter(ext=>new RegExp('(?:^|[\\s/])(?:[\\w-]+\\.)*[\\w-]+\\'+ext+'(?=$|[\\s,;:)])','i').test(raw)||explicit&&String(ctx.local||'').trim().toLowerCase()===ext);
    const explicitName=(explicit&&norm(ctx.local)===norm(route.name))||((route.extensions||[]).length>0&&norm(ctx.title)===norm(route.name));
    const languageCue=(route.extensions||[]).length>0&&hasPhrase(local,norm(route.name))&&cues.length>=1;
    const cachedMatches=explicit?(loaded.get(route.key)||[]).filter(r=>[r.label,...(r.aliases||[])].some(a=>norm(a)===norm(ctx.local))).map(r=>r.label).slice(0,8):[];
    const score=(own?20:0)+named.length*8+visible.length*4+nearby.length*1.5+cues.length*1.2+titleCues.length*2+cachedMatches.length*8+Math.min(4,pageAnchors.length)+Math.min(2,pageCues.length*.4)+extensionHits.length*8+(explicitName?10:0);
-   const qualifies=own||explicitName||languageCue||extensionHits.length>0||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0)||cachedMatches.length>0||pageAnchors.length>=1||pageCues.length>=3;
+   const qualifies=own||explicitName||languageCue||extensionHits.length>0||named.length>0||visible.length>0||nearby.length>=2||cues.length+titleCues.length>=3||(explicit&&titleCues.length>0)||cachedMatches.length>0||(route.repo==='-Study.Programming_Languages'?pageAnchors.length>=2||pageAnchors.length>=1&&pageCues.length>=2:pageAnchors.length>=1||pageCues.length>=3);
    return {...route,score,qualifies,evidence:{named,visible,nearby,cues,titleCues,own,explicit,cachedMatches,pageAnchors,pageCues,extensionHits,explicitName,languageCue}};
   });
   const byKey=new Map(scored.map(x=>[x.key,x])),selected=new Map();
@@ -290,12 +297,13 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.34',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.35',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
  let storageError='',network=0,cacheHits=0,errors=[],counts={},manifest=null,records=[],index=null,result=null,ctx=null,loading=false,ready=false,opened=false,mode='Contextual',tab='Glossary',signature='',timer=null,ambientTimer=null,ambientAt=0,detail=null,detailEpoch=0,draftOpen=false,questionLoaded=new Set(),questionBusy=false;
  let personal={favorites:{},notes:{},captures:{}};
+ let gridTop=0,browsing=false,browseKey='';
  let delegateRoutes=[],delegateActive=[],delegateStates=new Map(),delegateEpoch=0,delegateOpen=new Set(),delegateDiamond=new Set(),delegateInFlight=0,delegateForce=false,manualQuery='',searchTimer=null;
  let inlineAnchor=null,inlineHost=null,renderedIds=new Set(),glossaryView='direct',openEvidenceId=null,otherLimit=35;
  const safeGet=async(k,d)=>{try{return await get(k,d)}catch(e){storageError=String(e);return d}};
@@ -376,7 +384,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const loaded=next.extraction==='manual search'?new Map([...delegateStates].filter(([,v])=>v.state==='loaded').map(([k,v])=>[k,v.records])):undefined;
   const active=E.routeMatches(delegateRoutes,next,loaded),previous=delegateActive.map(x=>x.key).join('|');delegateActive=active;
   const changed=previous!==active.map(x=>x.key).join('|');if(changed)rebuild();recountDelegates();
-  for(const x of active){if(delegateStates.has(x.key)||delegateInFlight>=4)continue;const epoch=delegateEpoch;delegateInFlight++;delegateStates.set(x.key,{state:'loading'});
+  for(const x of [browseRoute(),...active].filter(Boolean)){if(delegateStates.has(x.key)||delegateInFlight>=4)continue;const epoch=delegateEpoch;delegateInFlight++;delegateStates.set(x.key,{state:'loading'});
    json(x.repo,x.path,delegateForce).then(async data=>{if(x.hierarchy&&!Array.isArray(data?.includes)&&!delegateForce)data=await json(x.repo,x.path,true);if(epoch!==delegateEpoch)return;if(!Array.isArray(data?.terms)||data.domain!==x.domain)throw Error('Invalid delegated glossary domain or schema');const list=E.glossary(x.repo,x.path,data,x.domain);if(!list.length||new Set(list.map(t=>t.id)).size!==list.length)throw Error('Empty glossary or duplicate IDs');
     const children=E.childDelegates(x,data);for(const child of children)if(!delegateRoutes.some(r=>r.key===child.key))delegateRoutes.push(child);
     delegateStates.set(x.key,{state:'loaded',records:list});}).catch(e=>{if(epoch===delegateEpoch){delegateStates.set(x.key,{state:'failed',error:String(e)});errors.push(x.repo+'/'+x.path+': '+String(e));}}).finally(()=>{delegateInFlight=Math.max(0,delegateInFlight-1);if(epoch===delegateEpoch){rebuild();recountDelegates();}if(opened&&!draftOpen&&!loading)scan(true,'delegated glossary');});
@@ -441,7 +449,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const labels={Glossary:'Glossary',Equations:'Equations',Questions:'Questions',Resources:'Resources',Favorites:'★',Notes:'▤'},tabButtons=new Map();
  function updateTabCounts(){for(const [t,b] of tabButtons){const n=t==='Glossary'?result?new Set([...result.direct,...result.related,...result.ambiguous].map(r=>r.id)).size:null:t==='Questions'&&(!manifest||questionBusy)?null:t==='Notes'?Object.values(personal.notes).reduce((n,g)=>n+(g.items?.length||0),0):t==='Favorites'?Object.keys(personal.favorites).length:result?listForTab(t).length:null;const sup=b.querySelector('sup');const incomplete=t==='Questions'&&n!==null&&manifest?.sources.some(s=>(s.questions||[]).some(p=>!questionLoaded.has(s.repo+':'+p)));sup.textContent=n===null?'…':String(n)+(incomplete?'+':'');sup.classList.toggle('zero',n===0);b.setAttribute('aria-label',t+' · '+(n===null?'not yet counted':n));}}
  function status(s){statusText.textContent=s;}
- function applySearch(){if(draftOpen)return;const q=searchInput.value.trim().slice(0,500);if(q===manualQuery)return;manualQuery=q;glossaryView='direct';draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;body.scrollTop=0;scan(true,'manual search');}
+ function applySearch(){if(draftOpen)return;const q=searchInput.value.trim().slice(0,500);if(q===manualQuery)return;browsing=false;manualQuery=q;glossaryView='direct';draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;body.scrollTop=0;scan(true,'manual search');}
  function toggleSearch(next=searchRow.hidden){if(!allowLeave())return;draftOpen=false;detail=null;inlineAnchor=null;detailEpoch++;searchRow.hidden=!next;searchBtn.setAttribute('aria-pressed',String(next));clearTimeout(searchTimer);if(next){tab='Glossary';glossaryView='direct';mode='Contextual';controls();searchInput.focus();render();}else{searchInput.value='';manualQuery='';controls();scan(true,'resume page context');}}
  function allowLeave(){return !draftOpen||window.confirm('Discard unsaved note?');}
  function glossaryControls(){
@@ -595,13 +603,51 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const matches=(result?.other||[]).filter(r=>r.kind===t||t==='Resources'&&r.kind==='Projects');if(t!=='Questions')return matches;const seen=new Set();return matches.filter(r=>{const k=E.norm(r.label)+'|'+E.norm(r.domain);if(seen.has(k))return false;seen.add(k);return true;});
  }
  function render(){
-  if(!opened||detail?.id==='__report'||draftOpen)return;searchInput.disabled=false;updateTabCounts();glossaryControls();const top=body.scrollTop;const priorEvidence=body.querySelector('details.activation-why');openEvidenceId=priorEvidence?.open&&priorEvidence.dataset.item===detail?.id?detail.id:null;body.replaceChildren();inlineHost=null;renderedIds=new Set();
+  if(!opened||detail?.id==='__report'||draftOpen)return;searchInput.disabled=false;updateTabCounts();glossaryControls();gridTop=body.querySelector('.browse-grid')?.scrollTop||0;const top=body.scrollTop;const priorEvidence=body.querySelector('details.activation-why');openEvidenceId=priorEvidence?.open&&priorEvidence.dataset.item===detail?.id?detail.id:null;body.replaceChildren();inlineHost=null;renderedIds=new Set();
   renderList();
   if(detail&&!inlineHost){detail=null;inlineAnchor=null;detailEpoch++;}
   body.scrollTop=top;
  }
  function territoryEnriched(records){return records.filter(r=>E.displayable(r)&&E.glossaryContent(r));}
+ function browseRoute(){return browsing&&delegateRoutes.find(r=>r.key===browseKey);}
  function renderTerritories(){
+
+  const catalogue=el('details',undefined,'territory');
+  catalogue.open=browsing;
+  catalogue.append(el('summary','◆ Browse cards · '+delegateRoutes.length+' collections'));
+  catalogue.addEventListener('toggle',()=>{
+   if(!catalogue.isConnected||catalogue.open===browsing)return;
+   if(draftOpen){catalogue.open=browsing;return;}
+   browsing=catalogue.open;
+   render();
+  });
+  body.append(catalogue);
+  if(browsing){
+   const grid=el('div',undefined,'chips');
+   for(const r of [...delegateRoutes].sort((a,b)=>a.name.localeCompare(b.name))){
+    const pick=button(r.name,()=>{
+     if(draftOpen)return;
+     browseKey=browseKey===r.key?'':r.key;
+     if(delegateStates.get(r.key)?.state==='failed')delegateStates.delete(r.key);
+     updateDelegates(ctx);render();
+    },r.domain);
+    pick.setAttribute('aria-pressed',String(r.key===browseKey));
+    if(r.key===browseKey)pick.style.background='#ede5ff';
+    grid.append(pick);
+   }
+   grid.style.cssText='max-height:28vh;overflow:auto;display:flex;flex-wrap:wrap;gap:5px;padding:6px';
+   grid.classList.add('browse-grid');catalogue.append(grid);grid.scrollTop=gridTop;
+   const selected=browseRoute();
+   if(selected){
+    const state=delegateStates.get(selected.key);
+    catalogue.append(el('strong',selected.name));
+    if(state?.records){
+     const cards=territoryEnriched(state.records);
+     chips(cards.length?cards:state.records,'',catalogue);
+    }else catalogue.append(el('div',state?.error||'Loading…','meta'));
+   }
+  }
+  if(browsing)return;
   for(const route of delegateActive){const state=delegateStates.get(route.key),d=el('details',undefined,'territory');d.open=delegateOpen.has(route.key);const summary=el('summary');const name=el('strong',route.parent?'↳ '+route.name:route.name);const group=territoryRecord(route),noteCount=personal.notes[group.id]?.items?.length||0;
    const noteButton=button('▤'+(noteCount?' '+noteCount:'+'),async e=>{e.preventDefault();e.stopPropagation();if(draftOpen)return;delegateOpen.add(route.key);await showDetail(group,group.id);if(!noteCount&&detail?.id===group.id)noteEditor(group);},'Notes for '+route.name+' domain');noteButton.className='territory-notes';noteButton.dataset.anchor=group.id;noteButton.setAttribute('aria-expanded',String(detail?.id===group.id));summary.append(noteButton);
    const enriched=state?.state==='loaded'?territoryEnriched(state.records):[],filtered=delegateDiamond.has(route.key);
@@ -630,7 +676,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    return;
   }
   if(tab==='Glossary'){
-   if(glossaryView==='direct')renderTerritories();
+   if(glossaryView==='direct'){renderTerritories();if(browsing)return;}
    const filteredPaths=new Set(delegateActive.filter(x=>delegateDiamond.has(x.key)&&delegateOpen.has(x.key)).map(x=>x.repo+':'+x.path));const keepContext=r=>!filteredPaths.has(r.repo+':'+r.path);const items=(result[glossaryView]||[]).filter(r=>glossaryView!=='direct'||keepContext(r)),cls=glossaryView==='related'?'related':glossaryView==='ambiguous'?'weak':'';
    if(glossaryView==='direct'){
     const focal=items.filter(r=>r.origin!=='page'),page=items.filter(r=>r.origin==='page');if(focal.length){label(manualQuery?'MATCHES':'IN FOCUS / NEARBY');chips(focal,cls);}if(page.length){label('ELSEWHERE ON PAGE · '+page.length);chips(page,cls);}
