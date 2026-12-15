@@ -426,6 +426,7 @@
   #aios-multiview .mv-anchor-tab .mv-volume input{min-width:16px;height:30px;accent-color:var(--mv-stream)}
   #aios-multiview .mv-anchor-tab .mv-volume output{min-width:28px;font-size:10px}
   #aios-multiview .mv-anchor-all{flex:0 0 44px;padding:0}
+  #aios-multiview .mv-anchor-tabs #aios-mv-caption-reload{position:static;flex:0 0 44px;min-width:44px;padding:0;order:9}
   #aios-multiview .mv-caption-feed{height:clamp(96px,13vh,132px);padding:3px;gap:2px}
   #aios-multiview .mv-cue{padding:3px 6px;font-size:14px;line-height:1.3}
   #aios-multiview .mv-cue.mv-focused{font-size:14px;font-weight:650}
@@ -447,7 +448,8 @@
     #aios-multiview #aios-mv-panel.mv-dense-text>#aios-mv-grid{grid-column:1;grid-row:4;grid-template-rows:repeat(2,minmax(280px,1fr));min-height:0}
     #aios-multiview #aios-mv-panel.mv-dense-text>.mv-anchor{grid-column:2;grid-row:4;min-height:0;overflow:hidden}
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-anchor-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto}
-    #aios-multiview #aios-mv-panel.mv-dense-text .mv-anchor-all{grid-column:1/-1;min-height:34px}
+    #aios-multiview #aios-mv-panel.mv-dense-text .mv-anchor-all{grid-column:1;grid-row:1;min-height:34px}
+    #aios-multiview #aios-mv-panel.mv-dense-text .mv-anchor-tabs #aios-mv-caption-reload{grid-column:2;grid-row:1;min-height:34px}
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-anchor-context{flex:1}
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-caption-feed{height:auto;min-height:96px;flex:1}
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-caption-footer{height:66px;min-height:66px}
@@ -484,7 +486,7 @@
   const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Interleaved captions'}),anchorPlaceholder=node('div',{class:'mv-cue-placeholder'},'Waiting for captions…'),anchorFooter=node('div',{class:'mv-caption-footer'}),anchorFocusText=node('div',{class:'mv-focus-text'}),anchorNow=node('div',{class:'mv-focus-now'}),anchorNext=node('div',{class:'mv-anchor-next'}),anchorInfo=node('div',{class:'mv-anchor-info'});
   anchorFeed.append(anchorPlaceholder);
   const anchorRefresh=tool('caption-reload','↻','Retry caption acquisition for selected video');
-  anchorFocusText.append(anchorNow,anchorNext);anchorFooter.append(anchorFocusText,anchorInfo,anchorRefresh);anchorContext.append(anchorFeed,anchorFooter);
+  anchorFocusText.append(anchorNow,anchorNext);anchorFooter.append(anchorFocusText,anchorInfo);anchorTabs.append(anchorRefresh);anchorContext.append(anchorFeed,anchorFooter);
   anchor.append(anchorTabs,anchorContext);
   workspace.append(toolbar,menu,hint,anchor,gridNode);
   more.onclick=()=>{menu.hidden=!menu.hidden;more.setAttribute('aria-expanded',String(!menu.hidden));};
@@ -610,7 +612,7 @@
       }else s.captionStamp=null;
     }
     // Keep each stream's most recent row as well as recent mixed history.
-    while(captionFeed.length>20){
+    while(captionFeed.length>80){
       const idx=captionFeed.findIndex((row,j)=>captionFeed.slice(j+1).some(x=>x.s===row.s));
       if(idx<0)break;captionFeed.splice(idx,1)[0].el.remove();
     }
@@ -618,6 +620,7 @@
     anchorPlaceholder.hidden=captionFeed.length>0;
     put(anchorPlaceholder,slots.some(s=>s.id)?'Waiting for captions · if needed, enable CC on the videos.':'Add a video');
     if(appended&&nearBottom)anchorFeed.scrollTop=anchorFeed.scrollHeight;
+    anchorRefresh.disabled=!slots.some(s=>s.id&&!s.captionRequest);anchorRefresh.title=captionFocus<0?'Refresh captions for all videos':'Refresh selected transcript';
     if(captionFocus<0)return;
     const s=slots[captionFocus],view=views[captionFocus]||{next:'',info:'Add a video'};
     put(anchorNow,s?.id?String(captionFocus+1)+' · '+(view.now||'…'):'Add a video');anchorNow.style.color=streamColors[captionFocus][0];put(anchorNext,view.next?'Next · '+view.next:view.info);
@@ -629,7 +632,7 @@
     if(captionOpen){slots.forEach(s=>requestCaptions(s));renderAnchor();}
     else slots.forEach(s=>stopCaptions(s));
   }
-  if(isWorkspace){$('captions').onclick=toggleAnchor;anchorAll.onclick=()=>focusCaption(-1);anchorRefresh.onclick=()=>{const s=slots[captionFocus];if(s){clearFeedSlot(s);requestCaptions(s,true);}renderAnchor();};}
+  if(isWorkspace){$('captions').onclick=toggleAnchor;anchorAll.onclick=()=>focusCaption(-1);anchorRefresh.onclick=()=>{const targets=captionFocus<0?slots.filter(s=>s.id&&!s.captionRequest):[slots[captionFocus]];for(const s of targets){if(s?.id&&!s.captionRequest){clearFeedSlot(s);requestCaptions(s,true);}}renderAnchor();};}
 
   function validOperation(op){return op.target.ready&&op.target.token===op.token&&op.target.id===op.videoId;}
   function waitObserved(test,done,limit=1800){const start=performance.now();function check(){let ok=false;try{ok=!!test();}catch{}if(ok||performance.now()-start>=limit){done(ok);return;}setTimeout(check,100);}check();}
