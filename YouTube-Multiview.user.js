@@ -53,7 +53,8 @@
   const journal={runId:RUN,version:VERSION,mode:isWorkspace?'workspace':'collector',startedAt:new Date().toISOString(),events:[],samples:[],counts:{},examples:{},droppedEvents:0,droppedSamples:0,lastSample:null};
   let sequence=0,commandSequence=0,lastCommand=null,lastObservation=null,stallSlots=new Map();
   function checkpoint(){try{sessionStorage.setItem(JOURNAL_KEY,JSON.stringify({current:journal,priorRuns}));storageError=null;}catch(e){storageError=String(e?.name||'write failed');}}
-  function scheduleCheckpoint(){if(checkpointTimer!==null)return;checkpointTimer=setTimeout(()=>{checkpointTimer=null;checkpoint();},750);}
+  let checkpointDue=0;
+  function scheduleCheckpoint(delay=750){const due=Date.now()+delay;if(checkpointTimer!==null){if(checkpointDue<=due)return;clearTimeout(checkpointTimer);}checkpointDue=due;checkpointTimer=setTimeout(()=>{checkpointTimer=null;checkpointDue=0;checkpoint();},delay);}
   function trace(kind,detail={},classification='observed'){
     const e={seq:++sequence,at:new Date().toISOString(),ms:Math.round(performance.now()),kind,classification,visibility:document.visibilityState,...detail};
     journal.counts[kind]=(journal.counts[kind]||0)+1;
@@ -84,7 +85,7 @@
         }else{if(stallSlots.get(v.slot)===-1)trace('playback.clock-stall-ended',evidence);stallSlots.delete(v.slot);}
       }
     }
-    scheduleCheckpoint();
+    scheduleCheckpoint(5000);
   }
   // Pocket v0.7.75: explicitly choose a mixable session rather than rely on
   // HTMLMediaElement's default playback category. No keep-awake media needed.
@@ -245,7 +246,7 @@
     $('hint').textContent='';
   }
   function pauseAll(){slots.forEach(s=>call(s,'pauseVideo'));}
-  function destroy(s){if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});s.lastReportedState=null;s.lastReadError=null;s.token++;s.ready=false;s.frame=null;s.audioMode=null;renderAudio(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
+  function destroy(s){if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallSlots.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;s.token++;s.ready=false;s.frame=null;s.audioMode=null;renderAudio(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
   function clear(i){const s=slots[i];destroy(s);s.id=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;if(focus===i)focus=-1;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
   async function load(i,id){
     const s=slots[i];destroy(s);s.id=id;s.input.value='https://youtu.be/'+id;s.editor.hidden=true;s.options.hidden=true;persist();if(!isWorkspace){status(s,'Collected');const img=node('img',{src:'https://i.ytimg.com/vi/'+id+'/hqdefault.jpg',alt:'Selected video thumbnail'});img.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0';s.screen.append(img);return;}status(s,'Loading player…');const token=s.token;trace('player.load',{slot:i+1,id,token,session:sessionInfo()});
@@ -267,7 +268,7 @@
         onError:e=>{if(token===s.token){trace('player.error',{slot:i+1,token,code:e.data,streams:sample(),session:sessionInfo()});const why=({2:'Invalid video',5:'HTML5 playback failure',100:'Removed or private video',101:'Embedding disabled',150:'Embedding disabled',153:'Missing referrer/client identification'})[e.data]||'Playback error';status(s,'YouTube '+e.data+': '+why+' — use ↗ to open original');note('Slot '+(i+1)+' error '+e.data);}}
       }});
       setTimeout(()=>{if(token===s.token&&!s.ready&&s.state==='Loading player…'){trace('player.ready-timeout',{slot:i+1,token});status(s,'No API readiness — try native controls or reload slot');}},15000);
-    }catch(e){if(token===s.token){const msg=e.message+' — use native controls';status(s,msg);note('Slot '+(i+1)+': '+msg);}}
+    }catch(e){if(token===s.token){trace('player.setup-error',{slot:i+1,token,error:String(e?.message||e).slice(0,300)});const msg=e.message+' — use native controls';status(s,msg);note('Slot '+(i+1)+': '+msg);}}
   }
   function add(id){if(!valid(id)){note('No valid video ID found');return false;}if(slots.some(s=>s.id===id)){note('Already in grid');return false;}const i=slots.findIndex(s=>!s.id);if(i<0){note('Grid full — remove or replace a slot');return false;}load(i,id);return true;}
   const iconPaths={volume:['M11 5 6 9H3v6h3l5 4z','M15 9a4 4 0 0 1 0 6','M18 6a8 8 0 0 1 0 12'],mute:['M11 5 6 9H3v6h3l5 4z','m16 9 6 6','m22 9-6 6'],expand:['M8 3H3v5','M16 3h5v5','M21 16v5h-5','M3 16v5h5'],restore:['M3 8h5V3','M21 8h-5V3','M16 21v-5h5','M8 21v-5H3'],close:['m6 6 12 12','M18 6 6 18']};
