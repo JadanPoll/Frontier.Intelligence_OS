@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.42
+// @version      0.2.43
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.42', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.43', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -776,7 +776,7 @@
   `;
   style.textContent+=`
   #aios-multiview .mv-cue-part{cursor:pointer}
-  #aios-multiview .mv-cue.mv-current .mv-cue-part.mv-cue-cursor{background:color-mix(in srgb,var(--mv-stream) 18%,#fff 82%);color:var(--mv-stream);text-decoration:underline;text-decoration-color:var(--mv-stream);text-decoration-thickness:2px;text-underline-offset:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;border-radius:2px}
+  #aios-multiview .mv-cue.mv-current .mv-cue-part.mv-cue-cursor{background:color-mix(in srgb,var(--mv-stream) 7%,transparent);color:var(--mv-stream);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--mv-stream) 42%,transparent);text-decoration-thickness:1px;text-underline-offset:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;border-radius:2px}
   #aios-multiview .mv-lane-label button:first-child{touch-action:none}
   `;
   root.append(style);
