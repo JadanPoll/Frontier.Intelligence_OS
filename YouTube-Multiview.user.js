@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.32
+// @version      0.2.33
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.32', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.33', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -208,7 +208,7 @@
   let saved=[];try{saved=JSON.parse(localStorage.getItem(KEY)||'[]');}catch{}
   if(!Array.isArray(saved)) saved=[];
   const MAX_STREAMS=8, LANE_BASE=1000, streamIndices=Array.from({length:MAX_STREAMS},(_,i)=>i);
-  const WORKSPACE_NAME='aios_multiview_canvas',WORKSPACE_OWNER=KEY+'.workspace-owner.v1',WORKSPACE_BUS=KEY+'.workspace-handoff.v1';
+  const WORKSPACE_NAME='aios_multiview_canvas',WORKSPACE_OWNER=KEY+'.workspace-owner.v1',WORKSPACE_BUS=KEY+'.workspace-handoff.v1',WORKSPACE_INBOX=KEY+'.workspace-inbox.v1',WORKSPACE_INSTANCE=KEY+'.workspace-instance.v1';
   const incoming=new URLSearchParams(location.hash.slice(1));
   if(isWorkspace&&incoming.has('v'))saved=incoming.get('v').split(',').slice(0,MAX_STREAMS).map(id=>valid(id)?id:null);
   if(isYouTube&&incoming.has('aios-multiview-return')){saved=(incoming.get('v')||'').split(',').slice(0,MAX_STREAMS).map(id=>valid(id)?id:null);try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
@@ -1880,7 +1880,8 @@
   // Transfer only IDs, never a replacement snapshot, into a running canvas.
   // Named windows are best-effort across Safari tab groups; an example.com
   // BroadcastChannel relay also reaches an already-running independent tab.
-  let workspaceBus=null,workspaceStarted=false,relayTimer=null;
+  let workspaceBus=null,workspaceStarted=false,relayTimer=null,workspaceIdentity=RUN;
+  if(isWorkspace&&!incoming.has('transfer')&&!incoming.has('receipt'))try{workspaceIdentity=sessionStorage.getItem(WORKSPACE_INSTANCE)||RUN;}catch{}
   const completedTransfers=new Map();
   function transferFromHash(){const p=new URLSearchParams(location.hash.slice(1));return p.has('transfer')?{request:p.get('transfer'),ids:[...new Set((p.get('add')||'').split(',').filter(valid))].slice(0,MAX_STREAMS),back:p.get('back')||''}:null;}
   function mergeTransfer(t){
@@ -1891,12 +1892,31 @@
     trace('handoff.merge',{request:t.request,...result});return result;
   }
   function transferNotice(result){return (result.added?result.added+' added · ':'')+(result.existing?result.existing+' already present · ':'')+(result.full?result.full+' not added: canvas full':'Canvas ready');}
-  function claimWorkspace(){if(!workspaceStarted)return;try{localStorage.setItem(WORKSPACE_OWNER,RUN);}catch{}}
+  function claimWorkspace(){if(!workspaceStarted)return;try{sessionStorage.setItem(WORKSPACE_INSTANCE,workspaceIdentity);localStorage.setItem(WORKSPACE_OWNER,workspaceIdentity);}catch{}}
+  function readInbox(){const rows=readJSON(localStorage,WORKSPACE_INBOX,[]);return Array.isArray(rows)?rows.filter(x=>x&&typeof x.request==='string'&&typeof x.target==='string'&&Array.isArray(x.ids)&&Date.now()-x.at<86400000):[];}
+  function queueTransfer(t,target){try{const rows=readInbox().filter(x=>x.request!==t.request);localStorage.setItem(WORKSPACE_INBOX,JSON.stringify([...rows,{...t,target,at:Date.now()}].slice(-32)));return true;}catch(e){trace('handoff.queue-error',{error:String(e?.message||e)});return false;}}
+  function removeQueued(request){try{localStorage.setItem(WORKSPACE_INBOX,JSON.stringify(readInbox().filter(x=>x.request!==request)));}catch{}}
+  function consumeInbox(){
+    if(!workspaceStarted||testActive)return;
+    for(const t of readInbox().filter(x=>x.target===workspaceIdentity)){
+      const result=mergeTransfer({...t,ids:[...new Set(t.ids.filter(valid))].slice(0,MAX_STREAMS)});persist();removeQueued(t.request);note(transferNotice(result));
+      try{workspaceBus?.postMessage({kind:'accepted',request:t.request,target:t.sender,result});}catch{}
+    }
+  }
+  function showTransferReceipt(t,label,queued){
+    host.hidden=true;
+    const receipt=document.createElement('section');receipt.id='aios-mv-transfer-receipt';receipt.style.cssText='position:fixed;inset:0;background:#f7f8fb;display:grid;place-content:center;text-align:center;gap:12px;font:16px system-ui;padding:24px;z-index:2147483647';
+    const title=document.createElement('strong');title.textContent=queued?'Transfer queued for your existing canvas':'Sent to your existing Multiview canvas';
+    const message=document.createElement('p');message.textContent=label;
+    const openButton=document.createElement('button');openButton.textContent='Open a canvas here instead';openButton.onclick=()=>{if(t)removeQueued(t.request);const p=new URLSearchParams(location.hash.slice(1));p.delete('receipt');p.delete('transfer');p.delete('add');p.delete('v');history.replaceState(null,'','#'+p.toString());receipt.remove();host.hidden=false;startApplication(t);};
+    const closeButton=document.createElement('button');closeButton.textContent='Close this tab';closeButton.onclick=()=>window.close();receipt.append(title,message,openButton,closeButton);document.documentElement.append(receipt);
+    const p=new URLSearchParams(location.hash.slice(1));p.delete('v');p.set('receipt',queued?'queued':'accepted');history.replaceState(null,'','#'+p.toString());
+  }
   function startApplication(t=null){
     if(workspaceStarted)return;workspaceStarted=true;
     const result=t?mergeTransfer(t):null;
     trace('startup',{mode:isWorkspace?'workspace':'collector',ids:slots.map(s=>s.id),session:sessionInfo()});persist();
-    if(isWorkspace){try{window.name=WORKSPACE_NAME;}catch{}claimWorkspace();initSession();applyCanvas();let showText=true;try{showText=localStorage.getItem(KEY+'.text-open')!=='no';}catch{}if(showText)toggleAnchor();open();setInterval(()=>{if(opened&&document.visibilityState==='visible'&&!testActive){refreshControls();observeSession('sample');observePlayback();rememberWatched();}},1000);setInterval(()=>{if(opened&&captionOpen&&document.visibilityState==='visible')renderAnchor();},250);if(result)note(transferNotice(result));}
+    if(isWorkspace){try{window.name=WORKSPACE_NAME;}catch{}claimWorkspace();initSession();applyCanvas();let showText=true;try{showText=localStorage.getItem(KEY+'.text-open')!=='no';}catch{}if(showText)toggleAnchor();open();setInterval(()=>{if(opened&&document.visibilityState==='visible'&&!testActive){refreshControls();observeSession('sample');observePlayback();rememberWatched();}},1000);setInterval(()=>{if(opened&&captionOpen&&document.visibilityState==='visible')renderAnchor();},250);if(result)note(transferNotice(result));consumeInbox();}
     checkpoint();
   }
   if(isWorkspace){
@@ -1904,26 +1924,29 @@
     try{workspaceBus=new BroadcastChannel(WORKSPACE_BUS);}catch{}
     if(workspaceBus)workspaceBus.onmessage=e=>{
       const m=e.data;if(!m||typeof m.request!=='string')return;
-      if(m.kind==='offer'&&workspaceStarted&&m.target===RUN&&Array.isArray(m.ids)){
+      if(m.kind==='offer'&&workspaceStarted&&m.target===workspaceIdentity&&Array.isArray(m.ids)){
         if(testActive)return;
-        const result=mergeTransfer({request:m.request,ids:[...new Set(m.ids.filter(valid))].slice(0,MAX_STREAMS)});persist();note(transferNotice(result));
+        const result=mergeTransfer({request:m.request,ids:[...new Set(m.ids.filter(valid))].slice(0,MAX_STREAMS)});persist();removeQueued(m.request);note(transferNotice(result));
         workspaceBus.postMessage({kind:'accepted',request:m.request,target:m.sender,result});return;
       }
       if(m.kind==='accepted'&&!workspaceStarted&&transfer&&m.request===transfer.request&&m.target===RUN){
-        clearTimeout(relayTimer);relayTimer=null;workspaceBus.close();workspaceBus=null;
-        const label=transferNotice(m.result||{});host.hidden=true;
-        const receipt=document.createElement('section');receipt.style.cssText='position:fixed;inset:0;background:#f7f8fb;display:grid;place-content:center;text-align:center;gap:12px;font:16px system-ui;padding:24px;z-index:2147483647';
-        const title=document.createElement('strong');title.textContent='Sent to your existing Multiview canvas';const message=document.createElement('p');message.textContent=label+' · Switch to your original example.com tab.';
-        const closeButton=document.createElement('button');closeButton.textContent='Close this tab';closeButton.onclick=()=>window.close();receipt.append(title,message,closeButton);document.documentElement.append(receipt);
-        const p=new URLSearchParams(location.hash.slice(1));p.delete('add');p.delete('transfer');p.delete('v');p.set('receipt','1');history.replaceState(null,'','#'+p.toString());
+        clearTimeout(relayTimer);relayTimer=null;removeQueued(m.request);
+        const existing=document.getElementById('aios-mv-transfer-receipt');existing?.remove();
+        showTransferReceipt(transfer,transferNotice(m.result||{})+' · Switch to your original example.com tab.',false);
         trace('handoff.relay-accepted',{request:transfer.request,result:m.result});checkpoint();
         if(window.opener)try{window.close();}catch{}
       }
     };
-    window.addEventListener('focus',claimWorkspace);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')claimWorkspace();});
+    const onActive=()=>{claimWorkspace();consumeInbox();};
+    window.addEventListener('focus',onActive);window.addEventListener('pageshow',onActive);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')onActive();});
+    window.addEventListener('storage',e=>{if(e.key===WORKSPACE_INBOX)consumeInbox();});
     window.addEventListener('hashchange',()=>{const t=transferFromHash();if(!workspaceStarted||!t)return;const result=mergeTransfer(t);persist();claimWorkspace();note(transferNotice(result));});
-    if(transfer&&workspaceBus&&owner&&owner!==RUN){workspaceBus.postMessage({kind:'offer',request:transfer.request,ids:transfer.ids,sender:RUN,target:owner});relayTimer=setTimeout(()=>{relayTimer=null;startApplication(transfer);},900);}
-    else startApplication(transfer);
+    if(incoming.get('receipt')==='accepted'){showTransferReceipt(transfer,'This transfer was already delivered. Switch to your original example.com tab.',false);}
+    else if(transfer&&owner&&owner!==workspaceIdentity){
+      const queued=queueTransfer({...transfer,sender:RUN},owner);
+      if(workspaceBus)workspaceBus.postMessage({kind:'offer',request:transfer.request,ids:transfer.ids,sender:RUN,target:owner});
+      relayTimer=setTimeout(()=>{relayTimer=null;if(queued)showTransferReceipt(transfer,'Switch to your original example.com tab or refresh it to receive the selection. If it is closed, open a canvas here instead.',true);else startApplication(transfer);},900);
+    }else startApplication(transfer);
   }else startApplication();
   console.info('[YouTube Multiview v'+VERSION+'] launcher mounted', {viewport:[innerWidth,innerHeight],playerAPI:typeof window.YT?.Player});
 })();
