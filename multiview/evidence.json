@@ -666,5 +666,189 @@
     "No four-real-YouTube or simultaneous-audible validation.",
     "No native touch gesture validation or long-session/background validation.",
     "Parent ambient necessity not isolated. Frame getter is permission-gated; readback does not prove native OS category."
-  ]
+  ],
+  "ambientComparison": {
+    "version": "0.2.13",
+    "startedAt": "2026-12-15T05:54:12.946Z",
+    "endedAt": "2026-12-15T05:54:39.343Z",
+    "originalReportSha256": "b1c09f51a802b9ab201b1ddf7ad016740e1989f42a5cfeba9ff109967d4771e4",
+    "categoryOrder": [
+      "ambient",
+      "auto"
+    ],
+    "samePlayerGenerations": true,
+    "admissionOrder": [
+      1,
+      2
+    ],
+    "unmuteOrder": [
+      2,
+      1
+    ],
+    "volume": [
+      100,
+      100
+    ],
+    "speed": [
+      1,
+      1
+    ],
+    "topLevelMediaEnumerated": 0,
+    "conditions": [
+      {
+        "type": "ambient",
+        "clockDeltas": [
+          [
+            1.205,
+            1.11
+          ],
+          [
+            3.003,
+            3.003
+          ],
+          [
+            1.204,
+            0
+          ],
+          [
+            3.003,
+            3.003
+          ],
+          [
+            0,
+            1.023
+          ]
+        ],
+        "seekCommandMs": 24037,
+        "seekingMs": 24049,
+        "seekedObservedMs": 24381,
+        "peerNativePauseObservedMs": 24381,
+        "peerApiPauseMs": 24395,
+        "targetPlayingMs": 24462,
+        "aggregateStatus": "fail",
+        "stages": [
+          {
+            "name": "mutedStart",
+            "pass": true,
+            "clockDeltasSeconds": [
+              1.205,
+              1.11
+            ]
+          },
+          {
+            "name": "audibleStart",
+            "pass": true,
+            "clockDeltasSeconds": [
+              3.003,
+              3.003
+            ]
+          },
+          {
+            "name": "pauseIndependent",
+            "pass": true,
+            "clockDeltasSeconds": [
+              1.204,
+              0
+            ]
+          },
+          {
+            "name": "resumeIndependent",
+            "pass": true,
+            "clockDeltasSeconds": [
+              3.003,
+              3.003
+            ]
+          },
+          {
+            "name": "seekIndependent",
+            "pass": false,
+            "clockDeltasSeconds": [
+              0,
+              1.023
+            ]
+          }
+        ]
+      },
+      {
+        "type": "auto",
+        "clockDeltas": [
+          [
+            1.203,
+            1.203
+          ],
+          [
+            3.003,
+            3.004
+          ],
+          [
+            1.204,
+            0
+          ],
+          [
+            3.003,
+            3.003
+          ],
+          [
+            0,
+            1.11
+          ]
+        ],
+        "seekCommandMs": 36969,
+        "seekingMs": 36981,
+        "seekedObservedMs": 37345,
+        "peerNativePauseObservedMs": 37345,
+        "peerApiPauseMs": 37351,
+        "targetPlayingMs": 37383,
+        "aggregateStatus": "fail",
+        "stages": [
+          {
+            "name": "mutedStart",
+            "pass": true,
+            "clockDeltasSeconds": [
+              1.203,
+              1.203
+            ]
+          },
+          {
+            "name": "audibleStart",
+            "pass": true,
+            "clockDeltasSeconds": [
+              3.003,
+              3.004
+            ]
+          },
+          {
+            "name": "pauseIndependent",
+            "pass": true,
+            "clockDeltasSeconds": [
+              1.204,
+              0
+            ]
+          },
+          {
+            "name": "resumeIndependent",
+            "pass": true,
+            "clockDeltasSeconds": [
+              3.003,
+              3.003
+            ]
+          },
+          {
+            "name": "seekIndependent",
+            "pass": false,
+            "clockDeltasSeconds": [
+              0,
+              1.11
+            ]
+          }
+        ]
+      }
+    ],
+    "limitations": [
+      "Same already-initialized players, ambient first, auto second; history/position/buffering carryover possible.",
+      "Page readback matches all window endpoints, not direct native OS category measurement.",
+      "No physical speaker signal measurement."
+    ],
+    "conclusion": "Ambient not required for observed concurrent start/resume on existing players; direct audible seek interrupts peer in both categories."
+  }
 }
