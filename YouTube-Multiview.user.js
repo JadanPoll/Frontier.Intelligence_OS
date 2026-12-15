@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.44
+// @version      0.2.45
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.44', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.45', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -61,7 +61,10 @@
   }
   // Display grouping only: the original cue times/text remain the sync source.
   const CAPTION_CHUNK={target:440,max:600,maxStartSpan:55,unknownGap:18,silence:6};
-  function readableCues(cues){
+  function paragraphLimit(value){const n=Number(value);return Number.isFinite(n)&&n>=100&&n<=1000?Math.round(n/50)*50:600;}
+  function captionChunkPolicy(limit=CAPTION_CHUNK.max){const max=paragraphLimit(limit);return {...CAPTION_CHUNK,max,target:Math.round(CAPTION_CHUNK.target*max/CAPTION_CHUNK.max),maxStartSpan:Math.max(10,Math.round(CAPTION_CHUNK.maxStartSpan*max/CAPTION_CHUNK.max))};}
+  function readableCues(cues,limit=CAPTION_CHUNK.max){
+    const policy=captionChunkPolicy(limit);
     const out=[];let group=null,last=null;
     const stamp=c=>c.t+'|'+c.text;
     const words=t=>t.split(/\s+/);
@@ -81,7 +84,7 @@
         if(overlap===b.length&&gap>.65)overlap=0;
         if(overlap)rest=b.slice(overlap).join(' ');
       }
-      const join=group&&continuous&&c.t-group.t<=CAPTION_CHUNK.maxStartSpan&&group.text.length+rest.length+1<=CAPTION_CHUNK.max&&(group.text.length<CAPTION_CHUNK.target||!/[.!?]["'”’)]?$/.test(group.text)||overlap>0);
+      const join=group&&continuous&&c.t-group.t<=policy.maxStartSpan&&group.text.length+rest.length+1<=policy.max&&(group.text.length<policy.target||!/[.!?]["'”’)]?$/.test(group.text)||overlap>0);
       if(group&&!rest&&gap<=.65){group.stamps.push(stamp(c));group.members.push(c);group.cueParts.push(group.parts.length-1);last=c;continue;}
       if(join){const prefix=/^[,.;:!?]/.test(rest)?'':' ';group.text+=prefix+rest;group.parts.push({t:c.t,text:prefix+rest});group.cueParts.push(group.parts.length-1);group.stamps.push(stamp(c));group.members.push(c);}
       else{const text=rest||c.text;group={t:c.t,text,stamps:[stamp(c)],members:[c],parts:[{t:c.t,text}],cueParts:[0]};out.push(group);}
@@ -788,6 +791,9 @@
   #aios-multiview .mv-insertion-marker.mv-insertion-vertical::after{content:'Attach beside';right:6px;bottom:50%}
   #aios-multiview .mv-insertion-marker.mv-insertion-vertical::before{left:-3px;top:-2px}
   `;
+  style.textContent+=`
+  #aios-multiview .mv-anchor-head .mv-paragraph-size{flex:0 0 78px;width:78px;min-width:0;height:32px;border:1px solid #d5d9e2;border-radius:5px;background:transparent;font-size:12px;padding:0 2px;color:#535b6b;touch-action:manipulation;cursor:pointer}
+  `;
   root.append(style);
   const launcher=node('button',{id:'aios-mv-pill',type:'button',title:'YouTube multiview'},'▦ 0');
   const workspace=node('section',{id:'aios-mv-panel','aria-label':'YouTube multiview'});workspace.hidden=true;workspace.classList.toggle('mv-touch-ui',navigator.maxTouchPoints>0);
@@ -819,7 +825,12 @@
   const anchorRefresh=tool('caption-reload','↻','Retry caption acquisition for selected video');
   anchorTabs.append(anchorRefresh);anchorContext.append(anchorFeed);
   const anchorHead=node('div',{class:'mv-anchor-head'}),anchorGrip=node('div',{class:'mv-float-grip',title:'Drag to move captions'},'⠿ Text'),anchorDock=tool('text-dock','Dock','Dock or detach caption panel'),anchorAlpha=tool('text-alpha','88%','Change caption panel opacity');
-  anchorHead.append(anchorGrip,anchorRefresh,anchorDock);anchor.append(anchorHead,anchorTabs,anchorContext);
+  let paragraphSize=600;try{paragraphSize=paragraphLimit(localStorage.getItem(KEY+'.paragraph-size'));}catch{}
+  const paragraphPicker=node('select',{class:'mv-paragraph-size','aria-label':'Paragraph size in characters',title:'Paragraph size · maximum combined characters per reading chunk'});
+  for(let n=100;n<=1000;n+=50)paragraphPicker.append(node('option',{value:String(n)},'¶ '+n));
+  paragraphPicker.value=String(paragraphSize);
+  paragraphPicker.onchange=()=>{if(testActive||laneDrag||canvasDrag){paragraphPicker.value=String(paragraphSize);return;}const value=paragraphLimit(paragraphPicker.value);if(value===paragraphSize)return;paragraphSize=value;try{localStorage.setItem(KEY+'.paragraph-size',String(value));}catch{}renderAnchor();queueCanvas();trace('caption.paragraph-size',{max:value,policy:captionChunkPolicy(value)});};
+  anchorHead.append(anchorGrip,paragraphPicker,anchorRefresh,anchorDock);anchor.append(anchorHead,anchorTabs,anchorContext);
   const historyPanel=node('section',{class:'mv-history','aria-label':'Viewing history'});historyPanel.hidden=true;
   const historyHead=node('div',{class:'mv-history-head'}),historyTarget=node('select',{'aria-label':'Choose destination slot'}),historyClose=tool('history-close','×','Close viewing history'),historyList=node('div',{class:'mv-history-list'});
   historyTarget.append(node('option',{value:'auto'},'Empty slot'));for(let i=0;i<MAX_STREAMS;i++)historyTarget.append(node('option',{value:String(i)},'Replace '+(i+1)));
@@ -1259,7 +1270,7 @@
   const colorStream=(el,i)=>{el.style.setProperty('--mv-stream',streamColors[i][0]);el.style.setProperty('--mv-stream-bg',streamColors[i][1]);};
   function clearFeedSlot(s){
     if(s.captionRows)for(const row of s.captionRows)row.el.remove();
-    s.captionRows=[];s.captionExtra=[];s.captionGrouping=null;s.captionJump=null;s.laneTap=null;s.captionRowMap=new Map();s.captionSource=null;s.captionActive=null;s.laneProgrammaticTop=null;s.captionStamp=null;s.captionClock=null;s.captionObservedAt=null;
+    s.captionRows=[];s.captionExtra=[];s.captionGrouping=null;s.captionJump=null;s.laneTap=null;s.captionRowMap=new Map();s.captionSource=null;s.captionSize=null;s.captionActive=null;s.laneProgrammaticTop=null;s.captionStamp=null;s.captionClock=null;s.captionObservedAt=null;
     if(s.laneNext){s.laneNext.hidden=true;s.laneNext.textContent='';}
     if(s.laneEmpty)s.laneEmpty.hidden=false;
     if(s.laneScroll)s.laneScroll.scrollTop=0;
@@ -1467,7 +1478,7 @@
     const stamp=cue.t+'|'+cue.text;if(s.captionRowMap?.has(stamp))return false;
     const tail=s.captionRows.at(-1);
     if(tail?.liveOnly&&cue.t>=tail.members.at(-1).t){
-      const groups=readableCues([...tail.members,cue]);
+      const groups=readableCues([...tail.members,cue],paragraphSize);
       if(groups.length===1){
         const g=groups[0];renderCaptionParts(tail,g);
         for(const key of g.stamps)s.captionRowMap.set(key,tail);
@@ -1475,6 +1486,20 @@
       }
     }
     addCaptionRow(s,i,{...cue,liveOnly:true});return true;
+  }
+  // Reflowing chunks must preserve a reader's semantic location, not the
+  // obsolete scrollTop from a different number of paragraphs.
+  function captionReviewAnchor(s){
+    const scroll=s.laneScroll,top=scroll.getBoundingClientRect().top,rows=s.captionRows||[];let lo=0,hi=rows.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].el.getBoundingClientRect().bottom<=top)lo=mid+1;else hi=mid;}
+    const row=rows[lo];if(!row)return null;
+    const part=Math.max(0,row.partEls.findIndex(el=>el.getBoundingClientRect().bottom>top)),index=Math.max(0,row.cueParts.indexOf(part)),el=row.partEls[part]||row.el;
+    return {stamp:row.stamps[index],offset:el.getBoundingClientRect().top-top};
+  }
+  function restoreCaptionReview(s,anchor){
+    const row=anchor&&s.captionRowMap.get(anchor.stamp);if(!row)return false;
+    const part=row.cueParts[row.stamps.indexOf(anchor.stamp)]??0,el=row.partEls[part]||row.el,scroll=s.laneScroll;
+    scroll.scrollTop+=el.getBoundingClientRect().top-scroll.getBoundingClientRect().top-anchor.offset;s.laneProgrammaticTop=scroll.scrollTop;return true;
   }
   function renderAnchor(){
     if(!captionOpen)return;
@@ -1496,8 +1521,8 @@
       const view=captionView(s),scroll=s.laneScroll;
       put(s.anchorPreview,s.captionState==='loading'?'Loading…':s.captionState==='live'?'Live CC':s.captionState==='unavailable'?'Unavailable':s.captionState==='partial'?'Partial transcript':s.captionState==='full'?'Transcript · '+clock(view.time):'Waiting for captions');
       const follow=s.laneFollow,oldTop=scroll.scrollTop;
-      let changed=false;
-      if(s.captionSource!==s.cues){const source=s.cues||[],extra=s.captionExtra||[];for(const row of s.captionRows)row.el.remove();s.captionRows=[];s.captionRowMap=new Map();s.captionActive=null;s.captionSource=s.cues;const lo=source[0]?.t??Infinity,hi=source.at(-1)?.t??-Infinity;const groups=readableCues(source);s.captionGrouping=captionChunkStats(groups);for(const cue of groups)addCaptionRow(s,i,cue);for(const cue of [...extra].sort((a,b)=>a.t-b.t))if(cue.t<lo||cue.t>hi)addLiveCaption(s,i,cue);trace('caption.grouping',{slot:i+1,rawCues:source.length,...s.captionGrouping});changed=true;}
+      let changed=false;const sizeChanged=s.captionSize!==paragraphSize,review=sizeChanged&&!follow?captionReviewAnchor(s):null;
+      if(s.captionSource!==s.cues||sizeChanged){const source=s.cues||[],extra=s.captionExtra||[];for(const row of s.captionRows)row.el.remove();s.captionRows=[];s.captionRowMap=new Map();s.captionActive=null;s.captionSize=paragraphSize;s.captionSource=s.cues;const lo=source[0]?.t??Infinity,hi=source.at(-1)?.t??-Infinity;const groups=readableCues(source,paragraphSize);s.captionGrouping={...captionChunkStats(groups),limit:paragraphSize};for(const cue of groups)addCaptionRow(s,i,cue);for(const cue of [...extra].sort((a,b)=>a.t-b.t))if(cue.t<lo||cue.t>hi)addLiveCaption(s,i,cue);trace('caption.grouping',{slot:i+1,rawCues:source.length,...s.captionGrouping});changed=true;}
       if(s.captionState!=='full'&&view.cue&&view.now&&addLiveCaption(s,i,view.cue)){(s.captionExtra??=[]).push(view.cue);changed=true;}
       const stamp=view.cue&&view.now?view.cue.t+'|'+view.now:null;
       const target=s.pending?.method==='seekTo'?s.pending.args[0]:null;
@@ -1507,7 +1532,7 @@
       const rowChanged=active!==s.captionActive;if(rowChanged){paintCaptionCursor(s.captionActive,NaN);s.captionActive?.el.classList.remove('mv-current');s.captionActive=active||null;active?.el.classList.add('mv-current');}
       const cursorChanged=paintCaptionCursor(active,requested?target:view.time);
       s.captionStamp=stamp;s.laneEmpty.hidden=s.captionRows.length>0;put(s.laneEmpty,view.info||'Waiting for captions…');s.laneNext.hidden=true;
-      if(follow&&active){if(rowChanged)focusCue(s,active);else if(cursorChanged||changed)keepCaptionCursorVisible(s,active);}else if(changed&&!follow){scroll.scrollTop=oldTop;s.laneProgrammaticTop=scroll.scrollTop;}
+      if(follow&&active){if(rowChanged)focusCue(s,active);else if(cursorChanged||changed)keepCaptionCursorVisible(s,active);}else if(changed&&!follow&&!restoreCaptionReview(s,review)){scroll.scrollTop=oldTop;s.laneProgrammaticTop=scroll.scrollTop;}
       s.laneLive.hidden=s.laneFollow;s.laneLabel.classList.toggle('mv-review',!s.laneFollow);
     }
     anchorRefresh.disabled=captionFocus<0?!slots.some(s=>s.id&&!s.captionRequest):!slots[captionFocus]?.id||!!slots[captionFocus].captionRequest;
@@ -2173,7 +2198,7 @@
     }catch(e){selfTest.status=t.cancelled||document.hidden?'interrupted':'error';selfTest.error=String(e?.message||e);}
     finally{clearTimeout(watchdog);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);t.stage='cleanup';stopAll();selfTest.final=snap();for(const m of t.media){m.el.removeAttribute('src');m.el.load();m.el.remove();}for(const url of t.urls)URL.revokeObjectURL(url);if(t.ctx&&t.ctx.state!=='closed')void t.ctx.close().catch(()=>{});mode(t.originalType||'auto');selfTest.endedAt=new Date().toISOString();selfTest.summary=selfTest.cases.map(c=>({name:c.name,status:c.status,reason:c.reason??c.error??null,sessionAccepted:c.sessionAccepted??null,windows:c.windows.map(w=>({label:w.label,allAdvanced:w.allAdvanced,clocks:w.clocks,signal:w.signal??null})),findings:c.findings??null}));selfTest.cleanup={mediaRemoved:t.media.every(m=>!m.el.isConnected),restoredSession:testSession(),gridLeftPaused:true};testActive=null;lab.remove();grid.hidden=false;inspector.inert=localInspectorInert;anchor.inert=localAnchorInert;for(const s of slots)if(s.captionLane)s.captionLane.inert=false;guardedButtons.forEach(b=>b.disabled=false);refreshUI();refreshControls();paintSession();saveTest();const counts={};for(const c of selfTest.cases)counts[c.status]=(counts[c.status]||0)+1;selfTest.counts=counts;saveTest();note('Self Test '+selfTest.status+' · '+Object.entries(counts).map(([k,v])=>v+' '+k).join(' · ')+' · copy Report');}
   }
-  function buildReport(){return {selfTest,schema:'ai_pill_os.multiview_report.v1',version:VERSION,exportedAt:new Date().toISOString(),mode:isWorkspace?'workspace':'collector',origin:location.origin,runId:RUN,environment:{ua:navigator.userAgent,visibility:document.visibilityState,focused:document.hasFocus(),online:navigator.onLine,touchPoints:navigator.maxTouchPoints,pageAPI:typeof window.YT?.Player},audioSession:sessionInfo(),audioPolicy:singleAudio?'single':'independent',pendingOperations:{audio:audioOperation?{number:audioOperation.number,slot:slots.indexOf(audioOperation.target)+1,muted:audioOperation.muted}:null,transport:slots.filter(s=>s.pending).map(s=>({slot:slots.indexOf(s)+1,number:s.pending.number,kind:s.pending.kind,args:s.pending.args,ageMs:Math.round(performance.now()-s.pending.started)}))},frameProbe:slots.filter(s=>s.id).map(s=>({slot:slots.indexOf(s)+1,last:s.frameEvidence||null,sessionConfiguration:s.frameSessionResult||null})),geometry:geometry(),canvas:{enabled:canvas.enabled,float:canvas.float,alpha:canvas.alpha,controls:canvas.controls,selected:selectedObject,order:canvas.order,background:!!wallpaper,captionRect:rect(anchor),tiles:canvas.tiles,lanes:canvas.lanes,nativeSlot},recentProgress:recentProgress(),slots:sample(),captions:{open:captionOpen,focus:captionFocus<0?'all':captionFocus+1,slots:slots.filter(s=>s.id).map(s=>({slot:slots.indexOf(s)+1,state:s.captionState??null,cues:s.cues?.length||0,grouping:s.captionGrouping||null,displayRows:s.captionRows?.length||0,language:s.captionLanguage??null,attempts:s.captionAttempts||[],liveAvailable:!!s.liveCue,lastVolume:s.lastVolume||null}))},lastCommand,journal,priorRuns,retention:{...LIMITS,scope:'same tab and origin; sessionStorage survives refresh, not guaranteed across tab close',storageError},limitations:['Player values are IFrame API observations. Optional frame probe separately reports native media/gesture evidence when the userscript manager permits frame injection; absence means unknown.','Temporal association is not proof of cause; unknown values are null.','Video IDs and user agent are included; no page contents, full URLs, cookies or credentials. Review before sharing.']};}
+  function buildReport(){return {selfTest,schema:'ai_pill_os.multiview_report.v1',version:VERSION,exportedAt:new Date().toISOString(),mode:isWorkspace?'workspace':'collector',origin:location.origin,runId:RUN,environment:{ua:navigator.userAgent,visibility:document.visibilityState,focused:document.hasFocus(),online:navigator.onLine,touchPoints:navigator.maxTouchPoints,pageAPI:typeof window.YT?.Player},audioSession:sessionInfo(),audioPolicy:singleAudio?'single':'independent',pendingOperations:{audio:audioOperation?{number:audioOperation.number,slot:slots.indexOf(audioOperation.target)+1,muted:audioOperation.muted}:null,transport:slots.filter(s=>s.pending).map(s=>({slot:slots.indexOf(s)+1,number:s.pending.number,kind:s.pending.kind,args:s.pending.args,ageMs:Math.round(performance.now()-s.pending.started)}))},frameProbe:slots.filter(s=>s.id).map(s=>({slot:slots.indexOf(s)+1,last:s.frameEvidence||null,sessionConfiguration:s.frameSessionResult||null})),geometry:geometry(),canvas:{enabled:canvas.enabled,float:canvas.float,alpha:canvas.alpha,controls:canvas.controls,selected:selectedObject,order:canvas.order,background:!!wallpaper,captionRect:rect(anchor),tiles:canvas.tiles,lanes:canvas.lanes,nativeSlot},recentProgress:recentProgress(),slots:sample(),captions:{open:captionOpen,paragraphSize,policy:captionChunkPolicy(paragraphSize),focus:captionFocus<0?'all':captionFocus+1,slots:slots.filter(s=>s.id).map(s=>({slot:slots.indexOf(s)+1,state:s.captionState??null,cues:s.cues?.length||0,grouping:s.captionGrouping||null,displayRows:s.captionRows?.length||0,language:s.captionLanguage??null,attempts:s.captionAttempts||[],liveAvailable:!!s.liveCue,lastVolume:s.lastVolume||null}))},lastCommand,journal,priorRuns,retention:{...LIMITS,scope:'same tab and origin; sessionStorage survives refresh, not guaranteed across tab close',storageError},limitations:['Player values are IFrame API observations. Optional frame probe separately reports native media/gesture evidence when the userscript manager permits frame injection; absence means unknown.','Temporal association is not proof of cause; unknown values are null.','Video IDs and user agent are included; no page contents, full URLs, cookies or credentials. Review before sharing.']};}
   $('report').onclick=async()=>{if(copying)return;copying=true;const button=$('report');button.disabled=true;trace('copy.request');checkpoint();const report=JSON.stringify(buildReport(),null,2);
     try{await navigator.clipboard.writeText(report);trace('copy.success',{characters:report.length});button.textContent='Copied';const t=$('copy');if(t)t.hidden=true;setTimeout(()=>{button.textContent='Report';},1800);}
     catch(e){trace('copy.error',{error:String(e?.message||e).slice(0,180),characters:report.length});let t=$('copy');if(!t){t=node('textarea',{id:'aios-mv-copy','aria-label':'Diagnostic report — select and copy'});t.readOnly=true;t.style.cssText='width:100%;min-height:110px;font:16px monospace';$('hint').after(t);}t.hidden=false;t.value=report;t.focus();t.select();t.setSelectionRange(0,t.value.length);note('Not copied — select and copy report manually');}
