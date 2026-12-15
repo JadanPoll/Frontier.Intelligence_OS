@@ -192,6 +192,16 @@ The initial high-priority surfaces are the existing AssistiveTouch screenshot ge
 
 ## Personal interfaces: a collection of site-specific userscripts
 
+### YouTube Multiview (v0.1.0)
+
+[Install / update](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js) · [Source](YouTube-Multiview.user.js)
+
+Explore breadth rather than merely accelerating a single video. On YouTube tap the ▦ pill, then Browse and tap a video link or paste a URL into a slot. Up to four independent players; tap ♪ to focus audio, use native seek/pause controls, change speed or expand a tile. Closing or browsing pauses the grid; reopening retains the player instances, and reload remembers IDs only. No backend. Reference: [PodQuad](https://github.com/DavidFliesen/podquad), independent implementation using the [official IFrame API](https://developers.google.com/youtube/iframe_api_reference).
+
+First real acceptance on iPad: select four embeddable videos, play each, verify all four timestamps advance, switch audio focus and inspect whether other streams continue, enlarge/restore, replace one slot, then close/reopen. Report copies observed player state, time, mute state and errors; no target-device validation yet. Safari may require direct taps or limit concurrent playback, and individual videos may prohibit embedding. Compare useful discoveries per minute against single-stream 2×, not aggregate playback time. Captions are requested, not guaranteed.
+
+
+
 A major component of AI Pill OS is **not** the universal AI pill. It is a collection of specialized Tampermonkey/Userscripts interfaces for the websites the human repeatedly uses. A website is a source of capabilities and information; its stock interface need not be the best way to access them.
 
 Design around the actual distribution of recurring activities: remove low-value features and distractions, increase useful information density, eliminate repeated navigation, expose missing operations at their point of use, and repair recurring friction. Use ordinary deterministic code for familiar interactions. AI is often most useful at **design time**, producing and revising these interfaces, rather than at runtime.
