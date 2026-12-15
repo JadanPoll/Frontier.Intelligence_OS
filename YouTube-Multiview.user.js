@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.10
+// @version      0.2.11
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -17,15 +17,15 @@
    Uses official YouTube IFrame API; no stream extraction. */
 (() => {
   'use strict';
-  const VERSION='0.2.10', KEY='aios.youtube.multiview.v1';
-  // Passive, optional frame-side evidence. Never inject the interface into embeds.
-  // No interception, playback changes, or cross-origin DOM access by the parent.
+  const VERSION='0.2.11', KEY='aios.youtube.multiview.v1';
+  // Optional frame-side evidence and document-local AudioSession configuration.
+  // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
   if(window.top!==window.self){
     if(window.parent!==window.top||!['www.youtube.com','m.youtube.com'].includes(location.hostname)||!location.pathname.startsWith('/embed/')||new URLSearchParams(location.search).get('origin')!=='https://example.com')return;
     try{if(new URL(document.referrer).origin!=='https://example.com')return;}catch{return;}
     const key=location.pathname.split('/')[2];if(!/^[\w-]{11}$/.test(key||''))return;
-    let media=null,seq=0;
+    let media=null,seq=0,frameSessionBefore=null,frameSessionOwned=false;
     function evidence(){const v=media||document.querySelector('video');let a=null;try{a=navigator.audioSession;}catch{}return {sessionType:a?.type??null,sessionState:a?.state??null,paused:v?.paused??null,muted:v?.muted??null,time:Number.isFinite(v?.currentTime)?Math.round(v.currentTime*1000)/1000:null,seeking:v?.seeking??null,readyState:v?.readyState??null,volume:v?.volume??null,visibility:document.visibilityState,activation:navigator.userActivation?.isActive??null};}
     function send(kind,detail={}){window.parent.postMessage({channel:FRAME_CHANNEL,version:VERSION,id:key,seq:++seq,kind,at:Date.now(),...evidence(),...detail},'https://example.com');}
     const events=['play','playing','pause','seeking','seeked','waiting','volumechange','ended','error'];
@@ -34,6 +34,17 @@
     function classify(t){if(!t?.closest)return 'other';if(t.closest('.ytp-progress-bar,.ytp-progress-bar-container,.ytp-scrubber-container'))return 'seek';if(t.closest('.ytp-mute-button,.ytp-volume-panel'))return 'audio';if(t.closest('.ytp-play-button,.ytp-large-play-button'))return 'transport';if(t.closest('.ytp-chrome-bottom,.ytp-chrome-top,.ytp-settings-menu'))return 'controls';if(t.closest('video,.html5-video-container,.html5-video-player'))return 'surface';return 'other';}
     for(const k of ['pointerdown','pointerup','pointercancel','click'])document.addEventListener(k,e=>{if(e.isTrusted)send('gesture.'+k,{target:classify(e.target),pointerType:e.pointerType||null});},true);
     try{navigator.audioSession?.addEventListener('statechange',()=>send('session.change'));}catch{}
+    window.addEventListener('message',e=>{
+      if(e.origin!=='https://example.com'||e.source!==window.parent)return;
+      const v=e.data;if(!v||v.channel!==FRAME_CHANNEL||v.version!==VERSION||v.id!==key||v.kind!=='session.configure'||typeof v.ambient!=='boolean')return;
+      let error=null;
+      try{const a=navigator.audioSession;if(!a)error='unsupported';else if(v.ambient){
+        if(a.type!=='ambient'){if(!frameSessionOwned)frameSessionBefore=a.type;a.type='ambient';frameSessionOwned=a.type==='ambient';}
+        if(a.type!=='ambient')error='ambient not accepted';
+      }else{if(frameSessionOwned&&a.type==='ambient')a.type=frameSessionBefore||'auto';frameSessionOwned=false;frameSessionBefore=null;}}
+      catch(err){error=String(err?.message||err).slice(0,200);}
+      send('session.configured',{requestedAmbient:v.ambient,error,owned:frameSessionOwned});
+    });
     send('hello');bind();
     // Poll only while attached, once per second; avoid scanning YouTube on every DOM mutation.
     let last='';const pulse=setInterval(()=>{bind();const v=evidence(),sig=JSON.stringify([v.sessionType,v.sessionState,v.paused,v.muted,v.seeking]);if(sig!==last){last=sig;send('state');}},1000);
@@ -138,6 +149,11 @@
       }
     }catch(e){sessionError=String(e?.message||e);}
     observeSession(reason);
+    for(const s of slots)if(s.frameEvidence)configureFrameSession(s,reason);
+  }
+  function configureFrameSession(s,reason){
+    if(!s.frame?.contentWindow||!s.id)return;
+    try{s.frame.contentWindow.postMessage({channel:FRAME_CHANNEL,version:VERSION,id:s.id,kind:'session.configure',ambient:mixRequested},'https://www.youtube.com');trace('frame.session.request',{slot:slots.indexOf(s)+1,token:s.token,ambient:mixRequested,reason});}catch(e){trace('frame.session.error',{slot:slots.indexOf(s)+1,error:String(e?.name||e)});}
   }
   function initSession(){
     if(!isWorkspace)return;
@@ -303,7 +319,7 @@
     s.play.classList.toggle('mv-pending',!!s.pending);s.seek.classList.toggle('mv-pending',s.pending?.kind==='seek');
     const preview=s.dragging?s.preview:s.pending?.kind==='seek'?s.pending.args[0]:time;paintSeek(s,preview,duration);
   }
-  function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note('Playback change not confirmed — use native controls or see Report');}
+  function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note(outcome==='audio-restoration-unconfirmed'?'Playback started; audio restoration not confirmed — see Report':outcome.startsWith('peer-interrupted')?'Browser interrupted another video — see Report':'Playback change not confirmed — use native controls or see Report');}
   function transportAction(s,kind,method,args=[]){
     if(!s.ready||s.pending||audioOperation||handoffOperation)return;
     const op={number:++operationSequence,target:s,token:s.token,videoId:s.id,kind,method,args,before:sample(),started:performance.now()};s.pending=op;
@@ -311,23 +327,37 @@
     trace('transport.intent',{operation:op.number,slot,token:s.token,kind,method,args,before:op.before,session:sessionInfo()});renderTransport(s);
     function dispatch(){
       if(!validOperation(op)||s.pending!==op){finishTransport(s,op,'cancelled');return;}
-      if(handoffOperation===op){handoffOperation=null;refreshControls();}
-      op.dispatchedAt=performance.now();call(s,method,...args);
+      if(handoffOperation===op&&!op.silentResume){handoffOperation=null;refreshControls();}
+      op.dispatchedAt=performance.now();op.startTime=call(s,'getCurrentTime');call(s,method,...args);
       waitObserved(()=>{
         if(!validOperation(op)||s.pending!==op)return true;
         const state=call(s,'getPlayerState'),t=call(s,'getCurrentTime');
-        if(method==='playVideo')return state===1;
+        if(method==='playVideo')return state===1&&(!op.silentResume||(Number.isFinite(t)&&Number.isFinite(op.startTime)&&t-op.startTime>.15));
         if(method==='pauseVideo')return state===2||state===0;
         if(method==='seekTo'){const d=call(s,'getDuration'),expected=Math.min(args[0],Number.isFinite(d)?d:args[0]);return performance.now()-op.dispatchedAt>=100&&Number.isFinite(t)&&Math.abs(t-expected)<2.5&&state!==3&&(initial?.state===2?state===2:initial?.state===1?state===1||state===0:[1,2,0].includes(state));}
         return false;
-      },ok=>finishTransport(s,op,validOperation(op)?ok?'confirmed':'timeout':'cancelled'),method==='seekTo'?6500:4500);
+      },ok=>{if(!validOperation(op)||s.pending!==op){finishTransport(s,op,'cancelled');return;}if(!ok){finishTransport(s,op,'timeout');return;}if(!op.silentResume){finishTransport(s,op,'confirmed');return;}
+        const current=sample(),lost=op.peers.filter(p=>!current.some(x=>x.slot===p.slot&&x.token===p.token&&[1,3].includes(x.state)));
+        trace('transport.silent-admitted',{operation:op.number,streams:current,lostPeers:lost.map(x=>x.slot)});
+        if(lost.length){finishTransport(s,op,'peer-interrupted-before-restore');return;}
+        call(s,'unMute');waitObserved(()=>!validOperation(op)||s.pending!==op||call(s,'isMuted')===false,restored=>{
+          if(!validOperation(op)||s.pending!==op)return;
+          setTimeout(()=>{if(!validOperation(op)||s.pending!==op)return;const after=sample();const target=after.find(x=>x.slot===slot);const peerLost=op.peers.some(p=>!after.some(x=>x.slot===p.slot&&x.token===p.token&&[1,3].includes(x.state)));const success=restored&&target?.muted===false&&target.state===1&&!peerLost;finishTransport(s,op,success?'confirmed':peerLost?'peer-interrupted-on-restore':'audio-restoration-unconfirmed');},650);
+        },1800);
+      },method==='seekTo'?6500:4500);
     }
-    // Native controls may have created multiple audible sources. On an explicit
-    // play of an audible player, resolve competing audio first in focus mode.
-    // Seeking is never an audio-ownership operation.
-    if(singleAudio&&method==='playVideo'&&call(s,'isMuted')===false){
-      const other=activeStreams().filter(x=>x!==s&&call(x,'isMuted')!==true);
-      if(other.length){handoffOperation=op;refreshControls();other.forEach(x=>call(x,'mute'));waitObserved(()=>!validOperation(op)||s.pending!==op||activeStreams().filter(x=>x!==s).every(x=>call(x,'isMuted')===true),ok=>ok?dispatch():finishTransport(s,op,'mute-handoff-timeout'));return;}
+    // Bounded, explicit mute-first admission when a peer is already moving.
+    // Preserve the direct play path for a lone player. No automatic retries.
+    if(method==='playVideo'&&call(s,'isMuted')===false){
+      op.peers=op.before.filter(x=>x.slot!==slot&&x.ready&&[1,3].includes(x.state));
+      const others=singleAudio?activeStreams().filter(x=>x!==s&&call(x,'isMuted')!==true):[];
+      op.silentResume=op.peers.length>0;
+      if(op.silentResume||others.length){
+        handoffOperation=op;refreshControls();const toMute=op.silentResume?[...others,s]:others;
+        toMute.forEach(x=>call(x,'mute'));
+        trace('transport.admission-policy',{operation:op.number,silentResume:op.silentResume,mutedSlots:toMute.map(x=>slots.indexOf(x)+1),peers:op.peers.map(x=>x.slot)});
+        waitObserved(()=>!validOperation(op)||s.pending!==op||toMute.every(x=>call(x,'isMuted')===true),ok=>ok?dispatch():finishTransport(s,op,'mute-handoff-timeout'));return;
+      }
     }
     dispatch();
   }
@@ -349,7 +379,7 @@
     row.append(s.play,s.seek,s.clock);return row;
   }
   function pauseAll(){slots.forEach(s=>{if(s.ready){if(s.pending)finishTransport(s,s.pending,'cancelled');call(s,'pauseVideo');}});}
-  function destroy(s){if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallSlots.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;if(s.pending)finishTransport(s,s.pending,'cancelled');s.token++;s.ready=false;if(audioOperation?.target===s)finishAudio(audioOperation,'cancelled');s.frame=null;s.frameEvidence=null;s.audioMode=null;s.cancelSeek?.();renderAudio(s);renderTransport(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
+  function destroy(s){if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallSlots.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;if(s.pending)finishTransport(s,s.pending,'cancelled');s.token++;s.ready=false;if(audioOperation?.target===s)finishAudio(audioOperation,'cancelled');s.frame=null;s.frameEvidence=null;s.frameSessionResult=null;s.audioMode=null;s.cancelSeek?.();renderAudio(s);renderTransport(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
   function clear(i){const s=slots[i];destroy(s);s.id=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
   async function load(i,id){
     const s=slots[i];destroy(s);s.id=id;s.input.value='https://youtu.be/'+id;s.editor.hidden=true;s.options.hidden=true;persist();if(!isWorkspace){status(s,'Collected');const img=node('img',{src:'https://i.ytimg.com/vi/'+id+'/hqdefault.jpg',alt:'Selected video thumbnail'});img.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0';s.screen.append(img);return;}status(s,'Loading player…');const token=s.token;trace('player.load',{slot:i+1,id,token,session:sessionInfo()});
@@ -361,7 +391,7 @@
       frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
       frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';
       frame.src='https://www.youtube.com/embed/'+id+'?enablejsapi=1&playsinline=1&controls=1&autoplay=0&cc_load_policy=1&origin='+encodeURIComponent(location.origin);
-      frame.addEventListener('load',()=>{if(token===s.token)trace('iframe.load',{slot:i+1,token,rect:rect(frame)});});s.screen.append(frame);
+      frame.addEventListener('load',()=>{if(token===s.token){trace('iframe.load',{slot:i+1,token,rect:rect(frame)});configureFrameSession(s,'iframe load');}});s.screen.append(frame);
       const YT=await api();if(token!==s.token)return;
       s.player=new YT.Player(frame.id,{events:{
         onReady:e=>{if(token!==s.token)return;s.player=e.target;s.ready=true;trace('player.ready',{slot:i+1,token,streams:sample(),session:sessionInfo()});call(s,'mute');renderAudio(s);renderTransport(s);status(s,'Ready — tap play');const title=call(s,'getVideoData')?.title;if(title){s.videoTitle=title;s.title.textContent=title;}},
@@ -480,8 +510,9 @@
     const warm=focused?[]:Array.from({length:4},(_,i)=>newMedia('warm-'+(i+1),'audio',au));
     const split=focused?[]:[newMedia('separate-audio-A','audio',su),newMedia('separate-audio-B','audio',su)];
     const methods=['after-pause','zero-after-pause','before-pause','all-before-pause','single-focus'];
-    const prepared=new Map(focused?methods.map((method,i)=>[method,[newMedia('native-'+(i+1)+'A','video',vu),newMedia('native-'+(i+1)+'B','video',vu)]]):[]);
+    const prepared=new Map(methods.map((method,i)=>[method,[newMedia('native-'+(i+1)+'A','video',vu),newMedia('native-'+(i+1)+'B','video',vu)]]));
     const primeResults={};
+    for(const [method,ms] of prepared){for(const m of ms){setAudio(m,false);setAudio(m,true);}evt('gesture.mute-prime',{method,session:testSession()});}
     // Start the fresh audible pair during the initiating click, before warming
     // any auxiliary audio. This directly tests the initial-concurrency observation.
     // Subsequent play() calls use real APIs; gesture-policy blocks are evidence.
@@ -490,7 +521,7 @@
     let watchdog=setTimeout(()=>stopMediaTest('suite time limit'),full?180000:75000);
     const onHidden=()=>{if(document.hidden)stopMediaTest('page hidden');};const onLeave=()=>stopMediaTest('pagehide');document.addEventListener('visibilitychange',onHidden);window.addEventListener('pagehide',onLeave);
     try{
-      selfTest.priming=await Promise.all(priming);selfTest.contextResume=contextResume?await contextResume:null;selfTest.isolation={gesturePrimed:focused,webAudioContextCreated:!!t.ctx,trialElementsPreviouslyRouted:false};saveTest();assertRunning();
+      selfTest.priming=await Promise.all(priming);selfTest.contextResume=contextResume?await contextResume:null;selfTest.isolation={gesturePrimed:focused,webAudioContextCreated:!!t.ctx,trialElementsPreviouslyRouted:false,trialMuteTransitionsDuringGesture:true};saveTest();assertRunning();
       selfTest.gridAfterPause=sample();if(selfTest.gridAfterPause.some(v=>v.id&&(v.state===1||v.state===3||!v.ready))){selfTest.isolationWarning='One or more YouTube embeds still playing or unavailable to the API. Local case outcomes may be contaminated.';}
       if(!focused){
       await runCase('Fresh audible startup → pause/resume',async c=>{c.requestedSession='ambient';c.sessionAccepted=initialAmbient;c.requests=[...selfTest.priming];c.gridAtStart=initialGrid;c.windows.push(await windowSample('fresh initial audible pair',pair));pause(pair[1]);c.windows.push(await windowSample('B paused; A continues',[pair[0]]));c.requests.push(await requestPlay(pair[1]));c.windows.push(await windowSample('B resumes',pair));verdict(c,c.windows,c.requests);if(initialGrid.some(v=>v.id&&(v.state===1||v.state===3||!v.ready))){c.isolation='Existing iframe pause was not confirmed before startup; initial comparison may be contaminated.';}});
@@ -599,7 +630,7 @@
     }catch(e){selfTest.status=t.cancelled||document.hidden?'interrupted':'error';selfTest.error=String(e?.message||e);}
     finally{clearTimeout(watchdog);document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);t.stage='cleanup';stopAll();selfTest.final=snap();for(const m of t.media){m.el.removeAttribute('src');m.el.load();m.el.remove();}for(const url of t.urls)URL.revokeObjectURL(url);if(t.ctx&&t.ctx.state!=='closed')void t.ctx.close().catch(()=>{});mode(t.originalType||'auto');selfTest.endedAt=new Date().toISOString();selfTest.summary=selfTest.cases.map(c=>({name:c.name,status:c.status,reason:c.reason??c.error??null,sessionAccepted:c.sessionAccepted??null,windows:c.windows.map(w=>({label:w.label,allAdvanced:w.allAdvanced,clocks:w.clocks,signal:w.signal??null})),findings:c.findings??null}));selfTest.cleanup={mediaRemoved:t.media.every(m=>!m.el.isConnected),restoredSession:testSession(),gridLeftPaused:true};testActive=null;lab.remove();grid.hidden=false;guardedButtons.forEach(b=>b.disabled=false);refreshUI();refreshControls();paintSession();saveTest();const counts={};for(const c of selfTest.cases)counts[c.status]=(counts[c.status]||0)+1;selfTest.counts=counts;saveTest();note('Self Test '+selfTest.status+' · '+Object.entries(counts).map(([k,v])=>v+' '+k).join(' · ')+' · copy Report');}
   }
-  function buildReport(){return {selfTest,schema:'ai_pill_os.multiview_report.v1',version:VERSION,exportedAt:new Date().toISOString(),mode:isWorkspace?'workspace':'collector',origin:location.origin,runId:RUN,environment:{ua:navigator.userAgent,visibility:document.visibilityState,focused:document.hasFocus(),online:navigator.onLine,touchPoints:navigator.maxTouchPoints,pageAPI:typeof window.YT?.Player},audioSession:sessionInfo(),audioPolicy:singleAudio?'single':'independent',pendingOperations:{audio:audioOperation?{number:audioOperation.number,slot:slots.indexOf(audioOperation.target)+1,muted:audioOperation.muted}:null,transport:slots.filter(s=>s.pending).map(s=>({slot:slots.indexOf(s)+1,number:s.pending.number,kind:s.pending.kind,args:s.pending.args,ageMs:Math.round(performance.now()-s.pending.started)}))},frameProbe:slots.filter(s=>s.id).map(s=>({slot:slots.indexOf(s)+1,last:s.frameEvidence||null})),geometry:geometry(),recentProgress:recentProgress(),slots:sample(),lastCommand,journal,priorRuns,retention:{...LIMITS,scope:'same tab and origin; sessionStorage survives refresh, not guaranteed across tab close',storageError},limitations:['Player values are IFrame API observations. Optional frame probe separately reports native media/gesture evidence when the userscript manager permits frame injection; absence means unknown.','Temporal association is not proof of cause; unknown values are null.','Video IDs and user agent are included; no page contents, full URLs, cookies or credentials. Review before sharing.']};}
+  function buildReport(){return {selfTest,schema:'ai_pill_os.multiview_report.v1',version:VERSION,exportedAt:new Date().toISOString(),mode:isWorkspace?'workspace':'collector',origin:location.origin,runId:RUN,environment:{ua:navigator.userAgent,visibility:document.visibilityState,focused:document.hasFocus(),online:navigator.onLine,touchPoints:navigator.maxTouchPoints,pageAPI:typeof window.YT?.Player},audioSession:sessionInfo(),audioPolicy:singleAudio?'single':'independent',pendingOperations:{audio:audioOperation?{number:audioOperation.number,slot:slots.indexOf(audioOperation.target)+1,muted:audioOperation.muted}:null,transport:slots.filter(s=>s.pending).map(s=>({slot:slots.indexOf(s)+1,number:s.pending.number,kind:s.pending.kind,args:s.pending.args,ageMs:Math.round(performance.now()-s.pending.started)}))},frameProbe:slots.filter(s=>s.id).map(s=>({slot:slots.indexOf(s)+1,last:s.frameEvidence||null,sessionConfiguration:s.frameSessionResult||null})),geometry:geometry(),recentProgress:recentProgress(),slots:sample(),lastCommand,journal,priorRuns,retention:{...LIMITS,scope:'same tab and origin; sessionStorage survives refresh, not guaranteed across tab close',storageError},limitations:['Player values are IFrame API observations. Optional frame probe separately reports native media/gesture evidence when the userscript manager permits frame injection; absence means unknown.','Temporal association is not proof of cause; unknown values are null.','Video IDs and user agent are included; no page contents, full URLs, cookies or credentials. Review before sharing.']};}
   $('report').onclick=async()=>{if(copying)return;copying=true;const button=$('report');button.disabled=true;trace('copy.request');checkpoint();const report=JSON.stringify(buildReport(),null,2);
     try{await navigator.clipboard.writeText(report);trace('copy.success',{characters:report.length});button.textContent='Copied';const t=$('copy');if(t)t.hidden=true;setTimeout(()=>{button.textContent='Report';},1800);}
     catch(e){trace('copy.error',{error:String(e?.message||e).slice(0,180),characters:report.length});let t=$('copy');if(!t){t=node('textarea',{id:'aios-mv-copy','aria-label':'Diagnostic report — select and copy'});t.readOnly=true;t.style.cssText='width:100%;min-height:110px;font:16px monospace';$('hint').after(t);}t.hidden=false;t.value=report;t.focus();t.select();t.setSelectionRange(0,t.value.length);note('Not copied — select and copy report manually');}
@@ -608,10 +639,10 @@
   // Parent-side controls plus strictly origin/source-checked frame evidence.
   if(isWorkspace)window.addEventListener('message',e=>{
     if(!['https://www.youtube.com','https://m.youtube.com'].includes(e.origin))return;
-    const v=e.data;if(!v||v.channel!==FRAME_CHANNEL||v.version!==VERSION||typeof v.kind!=='string'||!/^(hello|state|media\.[a-z]+|gesture\.[a-z]+|session\.change)$/.test(v.kind))return;
+    const v=e.data;if(!v||v.channel!==FRAME_CHANNEL||v.version!==VERSION||typeof v.kind!=='string'||!/^(hello|state|media\.[a-z]+|gesture\.[a-z]+|session\.(change|configured))$/.test(v.kind))return;
     const s=slots.find(x=>x.frame?.contentWindow===e.source&&x.id===v.id);if(!s)return;
     const evidence={kind:v.kind,seq:Number.isFinite(v.seq)?v.seq:null,at:Number.isFinite(v.at)?v.at:null,sessionType:typeof v.sessionType==='string'?v.sessionType.slice(0,32):null,sessionState:typeof v.sessionState==='string'?v.sessionState.slice(0,32):null,paused:typeof v.paused==='boolean'?v.paused:null,muted:typeof v.muted==='boolean'?v.muted:null,time:finite(v.time),seeking:typeof v.seeking==='boolean'?v.seeking:null,readyState:finite(v.readyState),volume:finite(v.volume),target:['seek','audio','transport','controls','surface','other'].includes(v.target)?v.target:null,pointerType:['touch','mouse','pen'].includes(v.pointerType)?v.pointerType:null,activation:typeof v.activation==='boolean'?v.activation:null};
-    s.frameEvidence=evidence;trace('frame.'+v.kind,{slot:slots.indexOf(s)+1,token:s.token,evidence,parentSession:sessionInfo(),streams:sample(),lastCommand});
+    s.frameEvidence=evidence;if(v.kind==='session.configured'){s.frameSessionResult={requestedAmbient:v.requestedAmbient===true,effective:evidence.sessionType,error:typeof v.error==='string'?v.error.slice(0,200):null,owned:v.owned===true,at:evidence.at};}trace('frame.'+v.kind,{slot:slots.indexOf(s)+1,token:s.token,evidence,sessionConfiguration:s.frameSessionResult||null,parentSession:sessionInfo(),streams:sample(),lastCommand});if(v.kind==='hello')configureFrameSession(s,'frame hello');
   });
   host.addEventListener('click',e=>{const b=e.target.closest?.('button');if(b)trace('ui.action',{control:b.id||b.getAttribute('aria-label')||b.textContent,slot:slots.findIndex(s=>s.tile?.contains(b))+1,trusted:e.isTrusted});},true);
   for(const kind of ['visibilitychange','freeze','resume'])document.addEventListener(kind,()=>{trace('lifecycle.'+kind,{session:sessionInfo(),streams:sample()});checkpoint();});
