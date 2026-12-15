@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.35
+// @version      0.2.36
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.35', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.36', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -1378,7 +1378,7 @@
   }
   function renderLoop(s){if(!s.loopButton)return;const on=!!s.loop;s.loopButton.classList.toggle('mv-active',on);s.loopButton.setAttribute('aria-pressed',String(on));s.loopButton.title=on?'Loop on — tap to stop repeating':'Loop video';s.loopButton.setAttribute('aria-label',s.loopButton.title);s.loopButton.disabled=!s.id||!!testActive;}
   function queueLoop(s,before){
-    if(!s.loop||testActive||!opened||before===0||!s.ready)return;
+    if(!s.loop||testActive||!opened||![1,3].includes(before)||!s.ready||s.pending?.kind==='loop')return;
     s.loopRequest={id:s.id,token:s.token,at:performance.now()};trace('loop.queued',{slot:slots.indexOf(s)+1,token:s.token});
   }
   function processLoops(){
@@ -1387,7 +1387,7 @@
       const request=s.loopRequest;if(!request)continue;
       s.loopRequest=null;
       if(!s.loop||!s.ready||s.token!==request.token||s.id!==request.id||call(s,'getPlayerState')!==0)continue;
-      if(performance.now()-request.at>15000){trace('loop.expired',{slot:slots.indexOf(s)+1});continue;}
+      if(performance.now()-request.at>15000){trace('loop.expired',{slot:slots.indexOf(s)+1});note('Loop stopped — restart delayed');continue;}
       // Preserve the observed mute state, not the default Play audio intent.
       const muted=call(s,'isMuted');if(typeof muted!=='boolean'){note('Loop stopped — audio state unavailable');continue;}
       trace('loop.restart',{slot:slots.indexOf(s)+1,muted});transportAction(s,'loop','playVideo',[],{wantAudio:!muted});return;
