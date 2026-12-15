@@ -1,0 +1,670 @@
+{
+  "schema": "multiview.research-evidence.v1",
+  "description": "Compact transcription from five original device JSON reports reviewed during consolidation. Not raw report exports. Hashes identify original attachments; raw reports, video IDs, and run identifiers are not published here. Case classifications are produced by the script; interpretation and caveats are in Research.md.",
+  "baseline": {
+    "version": "0.2.12",
+    "commit": "48171fa5c147fc9be3a881fa27268579d55b3ebf",
+    "scriptBlob": "f4ec41649931d7ea80cd40ade95613cba6d2ef8f"
+  },
+  "environment": {
+    "reportedBrowser": "Safari 26.5",
+    "touchPoints": 5,
+    "exactOSBuild": null
+  },
+  "runs": [
+    {
+      "version": "0.2.8",
+      "startedAt": "2026-12-15T05:01:49.106Z",
+      "endedAt": "2026-12-15T05:02:37.312Z",
+      "originalReportSha256": "b754cc3a65d717c31319f003ab3e89492035691c7e691e15e35f490f31939530",
+      "counts": {
+        "blocked": 2,
+        "pass": 3,
+        "fail": 5
+      },
+      "cases": [
+        {
+          "name": "Fresh audible startup → pause/resume",
+          "status": "blocked"
+        },
+        {
+          "name": "Muted concurrency: four videos, pause/resume and seek",
+          "status": "pass"
+        },
+        {
+          "name": "Original category: simultaneous audible video",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient category only",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 1 persistent Pocket audio output",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 4 persistent Pocket audio outputs",
+          "status": "fail"
+        },
+        {
+          "name": "Muted start → unmute vs zero volume",
+          "status": "pass"
+        },
+        {
+          "name": "Split transport: muted videos + independent audio elements",
+          "status": "pass"
+        },
+        {
+          "name": "Persistent Web Audio mixer: local gain vs native mute",
+          "status": "fail"
+        },
+        {
+          "name": "MSE / ManagedMediaSource: can decoded audio reach Web Audio?",
+          "status": "blocked"
+        }
+      ],
+      "interpretation": "Baseline; MSE audible play rejected with NotAllowedError."
+    },
+    {
+      "version": "0.2.9",
+      "startedAt": "2026-12-15T05:06:46.254Z",
+      "endedAt": "2026-12-15T05:07:51.372Z",
+      "originalReportSha256": "00d26280d9e3ccc988bc149997f74d9b59abd337010a584de9729d0ba8d6c4c9",
+      "counts": {
+        "blocked": 1,
+        "pass": 3,
+        "fail": 9
+      },
+      "cases": [
+        {
+          "name": "Fresh audible startup → pause/resume",
+          "status": "blocked"
+        },
+        {
+          "name": "Muted concurrency: four videos, pause/resume and seek",
+          "status": "pass"
+        },
+        {
+          "name": "Original category: simultaneous audible video",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient category only",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 1 persistent Pocket audio output",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 4 persistent Pocket audio outputs",
+          "status": "fail"
+        },
+        {
+          "name": "Muted start → unmute vs zero volume",
+          "status": "pass"
+        },
+        {
+          "name": "Split transport: muted videos + independent audio elements",
+          "status": "pass"
+        },
+        {
+          "name": "Persistent Web Audio mixer: local gain vs native mute",
+          "status": "fail"
+        },
+        {
+          "name": "Follow-up: mute before resume, then restore audio",
+          "status": "fail"
+        },
+        {
+          "name": "Follow-up: zero volume before resume, then restore audio",
+          "status": "fail"
+        },
+        {
+          "name": "Follow-up: sustained native-muted mixer signal",
+          "status": "fail"
+        },
+        {
+          "name": "MSE / ManagedMediaSource: can decoded audio reach Web Audio?",
+          "status": "fail"
+        }
+      ],
+      "interpretation": "Resume trials confounded by reuse of routed media elements; distinct fresh sustained mixer/MSE cases."
+    },
+    {
+      "version": "0.2.10",
+      "startedAt": "2026-12-15T05:15:24.529Z",
+      "endedAt": "2026-12-15T05:16:34.189Z",
+      "originalReportSha256": "20bf4b0f64c73332850a82126f1e52055bc55e0d8760cb221933520058d13e9e",
+      "counts": {
+        "blocked": 6,
+        "pass": 3,
+        "fail": 7
+      },
+      "cases": [
+        {
+          "name": "Fresh audible startup → pause/resume",
+          "status": "blocked"
+        },
+        {
+          "name": "Muted concurrency: four videos, pause/resume and seek",
+          "status": "pass"
+        },
+        {
+          "name": "Original category: simultaneous audible video",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient category only",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 1 persistent Pocket audio output",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 4 persistent Pocket audio outputs",
+          "status": "fail"
+        },
+        {
+          "name": "Muted start → unmute vs zero volume",
+          "status": "pass"
+        },
+        {
+          "name": "Split transport: muted videos + independent audio elements",
+          "status": "pass"
+        },
+        {
+          "name": "Persistent Web Audio mixer: local gain vs native mute",
+          "status": "fail"
+        },
+        {
+          "name": "Isolated: mute target after pause",
+          "status": "blocked"
+        },
+        {
+          "name": "Isolated: zero target volume after pause",
+          "status": "blocked"
+        },
+        {
+          "name": "Isolated: mute target before pause",
+          "status": "blocked"
+        },
+        {
+          "name": "Isolated: mute all before pause, restore after resume",
+          "status": "blocked"
+        },
+        {
+          "name": "Isolated: single audible focus",
+          "status": "blocked"
+        },
+        {
+          "name": "Follow-up: sustained native-muted mixer signal",
+          "status": "fail"
+        },
+        {
+          "name": "MSE / ManagedMediaSource: can decoded audio reach Web Audio?",
+          "status": "fail"
+        }
+      ],
+      "interpretation": "Isolated trials stopped on initial unmute, never reached intended resume."
+    },
+    {
+      "version": "0.2.11",
+      "startedAt": "2026-12-15T05:21:32.680Z",
+      "endedAt": "2026-12-15T05:23:22.487Z",
+      "originalReportSha256": "ce7bc31db08d63e45ec00a093a3051e056017703e6ceca9aef3f4a1fb61b753e",
+      "counts": {
+        "blocked": 1,
+        "pass": 4,
+        "fail": 11
+      },
+      "cases": [
+        {
+          "name": "Fresh audible startup → pause/resume",
+          "status": "blocked"
+        },
+        {
+          "name": "Muted concurrency: four videos, pause/resume and seek",
+          "status": "pass"
+        },
+        {
+          "name": "Original category: simultaneous audible video",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient category only",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 1 persistent Pocket audio output",
+          "status": "fail"
+        },
+        {
+          "name": "Ambient plus 4 persistent Pocket audio outputs",
+          "status": "fail"
+        },
+        {
+          "name": "Muted start → unmute vs zero volume",
+          "status": "pass"
+        },
+        {
+          "name": "Split transport: muted videos + independent audio elements",
+          "status": "pass"
+        },
+        {
+          "name": "Persistent Web Audio mixer: local gain vs native mute",
+          "status": "fail"
+        },
+        {
+          "name": "Isolated: mute target after pause",
+          "status": "fail"
+        },
+        {
+          "name": "Isolated: zero target volume after pause",
+          "status": "fail"
+        },
+        {
+          "name": "Isolated: mute target before pause",
+          "status": "fail"
+        },
+        {
+          "name": "Isolated: mute all before pause, restore after resume",
+          "status": "fail"
+        },
+        {
+          "name": "Isolated: single audible focus",
+          "status": "pass"
+        },
+        {
+          "name": "Follow-up: sustained native-muted mixer signal",
+          "status": "fail"
+        },
+        {
+          "name": "MSE / ManagedMediaSource: can decoded audio reach Web Audio?",
+          "status": "fail"
+        }
+      ],
+      "interpretation": "Gesture-time mute transitions enabled intended trials; see isolated witnesses."
+    },
+    {
+      "version": "0.2.12",
+      "startedAt": "2026-12-15T05:27:54.389Z",
+      "endedAt": "2026-12-15T05:28:09.475Z",
+      "originalReportSha256": "5a7428110eb636ab768401e3ec69c62bea4b51c0caf10f6b8861ce6b2f0db043",
+      "counts": {
+        "pass": 9
+      },
+      "cases": [
+        {
+          "name": "Muted concurrent playback",
+          "status": "pass"
+        },
+        {
+          "name": "Listen to A without stopping peers",
+          "status": "pass"
+        },
+        {
+          "name": "Pause B; A continues",
+          "status": "pass"
+        },
+        {
+          "name": "Resume muted B",
+          "status": "pass"
+        },
+        {
+          "name": "Seek muted B",
+          "status": "pass"
+        },
+        {
+          "name": "Switch audio focus to B",
+          "status": "pass"
+        },
+        {
+          "name": "Pause audible B; peers continue",
+          "status": "pass"
+        },
+        {
+          "name": "Resume audible B via silent admission",
+          "status": "pass"
+        },
+        {
+          "name": "Seek audible B",
+          "status": "pass"
+        }
+      ],
+      "interpretation": "Live YouTube single-focus integration, not local fixtures."
+    }
+  ],
+  "isolatedNativeWitness": {
+    "version": "0.2.11",
+    "fixtureDurationSeconds": 4,
+    "strategies": [
+      {
+        "name": "Isolated: mute target after pause",
+        "independentPauses": 3,
+        "silentResumes": 3,
+        "audioRestorations": 2,
+        "seeksPassed": 1,
+        "seeksAttempted": 2,
+        "overall": "fail"
+      },
+      {
+        "name": "Isolated: zero target volume after pause",
+        "independentPauses": 3,
+        "silentResumes": 3,
+        "audioRestorations": 2,
+        "seeksPassed": 1,
+        "seeksAttempted": 2,
+        "overall": "fail"
+      },
+      {
+        "name": "Isolated: mute target before pause",
+        "independentPauses": 3,
+        "silentResumes": 3,
+        "audioRestorations": 2,
+        "seeksPassed": 1,
+        "seeksAttempted": 2,
+        "overall": "fail"
+      },
+      {
+        "name": "Isolated: mute all before pause, restore after resume",
+        "independentPauses": 3,
+        "silentResumes": 3,
+        "audioRestorations": 2,
+        "seeksPassed": 1,
+        "seeksAttempted": 2,
+        "overall": "fail"
+      },
+      {
+        "name": "Isolated: single audible focus",
+        "independentPauses": 3,
+        "silentResumes": 3,
+        "audioRestorations": 3,
+        "seeksPassed": 3,
+        "seeksAttempted": 3,
+        "overall": "pass"
+      }
+    ],
+    "dualAudioFirstFailedSeekBClockRange": {
+      "before": [
+        3.934,
+        3.964
+      ],
+      "after": [
+        0.338,
+        0.356
+      ]
+    },
+    "dualAudioThirdFailedRestorationBClockRange": {
+      "before": [
+        3.801,
+        3.825
+      ],
+      "after": [
+        0.5,
+        0.523
+      ]
+    },
+    "interpretation": "Loop-crossing correlation; causation not isolated."
+  },
+  "liveWitness": {
+    "version": "0.2.12",
+    "scope": "two ready actual YouTube embeds, single audible focus, production API controls",
+    "durationSeconds": 15.086,
+    "videoDurationsSeconds": [
+      3336.221,
+      5217.541
+    ],
+    "parentRequested": "ambient",
+    "parentReadback": "ambient",
+    "frameConfigurations": [
+      {
+        "slot": 1,
+        "requestedAmbient": true,
+        "effective": "auto",
+        "error": "ambient not accepted",
+        "owned": false
+      },
+      {
+        "slot": 2,
+        "requestedAmbient": true,
+        "effective": "auto",
+        "error": "ambient not accepted",
+        "owned": false
+      }
+    ],
+    "windows": [
+      {
+        "name": "Muted concurrent playback",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.009,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 0.891,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Listen to A without stopping peers",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.204,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 1.203,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Pause B; A continues",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.203,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 0,
+            "state": 2,
+            "muted": true,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Resume muted B",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.206,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 1.204,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Seek muted B",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.171,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 1.11,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Switch audio focus to B",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.204,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 1.201,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Pause audible B; peers continue",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.201,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 0,
+            "state": 2,
+            "muted": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Resume audible B via silent admission",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.254,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 1.205,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "name": "Seek audible B",
+        "status": "pass",
+        "results": [
+          {
+            "slot": 1,
+            "deltaSeconds": 1.148,
+            "state": 1,
+            "muted": true,
+            "ok": true
+          },
+          {
+            "slot": 2,
+            "deltaSeconds": 1.112,
+            "state": 1,
+            "muted": false,
+            "ok": true
+          }
+        ]
+      }
+    ],
+    "criticalOperation": {
+      "number": 7,
+      "slot": 2,
+      "commands": [
+        {
+          "ms": 16303,
+          "method": "mute"
+        },
+        {
+          "ms": 16408,
+          "method": "playVideo"
+        },
+        {
+          "ms": 16719,
+          "method": "unMute"
+        }
+      ],
+      "silentAdmittedMs": 16719,
+      "lostPeers": [],
+      "audioRestorationMs": 17477,
+      "targetAdvanced": true,
+      "peerProgress": [
+        {
+          "slot": 1,
+          "before": 10.219,
+          "after": 10.928,
+          "state": 1,
+          "advanced": true
+        }
+      ],
+      "outcome": "confirmed"
+    },
+    "cleanup": {
+      "pauseConfirmed": true,
+      "muteRestoreRequested": true,
+      "policyRestored": true,
+      "positionsChanged": true
+    },
+    "postCleanupObserved": {
+      "bothPaused": true,
+      "bothMuted": true,
+      "pendingOperations": 0
+    }
+  },
+  "limits": [
+    "No direct speaker waveform measurement.",
+    "No four-real-YouTube or simultaneous-audible validation.",
+    "No native touch gesture validation or long-session/background validation.",
+    "Parent ambient necessity not isolated. Frame getter is permission-gated; readback does not prove native OS category."
+  ]
+}
