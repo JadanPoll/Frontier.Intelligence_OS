@@ -473,7 +473,8 @@
   #aios-multiview .mv-lane-scroll .mv-cue.mv-current{background:var(--mv-stream-bg);color:var(--mv-stream);font-weight:650;box-shadow:none}
   #aios-multiview .mv-lane-scroll .mv-cue.mv-next{color:#707886;font-size:13px;cursor:default}
   #aios-multiview .mv-lane-scroll .mv-cue-placeholder{padding:5px;font-size:12px}
-  #aios-multiview .mv-caption-lane .mv-lane-live{flex:0 0 44px;min-width:44px;border:0;border-left:1px solid #e4e5eb;border-radius:0;padding:0;color:var(--mv-stream);background:white;font-size:11px;font-weight:650}
+  #aios-multiview .mv-caption-lane .mv-lane-live{width:100%;min-width:0;min-height:20px;flex:0 0 20px;border:0;border-radius:0;padding:0;color:var(--mv-stream);background:transparent;font-size:10px;font-weight:650}
+  #aios-multiview .mv-lane-label.mv-review button:first-child{min-height:24px;flex:1 1 auto}
   #aios-multiview .mv-caption-feed[data-count="3"] .mv-caption-lane,#aios-multiview .mv-caption-feed[data-count="4"] .mv-caption-lane{height:48px}
   @media(min-width:950px) and (min-height:480px){
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-caption-feed{height:auto;min-height:0;flex:1;overflow:hidden}
@@ -504,7 +505,7 @@
   const empty=node('div',{class:'mv-empty'},isWorkspace?'Add a video to start watching.':'Add the current video, browse, or paste a link.');gridNode.append(empty);
   const anchor=node('section',{class:'mv-anchor','aria-label':'Transcript attention anchor'});anchor.hidden=true;
   const anchorTabs=node('div',{class:'mv-anchor-tabs'}),anchorContext=node('div',{class:'mv-anchor-context'}),anchorAll=node('button',{type:'button',class:'mv-anchor-all mv-active','aria-label':'Read all streams','aria-pressed':'true'},'All');anchorTabs.append(anchorAll);
-  const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Fixed transcript lanes'}),anchorPlaceholder=node('div',{class:'mv-cue-placeholder'},'Waiting for captions…'),anchorFooter=node('div',{class:'mv-caption-footer'}),anchorFocusText=node('div',{class:'mv-focus-text'}),anchorNow=node('div',{class:'mv-focus-now'}),anchorNext=node('div',{class:'mv-anchor-next'}),anchorInfo=node('div',{class:'mv-anchor-info'});
+  const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Fixed transcript lanes'}),anchorPlaceholder=node('div',{class:'mv-cue-placeholder'},'Add a video to see its captions.');
   anchorFeed.append(anchorPlaceholder);
   const anchorRefresh=tool('caption-reload','↻','Retry caption acquisition for selected video');
   anchorTabs.append(anchorRefresh);anchorContext.append(anchorFeed);
@@ -584,7 +585,7 @@
     if(s.laneNext){s.laneNext.hidden=true;s.laneNext.textContent='';}
     if(s.laneEmpty)s.laneEmpty.hidden=false;
     if(s.laneScroll)s.laneScroll.scrollTop=0;
-    s.laneFollow=true;if(s.laneLive)s.laneLive.hidden=true;
+    s.laneFollow=true;if(s.laneLive)s.laneLive.hidden=true;s.laneLabel?.classList.remove('mv-review');
   }
   function focusCaption(i,scroll=false){captionFocus=i;renderAnchor();if(scroll&&i>=0){const s=slots[i];if(s?.laneScroll){s.laneFollow=true;s.laneScroll.scrollTop=s.laneScroll.scrollHeight;s.laneLive.hidden=true;}}}
   function createCaptionLane(s,i){
@@ -595,9 +596,9 @@
     const empty=node('div',{class:'mv-cue-placeholder'},'Waiting for captions…'),next=node('div',{class:'mv-cue mv-next'});next.hidden=true;scroll.append(empty,next);
     const live=node('button',{type:'button',class:'mv-lane-live',title:'Return to current caption','aria-label':'Return video '+(i+1)+' captions to live'},'Live');live.hidden=true;
     s.captionLane=lane;s.laneScroll=scroll;s.laneEmpty=empty;s.laneNext=next;s.laneLive=live;s.laneSelect=select;s.captionRows=[];s.laneFollow=true;
-    scroll.addEventListener('scroll',()=>{s.laneFollow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<12;live.hidden=s.laneFollow;},{passive:true});
-    live.onclick=()=>{s.laneFollow=true;scroll.scrollTop=scroll.scrollHeight;live.hidden=true;};
-    lane.append(label,scroll,live);anchorFeed.append(lane);
+    scroll.addEventListener('scroll',()=>{s.laneFollow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<12;live.hidden=s.laneFollow;label.classList.toggle('mv-review',!s.laneFollow);},{passive:true});
+    live.onclick=()=>{s.laneFollow=true;scroll.scrollTop=scroll.scrollHeight;live.hidden=true;label.classList.remove('mv-review');};
+    label.append(live);s.laneLabel=label;lane.append(label,scroll);anchorFeed.append(lane);
   }
   function stopCaptions(s){if(s.frame?.contentWindow&&s.id)try{s.frame.contentWindow.postMessage({channel:FRAME_CHANNEL,version:VERSION,id:s.id,kind:'caption.stop'},'https://www.youtube.com');}catch{}clearTimeout(s.captionDeadline);s.captionRequest=null;}
   function requestCaptions(s,force=false){
@@ -669,7 +670,7 @@
       const upcoming=focused&&view.next?'Next · '+view.next:'';
       if(s.laneNext.textContent!==upcoming||s.laneNext.hidden===!!upcoming){put(s.laneNext,upcoming);s.laneNext.hidden=!upcoming;changed=true;}
       if(changed){if(follow)scroll.scrollTop=scroll.scrollHeight;else if(removedHeight)scroll.scrollTop=Math.max(0,oldTop-removedHeight);}
-      s.laneLive.hidden=s.laneFollow;
+      s.laneLive.hidden=s.laneFollow;s.laneLabel.classList.toggle('mv-review',!s.laneFollow);
     }
     anchorRefresh.disabled=captionFocus<0?!slots.some(s=>s.id&&!s.captionRequest):!slots[captionFocus]?.id||!!slots[captionFocus].captionRequest;
     anchorRefresh.title=captionFocus<0?'Refresh captions for all videos':'Refresh selected transcript';
