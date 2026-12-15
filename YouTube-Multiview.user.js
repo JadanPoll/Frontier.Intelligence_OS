@@ -319,7 +319,7 @@
     s.play.classList.toggle('mv-pending',!!s.pending);s.seek.classList.toggle('mv-pending',s.pending?.kind==='seek');
     const preview=s.dragging?s.preview:s.pending?.kind==='seek'?s.pending.args[0]:time;paintSeek(s,preview,duration);
   }
-  function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note(outcome==='audio-restoration-unconfirmed'?'Playback started; audio restoration not confirmed — see Report':outcome.startsWith('peer-interrupted')?'Browser interrupted another video — see Report':'Playback change not confirmed — use native controls or see Report');}
+  function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note(outcome==='audio-restoration-unconfirmed'?'Resume or audio restoration not confirmed — see Report':outcome.startsWith('peer-interrupted')?'Browser interrupted another video — see Report':'Playback change not confirmed — use native controls or see Report');}
   function transportAction(s,kind,method,args=[]){
     if(!s.ready||s.pending||audioOperation||handoffOperation)return;
     const op={number:++operationSequence,target:s,token:s.token,videoId:s.id,kind,method,args,before:sample(),started:performance.now()};s.pending=op;
@@ -332,7 +332,7 @@
       waitObserved(()=>{
         if(!validOperation(op)||s.pending!==op)return true;
         const state=call(s,'getPlayerState'),t=call(s,'getCurrentTime');
-        if(method==='playVideo')return state===1&&(!op.silentResume||(Number.isFinite(t)&&Number.isFinite(op.startTime)&&t-op.startTime>.15));
+        if(method==='playVideo'){if(state!==1)return false;if(!op.silentResume)return true;if(!Number.isFinite(t))return false;if(!Number.isFinite(op.firstPlayingTime)||t<op.firstPlayingTime)op.firstPlayingTime=t;return t-op.firstPlayingTime>.15;}
         if(method==='pauseVideo')return state===2||state===0;
         if(method==='seekTo'){const d=call(s,'getDuration'),expected=Math.min(args[0],Number.isFinite(d)?d:args[0]);return performance.now()-op.dispatchedAt>=100&&Number.isFinite(t)&&Math.abs(t-expected)<2.5&&state!==3&&(initial?.state===2?state===2:initial?.state===1?state===1||state===0:[1,2,0].includes(state));}
         return false;
@@ -342,7 +342,7 @@
         if(lost.length){finishTransport(s,op,'peer-interrupted-before-restore');return;}
         call(s,'unMute');waitObserved(()=>!validOperation(op)||s.pending!==op||call(s,'isMuted')===false,restored=>{
           if(!validOperation(op)||s.pending!==op)return;
-          setTimeout(()=>{if(!validOperation(op)||s.pending!==op)return;const after=sample();const target=after.find(x=>x.slot===slot);const peerLost=op.peers.some(p=>!after.some(x=>x.slot===p.slot&&x.token===p.token&&[1,3].includes(x.state)));const success=restored&&target?.muted===false&&target.state===1&&!peerLost;finishTransport(s,op,success?'confirmed':peerLost?'peer-interrupted-on-restore':'audio-restoration-unconfirmed');},650);
+          setTimeout(()=>{if(!validOperation(op)||s.pending!==op)return;const after=sample();const target=after.find(x=>x.slot===slot);const peerLost=op.peers.some(p=>!after.some(x=>x.slot===p.slot&&x.token===p.token&&[1,3].includes(x.state)));const beforeRestore=current.find(x=>x.slot===slot);const targetAdvanced=Number.isFinite(target?.time)&&Number.isFinite(beforeRestore?.time)&&target.time-beforeRestore.time>.15;const peerProgress=op.peers.map(p=>{const a=current.find(x=>x.slot===p.slot&&x.token===p.token),b=after.find(x=>x.slot===p.slot&&x.token===p.token);return {slot:p.slot,before:a?.time??null,after:b?.time??null,state:b?.state??null,advanced:Number.isFinite(a?.time)&&Number.isFinite(b?.time)&&b.time-a.time>.15};});trace('transport.audio-restoration',{operation:op.number,restored,targetAdvanced,peerProgress,streams:after});const success=restored&&target?.muted===false&&target.state===1&&targetAdvanced&&!peerLost;finishTransport(s,op,success?'confirmed':peerLost?'peer-interrupted-on-restore':'audio-restoration-unconfirmed');},650);
         },1800);
       },method==='seekTo'?6500:4500);
     }
