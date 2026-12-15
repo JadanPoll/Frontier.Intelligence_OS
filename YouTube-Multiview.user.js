@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.20
+// @version      0.2.21
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.20', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.21', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -481,6 +481,21 @@
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-caption-lane{height:auto;flex:1 1 0;min-height:48px}
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-lane-label{flex-basis:28px}
     #aios-multiview #aios-mv-panel.mv-dense-text .mv-lane-label button{min-width:28px;width:28px}
+  }
+  `;
+  style.textContent+=`
+  /* Reading corridor: constrain the text measure, not the font size.
+     Keep the same left margin in all lanes; avoid full-width return sweeps. */
+  #aios-multiview .mv-anchor{width:min(100%,calc(50ch + 100px));align-self:center}
+  #aios-multiview .mv-anchor-tabs{flex-wrap:wrap}
+  #aios-multiview .mv-anchor-tab{flex:1 1 100px}
+  #aios-multiview .mv-caption-lane{height:80px}
+  #aios-multiview .mv-caption-feed[data-count="3"] .mv-caption-lane,#aios-multiview .mv-caption-feed[data-count="4"] .mv-caption-lane{height:72px}
+  #aios-multiview .mv-lane-scroll .mv-cue-text{max-width:50ch}
+  @media(min-width:950px) and (min-height:480px){
+    #aios-multiview #aios-mv-panel.mv-dense-text>.mv-anchor{width:100%;align-self:stretch}
+    #aios-multiview #aios-mv-panel.mv-dense-text .mv-caption-lane{height:auto;min-height:48px;flex:1 1 0}
+    #aios-multiview #aios-mv-panel.mv-dense-text .mv-anchor-tab{min-width:0}
   }
   `;
   root.append(style);
