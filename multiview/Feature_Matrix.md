@@ -1,4 +1,4 @@
-# Multiview — feature and interaction matrix (v0.2.29)
+# Multiview — feature and interaction matrix (v0.2.31)
 
 ## Product rule
 Use established editor/player interactions before inventing new ones. This is an attention canvas, not a general drawing editor. The normal interface should be understandable in a live demo without narration, remain useful after a month, and be recoverable after a year away. Direct manipulation for spatial changes; recognizable icons and state accents for frequent actions; contextual menus for infrequent properties. No duplicate controls without a distinct benefit.
@@ -23,7 +23,9 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Feature | Everyday access | Important interaction / expected invariant | Evidence |
 |---|---|---|---|
 | Add, replace, remove video | Plus, history, options | Slot identity and async token guards; stale callbacks cannot alter replacement | I,U |
-| Play/pause | Selected transport | No implicit peer restart; protected admission for audible resume | I,D,U |
+| Play/pause | Selected transport | Explicit Play restores intended audio after mute-first admission; explicit mute persists by video ID; no peer restart | H,D,U |
+| Group play/pause | Global play/pause icon | Icon follows observed playback; pause remembers running IDs; group resume admits players sequentially, respects audio policy, stops on failed admission | I,U |
+| Stream capacity | Plus / history | Eight allocated slots, independent stable video/caption object IDs; old 4-slot layout and saved custom migrated; no new iframe for empty slots | H,U |
 | Independent audio / single focus | Speaker, global options | Policy independent of selected visual object | I,D,U |
 | Ambient session | Global options | Separate OS audio coexistence mechanism | I,D,U |
 | Volume | Selected slider | Hear changes during drag; bounded latest-value writes, final readback, preserve explicit mute; no stale writes after replacement | H,U |
@@ -32,7 +34,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Live scrub | Timeline drag | Immediate thumb feedback; buffered previews, bounded moving fetch (≥220 ms), dwell and final network seek; one mute interval if protected | H,U |
 | Cancel scrub / peer interrupted | Pointer cancellation, clear, pause all | No late commit or leaked lock; may remain muted rather than restart peer | H,U |
 | Caption acquisition | Text / refresh | Same-origin frame bridge, independent of transport | I,D,U |
-| Caption reading | Ordered lanes | Known transcript rows retained across seeks and refresh; active row centered; manual review independent of playback | I,U |
+| Caption reading | Ordered lanes | Known rows retained; number tap recenters current/nearest known cue and resumes following; drag still reorders/detaches; manual review independent of playback | I,U |
 | Caption timestamp | Tap earlier/future row | Accent/center without resetting rows, protected seek only for that video, token guard | I,U |
 | Detach/reattach/reorder lane | Drag numbered lane handle | Threshold separates tap from drag; drop on Text to attach/reorder; drop outside to float; same lane DOM/history | I,U |
 | Whole pane float/dock | Header icon | Does not erase individual detached lanes | I,U |
@@ -42,7 +44,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Desktop/iPad controls | Mode icon | Desktop shared toolbar; iPad no reserved toolbar height, 44px local transport and properties, larger touch handles | I,U |
 | Video double-tap/click | Video surface | Two short stationary taps toggle selected video through existing protected transport; drag or native mode cannot trigger | I,U |
 | Layout presets | Layout picker | Grid, Side by side, Focus + stack; Custom restores previous arrangement, geometry edits become Custom | H,U |
-| Opacity/mini/angle reset | Contextual properties | Visual properties only; never change audio | I,U |
+| Opacity/mini/angle reset | iPad local widget / desktop contextual properties | One shared opacity control, inline on iPad; visual properties only; never change audio | I,U |
 | Background | Background + conditional × | Local file; clearing only removes image, not geometry | I,U |
 | Refresh/reopen | Automatic | Save position per video identity, one-second checkpoint, history fallback, no autoplay | I,U |
 | Recent history | History icon | 50 distinct videos, thumbnail and resume position, explicit replacement | I,U |
@@ -51,6 +53,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Recovery | Escape, object selector, layout picker | Recover overlapped or near-transparent objects; clear selection | I,U |
 
 ## Boundary checks performed
+- v0.2.31: complete source parsed; extracted production transport functions exercised on mocked players: startup-muted A receives mute → play → unmute; explicitly muted B receives play without unmute. Actual migration function tested with old selected caption 3, reordered lanes and saved Custom layout: caption maps to 1002; video slot 5 remains separate; eight-slot arrays restored. Screenshot v0.2.29 confirms detached/reordered lanes, rotated video and local controls, not current release. Eight simultaneous embeds, group resume, header spacing and touch behavior still require device evidence. Eight is a provisional application cap, not a measured hardware limit.
 - v0.2.29: complete userscript parsed with V8. Actual production layout snapshot/selection functions exercised: Grid → Focus → Custom restored prior video widths, positions, rotation, detached lane order, and iPad control mode. Actual scrub scheduler exercised against mocked player and clock: 21 moving samples over 800 ms produced 8 total commands and 5 network-enabled requests including the final dwell at the latest position; network preview requests separated by at least 220 ms. These are handler checks only, not live iPad frame-latency evidence. Caption click/drag, double-tap, touch toolbar geometry and long-transcript rendering still need real-device verification.
 - v0.2.26: four actual production scrub-handler scenarios against a mocked player/timer boundary. Normal and protected drags dispatched buffered seeks at 20s/40s, a 40s dwell fetch, final 65s commit. Protected drag muted before previews. Cancellation and peer interruption produced no late commit. All four released the lock.
 - v0.2.27: actual production volume handlers against a mocked player/timer boundary. Inputs 80→60→35 produced immediate 80 and coalesced 35 before release, then persisted confirmed 35. Replacing the video cancelled the operation and emitted no stale persistence; locks cleared in both cases.
