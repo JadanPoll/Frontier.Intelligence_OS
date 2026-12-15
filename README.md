@@ -192,7 +192,9 @@ The initial high-priority surfaces are the existing AssistiveTouch screenshot ge
 
 ## Personal interfaces: a collection of site-specific userscripts
 
-### YouTube Multiview (v0.2.49)
+### YouTube Multiview (v0.2.50)
+
+v0.2.50 — sustained-stall detection and explicit targeted recovery. Device v0.2.49 report: slots 1/2/3/6 concurrently entered buffering at 08:15:33, loaded fractions fell to zero; native waiting events reported readyState 0, while slot 5 later advanced/looped. Root cause unknown. Watch actual clock progress in PLAYING or BUFFERING across contiguous visible samples; 12s threshold, cluster within 2.5s, exclude recent transport, pending operations and seeks. More → Recover stalled performs one seek-to-current-position/play attempt per still-stalled target, sequentially, using mute-first protected admission for originally audible targets and requiring advancing clocks and peer continuity before audio restoration. Stops on failure; no automatic retry, iframe rebuild or healthy-player restart. Failed audio recovery may leave target muted. Capture native buffered/seekable ranges, networkState, error code, media/source generation, loading events and preceding low-frequency samples without storing source URLs; bounded incident retention. Replay of 15 real report samples detected exactly slots 1/2/3/6 at 12077ms; advancing music slot 5 and cued slot 4 excluded. Syntax passed; actual Safari recovery unverified. No causal fix claimed.
 
 v0.2.49 — denser Auto paragraphs and compact transcript transport. Auto capacity reserve reduced from 15% to 5%, keeping 50-character buckets, stable reflow and source cue boundaries. Each numbered transcript rail includes a 13px play/pause indicator with a 24px control, distinct buffering and unknown states, and the existing guarded transport on tap. Number tapping and dragging remain separate. Extracted sizing/state checks and syntax passed; actual iPad text fit, rail spacing and gesture behavior remain unverified.
 
