@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.28
+// @version      0.2.29
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.28', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.29', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -669,7 +669,6 @@
   #aios-multiview .mv-lane-label{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
   #aios-multiview .mv-lane-label .mv-lane-live{cursor:pointer;touch-action:manipulation}
   #aios-multiview .mv-lane-grip{pointer-events:none}
-  #aios-multiview .mv-cue{content-visibility:auto;contain-intrinsic-size:auto 38px}
   #aios-multiview .mv-lane-ghost{position:fixed;pointer-events:none;z-index:2147483647;background:#fff;border:2px solid #4875dc;border-radius:6px;padding:10px;color:#304573;box-shadow:0 4px 16px #0003;overflow:hidden}
   #aios-multiview .mv-anchor.mv-drop-target{outline:2px dashed #4875dc;outline-offset:3px}
   #aios-multiview .mv-background-row{display:flex;align-items:center;gap:4px}
@@ -1123,7 +1122,7 @@
     });
     const finish=e=>{
       const d=laneDrag;if(d?.i!==i||d.id!==e.pointerId)return;laneDrag=null;d.ghost?.remove();workspace.classList.remove('mv-manipulating');anchor.classList.remove('mv-drop-target');
-      if(!d.moved)return;s.laneSuppressClick=performance.now()+400;if(e.type!=='pointerup')return;
+      if(!d.moved){if(e.type==='pointerup')focusCaption(captionFocus===i?-1:i);return;}s.laneSuppressClick=performance.now()+400;if(e.type!=='pointerup')return;
       markCustom();const p=canvas.lanes[i]||{};
       if(d.inside){
         canvas.lanes[i]={...p,detached:false};const order=canvas.laneOrder.filter(j=>j!==i),before=order.find(j=>{const x=slots[j];if(!x.id||canvas.lanes[j]?.detached)return false;const r=x.captionLane.getBoundingClientRect();return e.clientY<r.top+r.height/2;});
@@ -1139,7 +1138,7 @@
   function createCaptionLane(s,i){
     const lane=node('section',{class:'mv-caption-lane','aria-label':'Video '+(i+1)+' transcript'});colorStream(lane,i);lane.hidden=true;
     const label=node('div',{class:'mv-lane-label'}),select=node('button',{type:'button','aria-label':'Focus transcript '+(i+1)},String(i+1));
-    select.onclick=()=>focusCaption(captionFocus===i?-1:i);label.append(select);
+    select.onclick=e=>{if(e.detail===0)focusCaption(captionFocus===i?-1:i);};label.append(select);
     const scroll=node('div',{class:'mv-lane-scroll',tabindex:'0','aria-label':'Scroll video '+(i+1)+' captions'});
     const empty=node('div',{class:'mv-cue-placeholder'},'Waiting for captions…'),next=node('div',{class:'mv-cue mv-next'});next.hidden=true;scroll.append(empty,next);
     const live=node('button',{type:'button',class:'mv-lane-live',title:'Return to current caption','aria-label':'Return video '+(i+1)+' captions to live'},'Live');live.hidden=true;
@@ -1209,7 +1208,8 @@
       if(s.captionSource!==s.cues){s.captionSource=s.cues;for(const cue of s.cues||[])addCaptionRow(s,i,cue);changed=true;}
       if(s.captionState!=='full'&&view.cue&&view.now){const size=s.captionRows.length;addCaptionRow(s,i,view.cue);changed=changed||size!==s.captionRows.length;}
       const stamp=view.cue&&view.now?view.cue.t+'|'+view.now:null;
-      const active=stamp?s.captionRowMap?.get(stamp):null;
+      const target=s.pending?.method==='seekTo'?s.pending.args[0]:null;
+      const active=Number.isFinite(target)&&s.captionActive&&Math.abs(s.captionActive.t-target)<.5?s.captionActive:stamp?s.captionRowMap?.get(stamp):null;
       if(active!==s.captionActive){s.captionActive?.el.classList.remove('mv-current');s.captionActive=active||null;active?.el.classList.add('mv-current');changed=true;}
       s.captionStamp=stamp;s.laneEmpty.hidden=s.captionRows.length>0;put(s.laneEmpty,view.info||'Waiting for captions…');s.laneNext.hidden=true;
       if(changed&&follow&&active)focusCue(s,active);else if(changed&&!follow){scroll.scrollTop=oldTop;s.laneProgrammaticTop=scroll.scrollTop;}
@@ -1333,17 +1333,17 @@
       if(!alive(g)||!g.admitted||g.released||!Number.isFinite(g.value))return;
       if(!peersMoving(g)||g.protect&&call(s,'isMuted')!==true){cancel('peer or mute interrupted');return;}
       const now=performance.now(),value=Math.min(g.value,Math.max(0,g.duration-.75));
-      if(!fetch&&(now-g.lastAt<80||Math.abs(value-g.lastValue)<.15))return;
-      if(fetch&&g.lastFetch===value)return;
-      g.lastAt=now;g.lastValue=value;if(fetch)g.lastFetch=value;g.count++;
+      if(!fetch&&(now-g.lastAt<80||Math.abs(value-g.lastValue)<.15||now-(g.lastFetchAt??-Infinity)<160))return;
+      if(fetch&&(Math.abs(value-(g.lastFetch??Infinity))<.15||now-(g.lastFetchAt??-Infinity)<220))return;
+      g.lastAt=now;g.lastValue=value;if(fetch){g.lastFetch=value;g.lastFetchAt=now;g.fetchCount=(g.fetchCount||0)+1;}g.count++;
       call(s,'seekTo',value,fetch);
     }
-    function schedulePreview(g){if(!alive(g)||!g.admitted)return;issuePreview(g,false);clearTimeout(g.timer);g.timer=setTimeout(()=>issuePreview(g,true),120);}
+    function schedulePreview(g){if(!alive(g)||!g.admitted)return;const now=performance.now();if(now-(g.lastFetchAt??-Infinity)>=240&&Math.abs(g.value-(g.lastFetch??Infinity))>=1)issuePreview(g,true);else issuePreview(g,false);clearTimeout(g.timer);g.timer=setTimeout(()=>issuePreview(g,true),Math.max(120,220-(performance.now()-(g.lastFetchAt??-Infinity))));}
     function commit(g){
       if(!alive(g)||!g.admitted||!g.released)return;
       if(!peersMoving(g)||g.protect&&call(s,'isMuted')!==true){cancel('peer or mute interrupted');return;}
       const value=g.value;release(g);
-      trace('seek.commit',{slot:i+1,token:g.token,value,previews:g.count,protected:g.protect});
+      trace('seek.commit',{slot:i+1,token:g.token,value,previews:g.count,fetchPreviews:g.fetchCount||0,protected:g.protect});
       if(!Number.isFinite(value)){refreshControls();return;}
       // Ended playback cannot establish an advancing destination. Keep that
       // final direct seek muted, instead of restoring audio speculatively.
