@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.8
+// @version      0.2.9
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -17,7 +17,7 @@
    Uses official YouTube IFrame API; no stream extraction. */
 (() => {
   'use strict';
-  const VERSION='0.2.8', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.9', KEY='aios.youtube.multiview.v1';
   // Passive, optional frame-side evidence. Never inject the interface into embeds.
   // No interception, playback changes, or cross-origin DOM access by the parent.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -451,12 +451,13 @@
     if(testActive||!isWorkspace)return;
     if(!testFixture){selfTest={schema:'multiview.media-self-test.v1',version:VERSION,status:'blocked',error:testFixtureError||'fixture still loading'};saveTest();note('Self Test unavailable — see Report');return;}
     if(document.hidden||audioOperation||handoffOperation||slots.some(s=>s.pending)){note('Finish pending controls and keep this page visible');return;}
+    const previous=selfTest;const baseline=previous?.baseline||(previous?.status==='complete'&&previous?.cases?.some(c=>c.name==='Ambient plus 4 persistent Pocket audio outputs')?{version:previous.version,id:previous.id,endedAt:previous.endedAt,counts:previous.counts,cases:previous.cases.map(c=>({name:c.name,status:c.status,findings:c.findings??null}))}:null);const focused=!!baseline;
     const beforeGrid=sample();pauseAll();menu.hidden=true;more.setAttribute('aria-expanded','false');
     const lab=node('div',{class:'mv-lab'});const progress=node('div',{class:'mv-lab-progress',role:'status'},'Preparing local media…');const display=node('div',{class:'mv-lab-media'});const cancel=tool('test-stop','Stop test','Cancel and clean up test media');lab.append(progress,display,cancel);panel.insertBefore(lab,grid);grid.hidden=true;
     const t={cancelled:null,media:[],urls:[],ctx:null,lab,stage:'setup',events:[],originalType:testSession().type};
     testActive=t;cancel.onclick=()=>stopMediaTest('user cancelled');
     const guardedButtons=[...toolbar.querySelectorAll('button')].filter(b=>b!==$('report'));guardedButtons.forEach(b=>b.disabled=true);
-    selfTest={schema:'multiview.media-self-test.v1',version:VERSION,id:RUN+'-'+Date.now(),startedAt:new Date().toISOString(),status:'running',fixture:{bytes:3817,video:'H.264 16x16, 4s',audio:'AAC 1kHz; generated quiet tone',warm:'Pocket 17s WAV',fragmentedBytes:testFragment?.byteLength??null,fragmentError:testFragmentError},environment:{ua:navigator.userAgent,initial:testSession(),canPlay:document.createElement('video').canPlayType('video/mp4; codecs="avc1.42C00A, mp4a.40.2"')},beforeGrid,cases:[],events:t.events,limitations:['Native local media, not YouTube audio extraction.','A Web Audio source is measured at its analyser, not physical speaker output.','Autoplay or interruption can block a stage; blocked and failed are distinct.','Test pauses the grid and leaves it paused. No automatic restart.','The ordinary Report also contains separate live YouTube frame/command evidence.']};
+    selfTest={schema:'multiview.media-self-test.v1',version:VERSION,id:RUN+'-'+Date.now(),startedAt:new Date().toISOString(),status:'running',suite:focused?'followup':'baseline-plus-followup',baseline,fixture:{bytes:3817,video:'H.264 16x16, 4s',audio:'AAC 1kHz; generated quiet tone',warm:'Pocket 17s WAV',fragmentedBytes:testFragment?.byteLength??null,fragmentError:testFragmentError},environment:{ua:navigator.userAgent,initial:testSession(),canPlay:document.createElement('video').canPlayType('video/mp4; codecs="avc1.42C00A, mp4a.40.2"')},beforeGrid,cases:[],events:t.events,limitations:['Native local media, not YouTube audio extraction.','A Web Audio source is measured at its analyser, not physical speaker output.','Autoplay or interruption can block a stage; blocked and failed are distinct.','Test pauses the grid and leaves it paused. No automatic restart.','The ordinary Report also contains separate live YouTube frame/command evidence.']};
     function evt(kind,detail={}){t.events.push({ms:Math.round(performance.now()),case:t.stage,kind,...detail});if(t.events.length>1000){t.events.shift();selfTest.droppedEvents=(selfTest.droppedEvents||0)+1;}}
     function assertRunning(){if(t.cancelled||document.hidden)throw Error(t.cancelled||'page hidden');}
     function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms)).then(assertRunning);}
@@ -470,7 +471,7 @@
     function delta(a,b){if(!Number.isFinite(a.time)||!Number.isFinite(b.time))return null;let d=b.time-a.time;if(d<-.5&&a.duration>0)d+=a.duration;return finite(d);}
     async function windowSample(label,targets,ms=900){const a=targets.map(mediaInfo),sa=snap(targets);await sleep(ms);const b=targets.map(mediaInfo),sb=snap(targets);const clocks=b.map((x,i)=>({name:x.name,delta:delta(a[i],x),paused:x.paused,muted:x.muted,advanced:delta(a[i],x)>.15}));return {label,elapsedMs:sb.at-sa.at,before:sa,after:sb,clocks,allAdvanced:clocks.length>0&&clocks.every(x=>x.advanced&&!x.paused)};}
     function allAdvance(w){return w.clocks.length>0&&w.clocks.every(x=>x.advanced&&!x.paused);}
-    async function runCase(name,fn){assertRunning();t.stage=name;const c={name,status:'running',startedAt:new Date().toISOString(),windows:[],requests:[]};selfTest.cases.push(c);progress.textContent='Self Test '+selfTest.cases.length+'/10 · '+name;evt('case.start',{name});saveTest();try{await fn(c);if(c.status==='running')c.status='observed';}catch(e){c.status=t.cancelled||document.hidden?'interrupted':'error';c.error=String(e?.message||e);}finally{c.endedAt=new Date().toISOString();evt('case.end',{name,status:c.status});saveTest();}assertRunning();}
+    async function runCase(name,fn){assertRunning();t.stage=name;const c={name,status:'running',startedAt:new Date().toISOString(),windows:[],requests:[]};selfTest.cases.push(c);progress.textContent='Self Test '+selfTest.cases.length+'/'+(focused?4:13)+' · '+name;evt('case.start',{name});saveTest();try{await fn(c);if(c.status==='running')c.status='observed';}catch(e){c.status=t.cancelled||document.hidden?'interrupted':'error';c.error=String(e?.message||e);}finally{c.endedAt=new Date().toISOString();evt('case.end',{name,status:c.status});saveTest();}assertRunning();}
     const stopAll=()=>t.media.forEach(m=>{if(!m.el.paused)pause(m);else m.el.pause();});
     async function reset(type){stopAll();const accepted=mode(type);const c=selfTest.cases.at(-1);if(c){c.requestedSession=type;c.sessionAccepted=accepted;}await sleep(220);for(const m of t.media){try{m.el.currentTime=0;}catch{}if(!m.el.muted||m.el.volume!==1)setAudio(m,true);}}
     function verdict(c,windows,requests){if(requests.some(x=>!x.ok)){c.status='blocked';c.reason='One or more play requests rejected or timed out; see individual clock windows and error names';}else if(c.sessionAccepted===false){c.status='unsupported';c.reason='Requested AudioSession category was not confirmed; clock observations retained';}else{c.status=windows.every(allAdvance)?'pass':'fail';c.reason=c.status==='pass'?'All required clocks advanced':'One or more required media clocks stopped or paused';}}
@@ -481,12 +482,13 @@
     // Start the fresh audible pair during the initiating click, before warming
     // any auxiliary audio. This directly tests the initial-concurrency observation.
     // Subsequent play() calls use real APIs; gesture-policy blocks are evidence.
-    const pair=videos.slice(0,2);t.stage='fresh audible startup';const initialAmbient=mode('ambient');pair.forEach(m=>setAudio(m,false));const initialGrid=sample();const priming=pair.map(requestPlay);let contextResume=null;
+    const pair=videos.slice(0,2);t.stage='fresh audible startup';const initialAmbient=mode('ambient');if(!focused)pair.forEach(m=>setAudio(m,false));const initialGrid=sample();const priming=pair.map(requestPlay);let contextResume=null;
     try{const C=window.AudioContext||window.webkitAudioContext;if(C){t.ctx=new C();contextResume=Promise.race([t.ctx.resume().then(()=>({ok:true}),e=>({ok:false,error:String(e?.name||e)})),new Promise(resolve=>setTimeout(()=>resolve({ok:false,error:'resume timeout'}),3500))]);}}catch(e){evt('context.error',{error:String(e?.message||e)});}
     let watchdog=setTimeout(()=>stopMediaTest('suite time limit'),150000);
     const onHidden=()=>{if(document.hidden)stopMediaTest('page hidden');};const onLeave=()=>stopMediaTest('pagehide');document.addEventListener('visibilitychange',onHidden);window.addEventListener('pagehide',onLeave);
     try{
       selfTest.priming=await Promise.all(priming);selfTest.contextResume=contextResume?await contextResume:null;saveTest();assertRunning();
+      if(!focused){
       await runCase('Fresh audible startup → pause/resume',async c=>{c.requestedSession='ambient';c.sessionAccepted=initialAmbient;c.requests=[...selfTest.priming];c.gridAtStart=initialGrid;c.windows.push(await windowSample('fresh initial audible pair',pair));pause(pair[1]);c.windows.push(await windowSample('B paused; A continues',[pair[0]]));c.requests.push(await requestPlay(pair[1]));c.windows.push(await windowSample('B resumes',pair));verdict(c,c.windows,c.requests);if(initialGrid.some(v=>v.id&&(v.state===1||v.state===3||!v.ready))){c.isolation='Existing iframe pause was not confirmed before startup; initial comparison may be contaminated.';}});
       selfTest.gridAfterPause=sample();if(selfTest.gridAfterPause.some(v=>v.id&&(v.state===1||v.state===3||!v.ready))){selfTest.isolationWarning='One or more YouTube embeds still playing or unavailable to the API. Local case outcomes may be contaminated.';}
       await runCase('Muted concurrency: four videos, pause/resume and seek',async c=>{await reset('auto');c.requests=await Promise.all(videos.map(requestPlay));c.windows.push(await windowSample('four muted playing',videos));pause(videos[1]);c.windows.push(await windowSample('B paused; A/C/D continue',[videos[0],videos[2],videos[3]]));c.requests.push(await requestPlay(videos[1]));c.windows.push(await windowSample('B resumed',videos));const a=videos[0].el;const old=a.currentTime;a.currentTime=(old+1.25)%4;evt('seek.request',{name:videos[0].name,from:old,to:a.currentTime});c.windows.push(await windowSample('A seeks; all continue',videos));verdict(c,c.windows,c.requests);});
@@ -501,6 +503,54 @@
         function rms(an){const b=new Float32Array(an.fftSize);an.getFloatTimeDomainData(b);return Math.round(Math.sqrt(b.reduce((s,v)=>s+v*v,0)/b.length)*1e7)/1e7;}
         async function mixerWindow(label){const w=await windowSample(label,pair);w.signal=routed.map(x=>({name:x.m.name,gain:x.gain.gain.value,preRms:rms(x.pre),postRms:rms(x.post)}));c.windows.push(w);return w;}
         try{for(const m of pair)setAudio(m,false);c.requests=await Promise.all(pair.map(requestPlay));await mixerWindow('both routed; local gains one');routed[1].gain.gain.value=0;await mixerWindow('B gain zero; native mute unchanged');routed[1].gain.gain.value=1;await mixerWindow('B gain restored');for(const m of pair)setAudio(m,true);c.requests.push(...await Promise.all(pair.map(requestPlay)));await mixerWindow('both native muted; check whether sample tap still outputs');routed[1].gain.gain.value=0;await mixerWindow('muted native; B gain zero');routed[1].gain.gain.value=1;const restored=await mixerWindow('muted native; B gain restored');setAudio(pair[1],false,0);await mixerWindow('B native volume zero');setAudio(pair[1],true,1);pause(pair[1]);const duringPause=await mixerWindow('B video paused; context and A continue');c.requests.push(await requestPlay(pair[1]));const afterResume=await mixerWindow('B resumed; same context');const muted=c.windows.find(w=>w.label==='both native muted; check whether sample tap still outputs'),zero=c.windows.find(w=>w.label==='muted native; B gain zero');const signal=x=>Number.isFinite(x)&&x>0.0001;const b0=muted?.signal?.[1],b1=zero?.signal?.[1],b2=restored?.signal?.[1];c.findings={nativeMutedTapHasSignal:muted?.after.media.every(x=>x.muted)&&muted.signal.every(x=>signal(x.preRms)),gainZeroSuppressesOutput:!!b0&&!!b1&&signal(b0.preRms)&&signal(b1.preRms)&&b1.postRms<Math.max(.00001,b1.preRms*.05),gainRestoreHasSignal:!!b2&&signal(b2.postRms),bothMutedVideosAdvance:allAdvance(muted)&&allAdvance(restored),contextAdvancesDuringPause:!!duringPause.before.context&&!!duringPause.after.context&&duringPause.after.context.time-duringPause.before.context.time>.15,otherVideoAdvancesDuringPause:duringPause.clocks[0]?.advanced??false,bothAdvanceAfterResume:allAdvance(afterResume)};c.status=c.requests.some(x=>!x.ok)?'blocked':Object.values(c.findings).every(Boolean)?'pass':'fail';c.reason='Pass requires both native-muted inputs, local gain gating, independent clock progression and persistent context; compare raw pre/post RMS and states.';}finally{for(const x of routed){x.src.disconnect();x.pre.disconnect();x.gain.disconnect();x.post.disconnect();}master.disconnect();}});
+      }
+      // Follow-up: the prior run established muted-start concurrency, but did not
+      // perform a genuine pause/restart of an audible player using that ordering.
+      async function resumeTrial(c,method){
+        await reset('ambient');c.requests.push(...await Promise.all(pair.map(requestPlay)));
+        pair.forEach(m=>setAudio(m,false));c.windows.push(await windowSample('both started muted then unmuted',pair,1100));
+        for(let n=0;n<3;n++){
+          const target=pair[(n+1)%2],other=pair[n%2],e=target.el;
+          pause(target);const held=await windowSample('cycle '+(n+1)+' paused '+target.name,pair,550);c.windows.push(held);
+          held.expected={target:target.name,paused:e.paused,otherContinues:held.clocks.find(x=>x.name===other.name)?.advanced===true&&!other.el.paused};
+          if(method==='mute')setAudio(target,true);else setAudio(target,false,0);
+          const p=await requestPlay(target);c.requests.push(p);
+          const admitted=await windowSample('cycle '+(n+1)+' silent resume',pair,550);c.windows.push(admitted);
+          // Restore audio only once both clocks have demonstrated progress.
+          if(!p.ok||!allAdvance(admitted)){c.reason='Silent resume failed before restoring audio';break;}
+          setAudio(target,false,1);
+          const restored=await windowSample('cycle '+(n+1)+' audible restored',pair,1000);c.windows.push(restored);
+          if(!allAdvance(restored))break;
+          const duration=e.duration;if(Number.isFinite(duration)&&duration>1){e.currentTime=(e.currentTime+1.1)%duration;evt('seek.request',{name:target.name,to:e.currentTime});c.windows.push(await windowSample('cycle '+(n+1)+' audible seek',pair,750));}
+        }
+        const pauses=c.windows.filter(w=>w.expected),restores=c.windows.filter(w=>w.label.endsWith('audible restored'));
+        c.findings={initialConcurrent:allAdvance(c.windows[0]),threeGenuinePauses:pauses.length===3&&pauses.every(w=>w.expected.paused&&w.expected.otherContinues),threeAudibleResumes:restores.length===3&&restores.every(allAdvance),allSilentResumes:c.windows.filter(w=>w.label.endsWith('silent resume')).length===3&&c.windows.filter(w=>w.label.endsWith('silent resume')).every(allAdvance),audibleSeeksPreserveConcurrency:c.windows.filter(w=>w.label.endsWith('audible seek')).length===3&&c.windows.filter(w=>w.label.endsWith('audible seek')).every(allAdvance)};
+        c.status=c.requests.some(x=>!x.ok)?'blocked':Object.values(c.findings).every(Boolean)?'pass':'fail';c.reason=c.reason||'Requires three actual pauses, silent admissions, audible restorations and independent seeking.';
+      }
+      await runCase('Follow-up: mute before resume, then restore audio',c=>resumeTrial(c,'mute'));
+      await runCase('Follow-up: zero volume before resume, then restore audio',c=>resumeTrial(c,'zero'));
+      await runCase('Follow-up: sustained native-muted mixer signal',async c=>{
+        await reset('ambient');if(!t.ctx||t.ctx.state!=='running'){c.status='blocked';c.reason='AudioContext unavailable';return;}
+        // Use fresh elements: a media element can only be attached to one source node.
+        const pair2=[newMedia('mixer-A','video',vu),newMedia('mixer-B','video',vu)];
+        const ctx=t.ctx,master=ctx.createGain();master.gain.value=.02;master.connect(ctx.destination);
+        const routed=pair2.map(m=>{const src=ctx.createMediaElementSource(m.el),pre=ctx.createAnalyser(),gain=ctx.createGain(),post=ctx.createAnalyser();pre.fftSize=256;post.fftSize=256;src.connect(pre);pre.connect(gain);gain.connect(post);post.connect(master);return {m,src,pre,gain,post};});
+        function rms(an){const b=new Float32Array(an.fftSize);an.getFloatTimeDomainData(b);return Math.round(Math.sqrt(b.reduce((sum,v)=>sum+v*v,0)/b.length)*1e7)/1e7;}
+        async function measure(label,ms=1200){
+          const before=snap(pair2),readings=[];const until=performance.now()+ms;
+          while(performance.now()<until){await sleep(100);readings.push({at:Math.round(performance.now()),streams:routed.map(x=>({name:x.m.name,time:finite(x.m.el.currentTime),paused:x.m.el.paused,muted:x.m.el.muted,gain:x.gain.gain.value,preRms:rms(x.pre),postRms:rms(x.post)}))});}
+          const after=snap(pair2);const clocks=after.media.map((x,i)=>({name:x.name,delta:delta(before.media[i],x),paused:x.paused,muted:x.muted,advanced:delta(before.media[i],x)>.15}));
+          const signal=routed.map((x,i)=>{const a=readings.map(q=>q.streams[i]);const live=a.filter(q=>!q.paused);return {name:x.m.name,gain:x.gain.gain.value,observations:a.length,live:live.length,preNonzero:live.filter(q=>q.preRms>.0001).length,postNonzero:live.filter(q=>q.postRms>.0001).length,peakPre:Math.max(0,...a.map(q=>q.preRms)),peakPost:Math.max(0,...a.map(q=>q.postRms))};});
+          const w={label,elapsedMs:after.at-before.at,before,after,clocks,allAdvanced:clocks.every(x=>x.advanced&&!x.paused),signal,readings};c.windows.push(w);return w;
+        }
+        try{c.requests.push(...await Promise.all(pair2.map(requestPlay)));const base=await measure('both native muted, gain one, across loop boundary',5200);
+          routed[1].gain.gain.value=0;const gate=await measure('B downstream gain zero');routed[1].gain.gain.value=1;const restore=await measure('B downstream gain restored');
+          pause(pair2[1]);const held=await measure('B paused, A and mixer continue');c.requests.push(await requestPlay(pair2[1]));const resumed=await measure('B resumed native-muted, same mixer',1500);
+          const sustained=x=>x.live>0&&x.preNonzero/x.live>=.8&&x.postNonzero/x.live>=.8;
+          c.findings={baselineBothSustained:base.signal.every(sustained),gainGateWhileInputLive:gate.signal[1].preNonzero>0&&gate.signal[1].peakPost<=.0001,gainRestoreSustained:sustained(restore.signal[1]),otherInputSurvivesPause:sustained(held.signal[0])&&held.after.media[1].paused,contextContinues:held.after.context.time-held.before.context.time>.5,bothSustainedAfterResume:resumed.signal.every(sustained),nativeMuteMaintained:c.windows.every(w=>w.after.media.every(m=>m.muted))};
+          c.status=c.requests.some(x=>!x.ok)?'blocked':Object.values(c.findings).every(Boolean)?'pass':'fail';c.reason='Multiple RMS samples distinguish sustained decoded audio from transient samples or loop gaps; 80% active-window signal threshold.';
+        }finally{for(const x of routed){x.src.disconnect();x.pre.disconnect();x.gain.disconnect();x.post.disconnect();pause(x.m);}master.disconnect();}
+      });
       await runCase('MSE / ManagedMediaSource: can decoded audio reach Web Audio?',async c=>{
         await reset('ambient');if(!testFragment){c.status='blocked';c.reason=testFragmentError||'fragment fixture unavailable';return;}if(!t.ctx||t.ctx.state!=='running'){c.status='blocked';c.reason='AudioContext not running';return;}
         const mime='video/mp4; codecs="avc1.42C00A, mp4a.40.2"',engines=[['ManagedMediaSource',window.ManagedMediaSource],['MediaSource',window.MediaSource]];
@@ -516,7 +566,7 @@
         assertRunning();const ctx=t.ctx;let src,an,gain;
         try{src=ctx.createMediaElementSource(m.el);an=ctx.createAnalyser();an.fftSize=256;gain=ctx.createGain();gain.gain.value=.02;src.connect(an);an.connect(gain);gain.connect(ctx.destination);}catch(e){c.status='blocked';c.reason=String(e?.name||e);return;}
         async function measure(label){const w=await windowSample(label,[m]);const buf=new Float32Array(an.fftSize);an.getFloatTimeDomainData(buf);w.signal=[{name:m.name,preRms:Math.round(Math.sqrt(buf.reduce((s,v)=>s+v*v,0)/buf.length)*1e7)/1e7}];c.windows.push(w);return w;}
-        try{setAudio(m,false);c.requests.push(await requestPlay(m));const audible=await measure('MSE unmuted');setAudio(m,true);const muted=await measure('MSE native muted');c.findings={unmutedClockAdvances:allAdvance(audible),unmutedTapHasSignal:audible.signal[0].preRms>.0001,mutedClockAdvances:allAdvance(muted),mutedTapHasSignal:muted.signal[0].preRms>.0001};c.status=c.requests.some(x=>!x.ok)?'blocked':Object.values(c.findings).every(Boolean)?'pass':'fail';c.reason='Controlled fragmented MP4 through the browser MSE backend; muted audio samples must remain nonzero to support the proposed mixer.';}finally{src.disconnect();an.disconnect();gain.disconnect();pause(m);}
+        try{setAudio(m,true);c.requests.push(await requestPlay(m));const initialMuted=await measure('MSE starts native muted');if(!allAdvance(initialMuted)){c.status='blocked';c.reason='Muted MSE playback not established; analyser result uninterpretable';return;}setAudio(m,false);const audible=await measure('MSE unmuted after playback');setAudio(m,true);const muted=await measure('MSE native muted again');c.findings={unmutedClockAdvances:allAdvance(audible),unmutedTapHasSignal:audible.signal[0].preRms>.0001,mutedClockAdvances:allAdvance(muted),mutedTapHasSignal:muted.signal[0].preRms>.0001};c.status=c.requests.some(x=>!x.ok)?'blocked':Object.values(c.findings).every(Boolean)?'pass':'fail';c.reason='Controlled fragmented MP4 through the browser MSE backend; muted audio samples must remain nonzero to support the proposed mixer.';}finally{src.disconnect();an.disconnect();gain.disconnect();pause(m);}
       });
       selfTest.status='complete';
     }catch(e){selfTest.status=t.cancelled||document.hidden?'interrupted':'error';selfTest.error=String(e?.message||e);}
