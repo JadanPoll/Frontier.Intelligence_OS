@@ -192,14 +192,15 @@ The initial high-priority surfaces are the existing AssistiveTouch screenshot ge
 
 ## Personal interfaces: a collection of site-specific userscripts
 
-### YouTube Multiview (v0.1.0)
+### YouTube Multiview (v0.1.1)
 
 [Install / update](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js) · [Source](YouTube-Multiview.user.js)
 
-Explore breadth rather than merely accelerating a single video. On YouTube tap the ▦ pill, then Browse and tap a video link or paste a URL into a slot. Up to four independent players; tap ♪ to focus audio, use native seek/pause controls, change speed or expand a tile. Closing or browsing pauses the grid; reopening retains the player instances, and reload remembers IDs only. No backend. Reference: [PodQuad](https://github.com/DavidFliesen/podquad), independent implementation using the [official IFrame API](https://developers.google.com/youtube/iframe_api_reference).
+Explore breadth rather than merely accelerating a single video. On YouTube tap the ▦ pill, then Browse and tap a video link or paste a URL into a slot. Tap **Play in each native player** (no automatic multi-player start); tap ♪ to focus audio, use native seek/pause controls, change speed or expand a tile. Closing or browsing pauses API-ready players; unready frames are unloaded and recreated on return. Reload remembers video IDs only.
 
-First real acceptance on iPad: select four embeddable videos, play each, verify all four timestamps advance, switch audio focus and inspect whether other streams continue, enlarge/restore, replace one slot, then close/reopen. Report copies observed player state, time, mute state and errors; no target-device validation yet. Safari may require direct taps or limit concurrent playback, and individual videos may prohibit embedding. Compare useful discoveries per minute against single-stream 2×, not aggregate playback time. Captions are requested, not guaranteed.
+Safari audit: explicit page-realm injection for Userscripts, uniquely identified light-DOM iframes, native embeds created independently of API readiness, inline playback, safe-area layout, 200px minimum embed height, error-specific messages and a three-second Check streams diagnostic. Reference: [PodQuad](https://github.com/DavidFliesen/podquad), [official IFrame API](https://developers.google.com/youtube/iframe_api_reference), [YouTube playback requirements](https://developers.google.com/youtube/terms/required-minimum-functionality), [WebKit video policies](https://webkit.org/blog/6784/new-video-policies-for-ios/), [Userscripts](https://github.com/quoid/userscripts). Safari may require direct gestures, pause on unmute, or limit concurrent playback; captions and embedding depend on the video. No backend.
 
+First real acceptance on iPad: choose four embeddable videos, tap each native Play, run **Check streams** and verify all four time deltas are positive. Switch audio focus and repeat. If Safari pauses the selected player, tap its native Play again. Expand/restore, replace one slot, then close/reopen. Report copies player readiness, dimensions, timestamps, actual mute state, last sampled deltas and errors. A syntax check is not target-device evidence; four-stream playback remains unverified. Compare useful discoveries per minute against single-stream 2×, not aggregate playback time.
 
 
 A major component of AI Pill OS is **not** the universal AI pill. It is a collection of specialized Tampermonkey/Userscripts interfaces for the websites the human repeatedly uses. A website is a source of capabilities and information; its stock interface need not be the best way to access them.
