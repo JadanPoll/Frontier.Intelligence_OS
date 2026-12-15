@@ -810,9 +810,8 @@
   style.textContent+=`
   #aios-multiview .mv-lane-label.mv-paragraph-arrival{animation:mv-paragraph-arrival 850ms ease-out both}
   @keyframes mv-paragraph-arrival{
-    0%{background-color:color-mix(in srgb,var(--mv-stream) 38%,transparent);box-shadow:inset 0 0 0 3px var(--mv-stream)}
-    20%{background-color:color-mix(in srgb,var(--mv-stream) 38%,transparent);box-shadow:inset 0 0 0 3px var(--mv-stream)}
-    100%{background-color:transparent;box-shadow:inset 0 0 0 0 transparent}
+    0%,20%{box-shadow:inset 0 0 0 3px var(--mv-stream),inset 0 0 0 999px color-mix(in srgb,var(--mv-stream) 32%,transparent)}
+    100%{box-shadow:inset 0 0 0 3px transparent,inset 0 0 0 999px transparent}
   }
   `;
   root.append(style);
@@ -1580,7 +1579,8 @@
   function observeParagraphArrival(s,i,row,time,now,regrouped){
     const last=s.lastDispatchedCommand,seekRecently=last?.method==='seekTo'&&now-last.ms<1000;
     const eligible=paragraphPulse&&!regrouped&&opened&&document.visibilityState==='visible'&&s.laneFollow&&!testActive&&!canvasDrag&&!laneDrag&&!s.dragging&&!s.pending&&!seekRecently&&s.lastReportedState===1;
-    const result=paragraphArrival(s.paragraphObservation,{row,time,at:now,eligible,rate:call(s,'getPlaybackRate')||1});
+    const rate=eligible&&s.paragraphObservation?.row&&row&&s.paragraphObservation.row!==row?call(s,'getPlaybackRate')||1:Number(s.speedControl?.value)||1;
+    const result=paragraphArrival(s.paragraphObservation,{row,time,at:now,eligible,rate});
     s.paragraphObservation=result.next;
     if(!result.pulse)return;
     const label=s.laneLabel;label.classList.remove('mv-paragraph-arrival');void label.offsetWidth;label.classList.add('mv-paragraph-arrival');
