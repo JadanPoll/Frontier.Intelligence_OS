@@ -14,7 +14,13 @@
 // ==/UserScript==
 /* Architecture reference: David Fliesen's MIT-licensed PodQuad
    https://github.com/DavidFliesen/podquad (independent implementation).
-   Uses official YouTube IFrame API; no stream extraction. */
+   Uses official YouTube IFrame API; no stream extraction.
+   Maintenance / causal model / verified baseline / rejected mechanisms:
+   https://github.com/JadanPoll/Frontier.Intelligence_OS/blob/main/multiview/Research.md
+   Device evidence: multiview/evidence.json. Read before changing media behavior.
+   v0.2.12: 9/9 live two-player integration cases, single audible focus.
+   Do not treat parent ambient, frame readback, or dual-audio experiments as a
+   substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
   const VERSION='0.2.12', KEY='aios.youtube.multiview.v1';
