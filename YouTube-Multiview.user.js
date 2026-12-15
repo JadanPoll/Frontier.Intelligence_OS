@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.14
+// @version      0.2.15
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.14', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.15', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -529,62 +529,64 @@
     async function focus(c,s){if(muted(s)===false&&selected.every(x=>x===s||muted(x)===true))return true;if(muted(s)!==true)return false;const seq=operationSequence;audio(slots.indexOf(s));if(operationSequence===seq)return false;const n=operationSequence;const settled=await until(()=>!audioOperation,5000);c.operation=s.lastAudioOutcome||null;return settled&&c.operation?.number===n&&c.operation.outcome==='confirmed'&&selected.every(x=>muted(x)===(x!==s));}
     async function seek(c,s){const now=call(s,'getCurrentTime'),duration=call(s,'getDuration');if(!Number.isFinite(now)||!Number.isFinite(duration)||duration<10){c.status='blocked';c.reason='Seek needs a finite video of at least 10 seconds';return;}const to=now+10<duration-3?now+10:Math.max(0,now-10);c.seekTo=to;const ok=await tx(c,s,'seekTo',[to,true]);const moved=await windowEvidence(c,selected);c.status=ok&&moved?'pass':'fail';}
     async function independentComparison(){
-      selfTest.experiment='matched-seek-v1';
+      selfTest.experiment='live-seek-v2';
       const selectedRows=rows=>rows.filter(x=>selected.some(s=>slot(s)===x.slot));
-      const anchorBySlot=Object.fromEntries(selected.map(s=>{const v=initial.find(x=>x.slot===slot(s));return [slot(s),Number.isFinite(v?.duration)&&v.duration>=35?Math.max(2,Math.min(Math.floor(v.time||0),Math.floor(v.duration)-25)):null];}));
-      const destination=anchorBySlot[slot(b)]+15;
-      const order=['muted-control','direct','silent','silent','direct'];
-      selfTest.design={category:'auto',target:slot(b),anchorBySlot,destination,order,admissionOrder:selected.map(slot),unmuteOrder:[...selected].reverse().map(slot),notes:['Same target and destination; fixed paused starting positions before each trial.','Muted positive control first also primes seek destination. Direct/silent/silent/direct balances simple time-order effects.','Playback authorization, network, exact decoder buffers and prior category history cannot be completely reset.']};
-      const auto=()=>sessionInfo().type==='auto';
+      const category=sessionInfo().type;
+      const stableCategory=()=>sessionInfo().type===category;
+      const order=['silent','muted-control','silent','direct'];
+      selfTest.design={category,target:slot(b),seekDistanceSeconds:15,order,notes:['Use moving players, no forced pause or rewind between trials.','Hold the user-selected page category; no ambient ablation.','Same target, signed seek distance and playback rates; positions, decoder buffers and prior history vary.','Candidate first; known disruptive direct control last to avoid contaminating candidate trials. Prior v0.2.13 direct controls and v0.2.14 muted control are historical evidence.']};
       const mutePattern=(targetMuted)=>selected.every(s=>muted(s)===(s===b&&targetMuted));
-      const categoryObserved=c=>auto()&&c.windows.every(w=>w.sessionBefore.type==='auto'&&w.sessionAfter.type==='auto');
+      const categoryObserved=c=>stableCategory()&&c.windows.every(w=>w.sessionBefore.type===category&&w.sessionAfter.type===category);
       const frameSnapshot=()=>selected.map(s=>({slot:slot(s),last:s.frameEvidence||null,configuration:s.frameSessionResult||null}));
-      mixRequested=false;configureSession('self-test-seek-auto');
-      await sleep(350);selfTest.category=sessionInfo();saveTest();
-      if(!auto()||Object.values(anchorBySlot).some(x=>x===null)){
-        await stage('Matched seek preconditions',async c=>{c.status='blocked';c.reason=!auto()?'Auto category not observed; no override of another owner':'Requires seekable videos at least 35 seconds long';});return;
+      const checkMoving=async(c,ms=1200)=>await windowEvidence(c,selected,[],ms);
+      selfTest.category=sessionInfo();saveTest();
+      if(!['auto','ambient'].includes(category)||selected.some(s=>!Number.isFinite(call(s,'getDuration'))||call(s,'getDuration')<35)){
+        await stage('Live seek preconditions',async c=>{c.status='blocked';c.reason='Requires a known auto/ambient category and seekable videos at least 35 seconds long';});return;
       }
-      // A real muted play is needed for a previously cued iframe to become
-      // a reliably seekable paused player. Never initialize it audibly.
-      async function prepare(c,targetMuted){
+      const signedDistance=call(b,'getCurrentTime')+80<call(b,'getDuration')?15:-15;
+      selfTest.design.seekDistanceSeconds=signedDistance;
+      async function setTestMute(c,s,want){
+        if(muted(s)===want)return true;
+        const seq=operationSequence;audio(slots.indexOf(s));const n=operationSequence;
+        if(n===seq||!await until(()=>!audioOperation,5000)||s.lastAudioOutcome?.number!==n||s.lastAudioOutcome.outcome!=='confirmed')return false;
+        // A mute ACK is not playback authorization. Observe actual clocks
+        // after the transition, before changing another source.
+        return await checkMoving(c,1000)&&stableCategory()&&muted(s)===want;
+      }
+      async function prepare(c,targetMuted,first){
         c.preparation={started:sample(),session:sessionInfo(),frames:frameSnapshot()};
-        if(!auto())return 'Page category drifted before reset';
-        pauseAll();if(!await until(()=>selected.every(s=>![1,3].includes(state(s))),2500))return 'Pause reset not confirmed';
-        selected.forEach(s=>call(s,'mute'));if(!await until(()=>selected.every(s=>muted(s)===true),2500))return 'Mute reset not confirmed';
-        for(const s of selected)if(state(s)!==2){
-          call(s,'playVideo');if(!await until(()=>state(s)===1,7000))return 'Muted initialization blocked';
-          call(s,'pauseVideo');if(!await until(()=>state(s)===2,2500))return 'Initialization pause not confirmed';
+        if(!stableCategory())return 'Page category changed';
+        if(first&&!selected.every(s=>state(s)===1)){
+          // Same muted-start sequence that passed v0.2.13, without rewinding
+          // paused elements or unmuting immediately on a Playing report.
+          // Do not command a stuck native-paused/API-buffering player.
+          if(selected.some(s=>state(s)===3&&s.frameEvidence?.paused===true))return 'Player is already stuck: native paused / API buffering; seek once to recover';
+          pauseAll();if(!await until(()=>selected.every(s=>![1,3].includes(state(s))),2500))return 'Initial pause not confirmed';
+          selected.forEach(s=>call(s,'mute'));if(!await until(()=>selected.every(s=>muted(s)===true),2500))return 'Initial mute not confirmed';
+          for(const s of selected){call(s,'playVideo');if(!await until(()=>state(s)===1,7000))return 'Muted startup not admitted';}
         }
-        for(const s of selected){
-          const pos=anchorBySlot[slot(s)];
-          if(Math.abs(call(s,'getCurrentTime')-pos)>.35){
-            call(s,'seekTo',pos,true);
-            if(!await until(()=>state(s)===2&&Math.abs(call(s,'getCurrentTime')-pos)<.6,6500))return 'Paused anchor seek not confirmed';
-          }
-        }
-        c.preparation.anchored=sample();
-        if(!selected.every(s=>state(s)===2&&muted(s)===true&&Math.abs(call(s,'getCurrentTime')-anchorBySlot[slot(s)])<.6))return 'Matched anchor state missing';
-        for(const s of selected){call(s,'playVideo');if(!await until(()=>state(s)===1,7000))return 'Muted playback not admitted';}
+        if(!selected.every(s=>state(s)===1)||!await checkMoving(c,1200))return 'Moving clocks not established before audio changes';
+        // Mute the positive-control target before any other unmute.
+        if(targetMuted&&!await setTestMute(c,b,true))return 'Control target mute not confirmed with moving clocks';
         for(const s of [...selected].reverse()){
           if(s===b&&targetMuted)continue;
-          const seq=operationSequence;audio(slots.indexOf(s));const n=operationSequence;
-          if(n===seq||!await until(()=>!audioOperation,5000)||s.lastAudioOutcome?.number!==n||s.lastAudioOutcome.outcome!=='confirmed')return 'Unmute not confirmed';
-          if(!selected.every(x=>state(x)===1))return 'Peer stopped establishing initial audio state';
+          if(!await setTestMute(c,s,false))return 'Unmute interrupted playback or was not confirmed';
         }
         const beforeMute=mutePattern(targetMuted);
-        const moving=await windowEvidence(c,selected,[],1000);
+        const moving=await checkMoving(c,1000);
         const w=c.windows.at(-1);
         const expected=rows=>selectedRows(rows).every(x=>x.muted===(x.slot===slot(b)&&targetMuted)&&Number.isFinite(x.volume)&&x.volume>0&&x.speed===initial.find(v=>v.slot===x.slot)?.speed);
         c.preparation.precondition={moving,mutedBefore:beforeMute,expectedBefore:expected(w.before),expectedAfter:expected(w.after),category:categoryObserved(c)};
         if(!moving||!beforeMute||!mutePattern(targetMuted)||!expected(w.before)||!expected(w.after)||!categoryObserved(c))return 'Matched moving/mute/category precondition missing';
-        if(Math.abs(call(b,'getCurrentTime')-anchorBySlot[slot(b)])>5)return 'Target drifted too far from matched start anchor';
         return null;
       }
-      async function trial(c,variant){
-        const targetMuted=variant==='muted-control';c.variant=variant;c.destination=destination;c.expectedMuted=targetMuted;
-        const blocked=await prepare(c,targetMuted);
+      async function trial(c,variant,first){
+        const targetMuted=variant==='muted-control';c.variant=variant;c.expectedMuted=targetMuted;
+        const blocked=await prepare(c,targetMuted,first);
         if(blocked){c.status='blocked';c.reason=blocked;return;}
-        c.beforeSeek=sample();c.beforeFrames=frameSnapshot();c.sessionAtSeek=sessionInfo();c.seekDistance=finite(destination-call(b,'getCurrentTime'));
+        const now=call(b,'getCurrentTime'),duration=call(b,'getDuration'),destination=now+signedDistance;
+        if(!Number.isFinite(destination)||destination<1||destination>duration-5){c.status='blocked';c.reason='Insufficient remaining seek range';return;}
+        c.destination=destination;c.beforeSeek=sample();c.beforeFrames=frameSnapshot();c.sessionAtSeek=sessionInfo();c.seekDistance=finite(destination-call(b,'getCurrentTime'));
         // One intervention. The candidate executes the exact bounded transport
         // branch intended for a future production change, not a mock.
         const seqStart=sequence;
@@ -605,15 +607,14 @@
         c.reason=c.status==='pass'?'Target reached destination; all peers advanced without a pause, expected mute states retained':c.status==='blocked'?'Category drift or incomplete intervention evidence':'See individual findings and native event timing';
       }
       for(let i=0;i<order.length;i++){
-        const variant=order[i];await stage('Seek '+(i+1)+'/'+order.length+' · '+variant,c=>trial(c,variant));
-        // A failed positive control cannot support a useful contrast. Do not
-        // make the user sit through four dependent uninterpretable trials.
-        if(i===0&&selfTest.cases.at(-1).status!=='pass')break;
+        const variant=order[i];await stage('Seek '+(i+1)+'/'+order.length+' · '+variant,c=>trial(c,variant,i===0));
+        // Never repeat an invalid setup or attempt to restart a lost peer.
+        if(selfTest.cases.at(-1).status!=='pass')break;
       }
       const rows=selfTest.cases;
       const positive=rows.find(c=>c.variant==='muted-control');
       const direct=rows.filter(c=>c.variant==='direct'),silent=rows.filter(c=>c.variant==='silent');
-      selfTest.comparison={positiveControl:positive?.status??null,direct:direct.map(c=>c.status),silent:silent.map(c=>c.status),candidateSupported:positive?.status==='pass'&&direct.length===2&&silent.length===2&&direct.every(c=>c.status==='fail'&&c.findings?.noPeerPause===false&&c.findings?.targetReached)&&silent.every(c=>c.status==='pass'),interpretation:'A passing positive control, two reproduced direct peer pauses, and two passing silent seeks support the minimal candidate. Other outcomes are not equivalent to proof; inspect individual findings.'};
+      selfTest.comparison={positiveControl:positive?.status??null,direct:direct.map(c=>c.status),silent:silent.map(c=>c.status),candidateSupported:positive?.status==='pass'&&direct.length===1&&silent.length===2&&direct.every(c=>c.status==='fail'&&c.findings?.noPeerPause===false&&c.findings?.targetReached)&&silent.every(c=>c.status==='pass'),interpretation:'Two passing silent seeks plus passing muted control and reproduced direct peer pause support the candidate. Direct is deliberately last; not a counterbalanced experiment. Prior matched category controls supplement this result.'};
     }
     try{
       if(!priorPolicy){trace('self-test.live.start',{slots:selected.map(slot),before:initial,policy:'independent'});await independentComparison();}
@@ -655,7 +656,8 @@
       if(paused)for(const s of selected){const old=initial.find(x=>x.slot===slot(s)&&x.token===s.token);if(typeof old?.muted==='boolean')call(s,old.muted?'mute':'unMute');}
       singleAudio=priorPolicy;if(mixRequested!==priorMix){mixRequested=priorMix;configureSession('self-test-restore');}audioLabel();selfTest.cleanup={pauseConfirmed:paused,muteRestoreRequested:paused,policyRestored:true,sessionRequestRestored:mixRequested===priorMix,sessionAfter:sessionInfo(),positionsChanged:true};
       selfTest.counts={};for(const c of selfTest.cases)selfTest.counts[c.status]=(selfTest.counts[c.status]||0)+1;
-      selfTest.endedAt=new Date().toISOString();testActive=null;bar.remove();grid.inert=previousInert;buttons.forEach((x,i)=>x.disabled=disabled[i]);refreshUI();refreshControls();paintSession();saveTest();trace('self-test.live.end',{counts:selfTest.counts,status:selfTest.status});note('Self Test '+selfTest.status+' · '+Object.entries(selfTest.counts).map(([k,v])=>v+' '+k).join(' · ')+' · Report');
+      selfTest.cleanup.finalObserved=sample();selfTest.cleanup.apiBufferingNativePaused=selected.filter(s=>state(s)===3&&s.frameEvidence?.paused===true).map(slot);
+      selfTest.endedAt=new Date().toISOString();testActive=null;bar.remove();grid.inert=previousInert;buttons.forEach((x,i)=>x.disabled=disabled[i]);refreshUI();refreshControls();paintSession();saveTest();trace('self-test.live.end',{counts:selfTest.counts,status:selfTest.status});note('Self Test '+selfTest.status+' · '+Object.entries(selfTest.counts).map(([k,v])=>v+' '+k).join(' · ')+(selfTest.cleanup.apiBufferingNativePaused.length?' · Seek stuck video to recover':'')+' · Report');
     }
   }
   async function runMediaTest(full=false){
