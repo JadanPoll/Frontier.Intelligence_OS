@@ -60,7 +60,7 @@
   @media(max-width:480px){#aios-mv-grid,#aios-mv-grid.mv-expanded{grid-template-columns:minmax(200px,1fr);grid-template-rows:none;grid-auto-rows:minmax(290px,auto)}.mv-tile.mv-large{grid-column:1;grid-row:auto}}
   #aios-mv-hint{font-size:12px;color:#535b6b}
   </style><button id="aios-mv-pill" title="YouTube multiview">▦ 0/4</button>
-  <section id="aios-mv-panel" hidden><div class="mv-bar"><strong>Multiview <small>v${VERSION}</small></strong><button id="aios-mv-pick">＋ Browse</button><button id="aios-mv-current">＋ Current</button><button id="aios-mv-check">Check streams</button><button id="aios-mv-pause">Ⅱ All</button><button id="aios-mv-report">Report</button><button id="aios-mv-close" title="Pause and return to YouTube">×</button></div><div id="aios-mv-hint" role='mv-status'>Add videos, then tap play in each native player. ♪ selects audio.</div><div id="aios-mv-grid"></div></section>`;
+  <section id="aios-mv-panel" hidden><div class="mv-bar"><strong>Multiview <small>v${VERSION}</small></strong><button id="aios-mv-pick">＋ Browse</button><button id="aios-mv-current">＋ Current</button><button id="aios-mv-check">Check streams</button><button id="aios-mv-pause">Ⅱ All</button><button id="aios-mv-report">Report</button><button id="aios-mv-close" title="Pause and return to YouTube">×</button></div><div id="aios-mv-hint" role="status">Add videos, then tap play in each native player. ♪ selects audio.</div><div id="aios-mv-grid"></div></section>`;
   // Scope every style rule to this workspace, without touching native YouTube.
   const style=root.querySelector('style');
   style.textContent=style.textContent.replace(/([^{}]+)\{/g,(whole,selectors)=>{const trimmed=selectors.trim();if(trimmed.startsWith('@'))return whole;return selectors.split(',').map(x=>{x=x.trim();return x.startsWith('#aios-multiview')?x:'#aios-multiview '+x;}).join(',')+'{';});
@@ -76,7 +76,7 @@
   pill.addEventListener('pointerup',endDrag);pill.addEventListener('pointercancel',endDrag);
   window.addEventListener('resize',clampDock);window.visualViewport?.addEventListener('resize',clampDock);window.visualViewport?.addEventListener('scroll',clampDock);requestAnimationFrame(clampDock);
   function note(s){log.push(new Date().toISOString()+' '+s);if(log.length>80)log.shift();$('hint').textContent=s;}
-  function persist(){try{localStorage.setItem(KEY,JSON.stringify(slots.map(s=>s.id)));}catch(e){note('Storage unavailable: '+e.message);}pill.textContent='▦ '+slots.filter(s=>s.id).length+'/4';}
+  function persist(){try{localStorage.setItem(KEY,JSON.stringify(slots.map(s=>s.id)));}catch(e){note('Storage unavailable: '+e.message);}pill.textContent='▦ '+slots.filter(s=>s.id).length+'/4';clampDock();}
   function api(){
     if(window.YT?.Player)return Promise.resolve(window.YT);
     if(apiPromise)return apiPromise;
@@ -129,8 +129,8 @@
     bar.append(s.input,btn('＋','Load or replace video',go),s.audio,speed,btn('⤢','Expand or restore',()=>{expanded=expanded===i?-1:i;layout();}),btn('↗','Open original video',()=>{if(s.id)window.open('https://www.youtube.com/watch?v='+s.id,'_blank','noopener');}),btn('×','Remove video',()=>clear(i)));
     s.screen=document.createElement('div');s.screen.className='mv-screen';s.status=document.createElement('div');s.status.className='mv-status';s.status.textContent='Empty';tile.append(bar,s.screen,s.status);grid.append(tile);
   });
-  function open(){if(opened)return;document.documentElement.append(host);opened=true;picking=false;panel.hidden=false;previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';document.querySelectorAll('video').forEach(v=>v.pause());slots.forEach((s,i)=>{if(s.id&&!s.frame)load(i,s.id);});}
-  function close(browse=false){pauseAll();opened=false;slots.forEach(s=>{if(s.frame&&!s.ready){destroy(s);status(s,'Reload on reopen');}});picking=browse;panel.hidden=true;document.body.style.overflow=previousOverflow;if(browse){pill.textContent='＋ Tap video • cancel';note('Tap a video thumbnail to add it');}else persist();}
+  function open(){if(opened)return;if(!host.isConnected)document.documentElement.append(host);opened=true;picking=false;panel.hidden=false;previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';document.querySelectorAll('video').forEach(v=>v.pause());slots.forEach((s,i)=>{if(s.id&&!s.frame)load(i,s.id);});}
+  function close(browse=false){pauseAll();opened=false;slots.forEach(s=>{if(s.frame&&!s.ready){destroy(s);status(s,'Reload on reopen');}});picking=browse;panel.hidden=true;document.body.style.overflow=previousOverflow;if(browse){pill.textContent='＋ Tap video • cancel';clampDock();note('Tap a video thumbnail to add it');}else persist();}
   pill.onclick=()=>{if(Date.now()<suppressTapUntil)return;if(picking){picking=false;persist();}open();};
   $('close').onclick=()=>close();$('pick').onclick=()=>close(true);
   $('current').onclick=()=>add(parse(location.href));
