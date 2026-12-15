@@ -1914,7 +1914,7 @@
         const before=sample();await sleep(650);const after=sample();c.preparation={before,after,session:sessionInfo()};
         const ready=pair.every(s=>expected(rowFor(before,s),want)&&expected(rowFor(after,s),want)&&rowFor(after,s).time-rowFor(before,s).time>.2);
         const x=rowFor(after,target);
-        if(!ready||x.time<start-1||x.time>targetDuration-1.5||Math.abs(x.duration-targetDuration)>2||others.some(s=>[1,3].includes(state(s))||muted(s)!==true)||sessionInfo().type!=='ambient')return 'Matched moving clocks, near-end position, volume, rate, mute or category not established';
+        if(!ready||rowFor(after,peer).time>12||x.time<start-1||x.time>targetDuration-1.5||Math.abs(x.duration-targetDuration)>2||others.some(s=>[1,3].includes(state(s))||muted(s)!==true)||sessionInfo().type!=='ambient')return 'Matched moving clocks, near-end position, volume, rate, mute or category not established';
         return null;
       }
       try{
@@ -1922,7 +1922,7 @@
           await stage('Loop · '+method+' · '+(want?'muted':'audible'),async c=>{
             c.variant=method;c.expectedMuted=want;c.findings={samples:[],wrap:null};
             const blocked=await prepare(c,method,want);
-            if(blocked){c.status='blocked';c.reason=blocked;return;}
+            if(blocked){c.status='blocked';c.reason=blocked;c.findings.blockedSnapshot=sample();c.findings.session=sessionInfo();return;}
             const before=sample(),boundaryAt=performance.now(),commandAt=commandSequence,seqAt=sequence;let seenEnd=false,wrapped=false,first=null,peerInterrupted=false,conditionLost=false,restart=null,restartIssued=false;
             while(performance.now()-boundaryAt<18000){
               check();const rows=sample(),x=rowFor(rows,target),p=rowFor(rows,peer),now=x.time;
@@ -1930,7 +1930,7 @@
               if(![1,3].includes(p.state))peerInterrupted=true;
               if(sessionInfo().type!=='ambient'||p.muted!==want||p.volume!==30||p.speed!==1||others.some(s=>[1,3].includes(state(s))||muted(s)!==true))conditionLost=true;
               if(Number.isFinite(now)&&now>=targetDuration-3)seenEnd=true;
-              if(method==='external'&&seenEnd&&x.state===0&&!restartIssued){restartIssued=true;transportAction(target,'loop','playVideo',[],{wantAudio:!want});restart=target.pending?.number??null;}
+              if(method==='external'&&seenEnd&&x.state===0&&!restartIssued){restartIssued=true;const previous=operationSequence;transportAction(target,'loop','playVideo',[],{wantAudio:!want});restart=operationSequence>previous?operationSequence:null;}
               if(seenEnd&&Number.isFinite(now)&&now<8){wrapped=true;if(x.state===1&&x.muted===want){if(first===null)first=now;else if(now-first>.5&&!target.pending)break;}}
               await sleep(200);
             }
