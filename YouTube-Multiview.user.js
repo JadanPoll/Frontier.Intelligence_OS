@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.4
+// @version      0.2.5
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -21,7 +21,7 @@
 (() => {
   'use strict';
   if (window.top !== window.self || location.pathname.startsWith('/embed/') || document.getElementById('aios-multiview')) return;
-  const VERSION='0.2.4', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.5', KEY='aios.youtube.multiview.v1';
   const isWorkspace=location.origin==='https://example.com'&&new URLSearchParams(location.hash.slice(1)).has('aios-multiview');
   const isYouTube=['www.youtube.com','m.youtube.com'].includes(location.hostname);
   if(!isWorkspace&&!isYouTube)return;
@@ -43,7 +43,7 @@
   if(isWorkspace&&incoming.has('v'))saved=incoming.get('v').split(',').slice(0,4).map(id=>valid(id)?id:null);
   if(isYouTube&&incoming.has('aios-multiview-return')){saved=(incoming.get('v')||'').split(',').slice(0,4).map(id=>valid(id)?id:null);try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
   const slots=Array.from({length:4},(_,i)=>({id:valid(saved[i])?saved[i]:null,player:null,ready:false,state:'empty',token:0}));
-  let opened=false,picking=false,focus=-1,expanded=-1,apiPromise,previousOverflow='',lastCheck=null;
+  let opened=false,picking=false,focus=-1,expanded=-1,apiPromise,previousOverflow='';
   // Pocket lifecycle journal + AI Pill evidence packet: bounded, local, versioned.
   const RUN=globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   const JOURNAL_KEY=KEY+'.journal.v1';
@@ -194,7 +194,7 @@
   const more=tool('more','⋯','More options');more.setAttribute('aria-expanded','false');toolbar.append(more);
   if(isYouTube)toolbar.append(tool('close','×','Close collection'));
   const menu=node('div',{class:'mv-menu'});menu.hidden=true;
-  if(isWorkspace)menu.append(tool('check','Check streams','Measure playback progress'),tool('mix','Mix audio: on','Use a mixable ambient audio session for concurrent playback'));else menu.append(paste);
+  if(isWorkspace)menu.append(tool('mix','Mix audio: on','Use a mixable ambient audio session for concurrent playback'));else menu.append(paste);
   toolbar.append(tool('report','Report','Copy diagnostic report — includes recent playback history'));
   const hint=node('div',{id:'aios-mv-hint',role:'status'},'');
   const gridNode=node('div',{id:'aios-mv-grid'});
@@ -309,9 +309,25 @@
   if(isYouTube)$('close').onclick=()=>close();$('pick').onclick=()=>isWorkspace?returnToYouTube():close(true);
   if(isYouTube){$('current').onclick=()=>add(parse(location.href));$('launch').onclick=()=>{const ids=slots.map(s=>s.id||'');if(!ids.some(Boolean)){note('Collect at least one video first');return;}const back=new URL(location.href);back.hash='';const p=new URLSearchParams({'aios-multiview':'1',v:ids.join(','),back:back.href});trace('handoff.workspace',{ids});checkpoint();location.assign('https://example.com/#'+p.toString());};}
   function sample(){return slots.map((s,i)=>({slot:i+1,id:s.id,token:s.token,ready:s.ready,time:finite(call(s,'getCurrentTime')),duration:finite(call(s,'getDuration')),state:call(s,'getPlayerState')??null,muted:call(s,'isMuted')??null,volume:finite(call(s,'getVolume')),speed:finite(call(s,'getPlaybackRate')),buffered:finite(call(s,'getVideoLoadedFraction'))}));}
-  if(isWorkspace)$('check').onclick=()=>{const b=$('check');b.disabled=true;const start=performance.now(),before=sample();note('Measuring playback for 3 seconds…');setTimeout(()=>{const after=sample();lastCheck={seconds:(performance.now()-start)/1000,visible:document.visibilityState,streams:after.map((v,i)=>({...v,delta:v.id&&v.token===before[i].token&&Number.isFinite(v.time)&&Number.isFinite(before[i].time)?+(v.time-before[i].time).toFixed(2):null}))};b.disabled=false;const active=lastCheck.streams.filter(v=>v.id);trace('playback.check',lastCheck);note(active.length?'Progress: '+active.map(v=>v.slot+': '+(v.delta===null?'unknown':v.delta+'s')).join(' · '):'No videos loaded');},3000);};
+  // Derive a progress window from the existing passive samples. No new timer,
+  // user action, or playback command is needed to obtain this diagnostic.
+  function recentProgress(){
+    const rows=journal.samples,end=rows.at(-1);
+    if(!end)return {status:'no samples'};
+    const start=[...rows].reverse().find(r=>end.ms-r.ms>=2500);
+    const elapsed=start?end.ms-start.ms:null;
+    const ageMs=Math.max(0,Math.round(performance.now())-end.ms);
+    if(!start||elapsed>4500)return {status:'insufficient contiguous samples',ageMs,elapsedMs:elapsed};
+    const window=rows.filter(r=>r.ms>=start.ms&&r.ms<=end.ms);
+    const contiguous=window.every((r,i)=>r.visibility==='visible'&&(!i||r.ms-window[i-1].ms<=2000));
+    return {status:contiguous?'sampled':'sampling gap',from:start.at,to:end.at,elapsedMs:elapsed,ageMs,streams:end.streams.filter(v=>v.id).map(v=>{
+      const before=start.streams.find(p=>p.slot===v.slot&&p.id===v.id&&p.token===v.token&&p.ready);
+      const comparable=!!before&&v.ready&&contiguous&&window.every(r=>r.streams.some(p=>p.slot===v.slot&&p.id===v.id&&p.token===v.token&&p.ready));
+      return {slot:v.slot,id:v.id,fromState:before?.state??null,toState:v.state,delta:comparable&&Number.isFinite(v.time)&&Number.isFinite(before.time)?finite(v.time-before.time):null,muted:v.muted};
+    }),interpretation:'Net clock displacement, not proof of continuous playback; seeks may change position.'};
+  }
   if(isWorkspace){$('pause').onclick=pauseAll;$('mix').onclick=()=>{mixRequested=!mixRequested;try{localStorage.setItem(KEY+'.audio-session',mixRequested?'ambient':'original');}catch{}configureSession('user');};}
-  function buildReport(){return {schema:'ai_pill_os.multiview_report.v1',version:VERSION,exportedAt:new Date().toISOString(),mode:isWorkspace?'workspace':'collector',origin:location.origin,runId:RUN,environment:{ua:navigator.userAgent,visibility:document.visibilityState,focused:document.hasFocus(),online:navigator.onLine,touchPoints:navigator.maxTouchPoints,pageAPI:typeof window.YT?.Player},audioSession:sessionInfo(),geometry:geometry(),lastCheck,slots:sample(),lastCommand,journal,priorRuns,retention:{...LIMITS,scope:'same tab and origin; sessionStorage survives refresh, not guaranteed across tab close',storageError},limitations:['Player values are IFrame API observations, not direct native media state. Cross-origin iframe gestures cannot be inspected.','Temporal association is not proof of cause; unknown values are null.','Video IDs and user agent are included; no page contents, full URLs, cookies or credentials. Review before sharing.']};}
+  function buildReport(){return {schema:'ai_pill_os.multiview_report.v1',version:VERSION,exportedAt:new Date().toISOString(),mode:isWorkspace?'workspace':'collector',origin:location.origin,runId:RUN,environment:{ua:navigator.userAgent,visibility:document.visibilityState,focused:document.hasFocus(),online:navigator.onLine,touchPoints:navigator.maxTouchPoints,pageAPI:typeof window.YT?.Player},audioSession:sessionInfo(),geometry:geometry(),recentProgress:recentProgress(),slots:sample(),lastCommand,journal,priorRuns,retention:{...LIMITS,scope:'same tab and origin; sessionStorage survives refresh, not guaranteed across tab close',storageError},limitations:['Player values are IFrame API observations, not direct native media state. Cross-origin iframe gestures cannot be inspected.','Temporal association is not proof of cause; unknown values are null.','Video IDs and user agent are included; no page contents, full URLs, cookies or credentials. Review before sharing.']};}
   $('report').onclick=async()=>{if(copying)return;copying=true;const button=$('report');button.disabled=true;trace('copy.request');checkpoint();const report=JSON.stringify(buildReport(),null,2);
     try{await navigator.clipboard.writeText(report);trace('copy.success',{characters:report.length});button.textContent='Copied';const t=$('copy');if(t)t.hidden=true;setTimeout(()=>{button.textContent='Report';},1800);}
     catch(e){trace('copy.error',{error:String(e?.message||e).slice(0,180),characters:report.length});let t=$('copy');if(!t){t=node('textarea',{id:'aios-mv-copy','aria-label':'Diagnostic report — select and copy'});t.readOnly=true;t.style.cssText='width:100%;min-height:110px;font:16px monospace';$('hint').after(t);}t.hidden=false;t.value=report;t.focus();t.select();t.setSelectionRange(0,t.value.length);note('Not copied — select and copy report manually');}
