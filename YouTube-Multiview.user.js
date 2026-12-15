@@ -404,8 +404,10 @@
   #aios-multiview .mv-cue-label{color:var(--mv-stream);font-weight:700;font-size:11px;white-space:nowrap;flex:none}
   #aios-multiview .mv-cue-text{min-width:0;overflow-wrap:anywhere}
   #aios-multiview .mv-cue-placeholder{font-size:13px;color:#656b79;padding:12px}
-  #aios-multiview .mv-caption-footer{display:flex;align-items:center;gap:6px;min-width:0;height:44px}
-  #aios-multiview .mv-caption-footer .mv-anchor-next{flex:1;min-width:0;line-height:1.3;max-height:2.6em}
+  #aios-multiview .mv-caption-footer{display:flex;align-items:center;gap:6px;min-width:0;height:66px}
+  #aios-multiview .mv-focus-text{flex:1;min-width:0;max-height:66px;overflow:hidden}
+  #aios-multiview .mv-focus-now{font-weight:650;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+  #aios-multiview .mv-caption-footer .mv-anchor-next{line-height:1.3;max-height:1.3em;-webkit-line-clamp:1}
   #aios-multiview .mv-caption-footer #aios-mv-caption-reload{position:static;flex:0 0 44px;min-width:44px}
   #aios-multiview .mv-caption-footer .mv-anchor-info{max-width:30%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px}
   #aios-multiview .mv-tile .mv-title{border-left:3px solid var(--mv-stream,transparent);padding-left:5px}
@@ -435,10 +437,10 @@
   const empty=node('div',{class:'mv-empty'},isWorkspace?'Add a video to start watching.':'Add the current video, browse, or paste a link.');gridNode.append(empty);
   const anchor=node('section',{class:'mv-anchor','aria-label':'Transcript attention anchor'});anchor.hidden=true;
   const anchorTabs=node('div',{class:'mv-anchor-tabs'}),anchorContext=node('div',{class:'mv-anchor-context'});
-  const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Interleaved captions'}),anchorPlaceholder=node('div',{class:'mv-cue-placeholder'},'Waiting for captions…'),anchorFooter=node('div',{class:'mv-caption-footer'}),anchorNext=node('div',{class:'mv-anchor-next'}),anchorInfo=node('div',{class:'mv-anchor-info'});
+  const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Interleaved captions'}),anchorPlaceholder=node('div',{class:'mv-cue-placeholder'},'Waiting for captions…'),anchorFooter=node('div',{class:'mv-caption-footer'}),anchorFocusText=node('div',{class:'mv-focus-text'}),anchorNow=node('div',{class:'mv-focus-now'}),anchorNext=node('div',{class:'mv-anchor-next'}),anchorInfo=node('div',{class:'mv-anchor-info'});
   anchorFeed.append(anchorPlaceholder);
   const anchorRefresh=tool('caption-reload','↻','Retry caption acquisition for selected video');
-  anchorFooter.append(anchorNext,anchorInfo,anchorRefresh);anchorContext.append(anchorFeed,anchorFooter);
+  anchorFocusText.append(anchorNow,anchorNext);anchorFooter.append(anchorFocusText,anchorInfo,anchorRefresh);anchorContext.append(anchorFeed,anchorFooter);
   anchor.append(anchorTabs,anchorContext);
   workspace.append(toolbar,menu,hint,anchor,gridNode);
   more.onclick=()=>{menu.hidden=!menu.hidden;more.setAttribute('aria-expanded',String(!menu.hidden));};
@@ -511,7 +513,7 @@
   const colorStream=(el,i)=>{el.style.setProperty('--mv-stream',streamColors[i][0]);el.style.setProperty('--mv-stream-bg',streamColors[i][1]);};
   let captionFeed=[],captionFeedSequence=0;
   function clearFeedSlot(s){captionFeed=captionFeed.filter(row=>{if(row.s!==s)return true;row.el.remove();return false;});s.captionStamp=null;s.captionClock=null;s.captionObservedAt=null;}
-  function focusCaption(i,scroll=false){captionFocus=i;renderAnchor();if(scroll){const row=captionFeed.findLast(x=>x.s===slots[i]&&x.token===x.s.token);if(row){const top=row.el.offsetTop-anchorFeed.offsetTop;anchorFeed.scrollTop=Math.max(0,anchorFeed.scrollTop+row.el.getBoundingClientRect().bottom-anchorFeed.getBoundingClientRect().bottom+4);if(row.el.getBoundingClientRect().top<anchorFeed.getBoundingClientRect().top)anchorFeed.scrollTop=Math.max(0,anchorFeed.scrollTop+row.el.getBoundingClientRect().top-anchorFeed.getBoundingClientRect().top-4);}}}
+  function focusCaption(i,scroll=false){captionFocus=i;renderAnchor();if(scroll){const row=captionFeed.findLast(x=>x.s===slots[i]&&x.token===x.s.token);if(row){const r=row.el.getBoundingClientRect(),f=anchorFeed.getBoundingClientRect();if(r.bottom>f.bottom)anchorFeed.scrollTop+=r.bottom-f.bottom+4;else if(r.top<f.top)anchorFeed.scrollTop+=r.top-f.top-4;}}}
   function stopCaptions(s){if(s.frame?.contentWindow&&s.id)try{s.frame.contentWindow.postMessage({channel:FRAME_CHANNEL,version:VERSION,id:s.id,kind:'caption.stop'},'https://www.youtube.com');}catch{}clearTimeout(s.captionDeadline);s.captionRequest=null;}
   function requestCaptions(s,force=false){
     if(!captionOpen||!s.id||!s.frame?.contentWindow)return;
@@ -560,7 +562,6 @@
           captionFeed.push({el,s,i,token:s.token,stamp,sequence:++captionFeedSequence});anchorFeed.append(el);appended=true;
         }
       }else s.captionStamp=null;
-      renderVolumes(s);
     }
     // Keep each stream's most recent row as well as recent mixed history.
     while(captionFeed.length>20){
@@ -572,11 +573,11 @@
     put(anchorPlaceholder,slots.some(s=>s.id)?'Waiting for captions · if needed, enable CC on the videos.':'Add a video');
     if(appended&&nearBottom)anchorFeed.scrollTop=anchorFeed.scrollHeight;
     const s=slots[captionFocus],view=views[captionFocus]||{next:'',info:'Add a video'};
-    put(anchorNext,view.next?'Next '+(captionFocus+1)+' · '+view.next:view.info);anchorNext.style.color=streamColors[captionFocus][0];
+    put(anchorNow,s?.id?String(captionFocus+1)+' · '+(view.now||'…'):'Add a video');anchorNow.style.color=streamColors[captionFocus][0];put(anchorNext,view.next?'Next · '+view.next:view.info);
     put(anchorInfo,view.next?view.info:'');anchorRefresh.disabled=!s?.id||!!s.captionRequest;
   }
   function toggleAnchor(){
-    captionOpen=!captionOpen;anchor.hidden=!captionOpen;$('captions').classList.toggle('mv-active',captionOpen);$('captions').setAttribute('aria-pressed',String(captionOpen));
+    closeOptions();captionOpen=!captionOpen;anchor.hidden=!captionOpen;$('captions').classList.toggle('mv-active',captionOpen);$('captions').setAttribute('aria-pressed',String(captionOpen));
     try{localStorage.setItem(KEY+'.text-open',captionOpen?'yes':'no');}catch{}
     if(captionOpen){slots.forEach(s=>requestCaptions(s));renderAnchor();}
     else slots.forEach(s=>stopCaptions(s));
