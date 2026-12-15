@@ -894,5 +894,91 @@
     "cleanupPauseConfirmed": false,
     "userRecovery": "Move seek slider",
     "interpretation": "Blocked setup, not candidate failure. Native paused and API buffering diverged after rapid unmute."
+  },
+  "liveSeekComparison": {
+    "version": "0.2.15",
+    "startedAt": "2026-12-15T06:12:54.307Z",
+    "endedAt": "2026-12-15T06:13:21.094Z",
+    "originalReportSha256": "de664c3c0966ae04a70bb38e880066cb3fdab9344e97070e1646b2899a62c89e",
+    "category": "auto",
+    "samePlayerGenerations": true,
+    "seekDistanceSeconds": 15,
+    "candidateSupported": true,
+    "cleanup": {
+      "pauseConfirmed": true,
+      "apiBufferingNativePaused": [],
+      "exportedMuteStates": [
+        true,
+        true
+      ]
+    },
+    "trials": [
+      {
+        "variant": "silent",
+        "status": "pass",
+        "clockDeltas": [
+          1.804,
+          1.805
+        ],
+        "muteMs": 12384,
+        "nativeMuteMs": 12416,
+        "seekMs": 12485,
+        "seekedMs": 12718,
+        "playingMs": 12985,
+        "unmuteMs": 13238,
+        "nativeUnmuteMs": 13244,
+        "restorationVerifiedMs": 14000,
+        "peerPause": false
+      },
+      {
+        "variant": "muted-control",
+        "status": "pass",
+        "clockDeltas": [
+          1.804,
+          1.804
+        ],
+        "seekMs": 19211,
+        "seekedMs": 19456,
+        "playingMs": 19782,
+        "peerPause": false
+      },
+      {
+        "variant": "silent",
+        "status": "pass",
+        "clockDeltas": [
+          1.805,
+          1.8
+        ],
+        "muteMs": 24968,
+        "nativeMuteMs": 24996,
+        "seekMs": 25069,
+        "seekedMs": 25432,
+        "playingMs": 25541,
+        "unmuteMs": 25950,
+        "nativeUnmuteMs": 25969,
+        "restorationVerifiedMs": 26707,
+        "peerPause": false
+      },
+      {
+        "variant": "direct",
+        "status": "fail",
+        "clockDeltas": [
+          0,
+          1.792
+        ],
+        "seekMs": 30802,
+        "seekedMs": 31157,
+        "peerNativePauseMs": 31157,
+        "peerApiPauseMs": 31168,
+        "playingMs": 31413,
+        "peerPause": true
+      }
+    ],
+    "productionVersion": "0.2.16",
+    "limitations": [
+      "Direct last; positions and buffer history differ.",
+      "Two real players under auto; no physical audio measurement.",
+      "Native iframe controls bypass protection."
+    ]
   }
 }
