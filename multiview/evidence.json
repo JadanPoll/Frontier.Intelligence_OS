@@ -850,5 +850,49 @@
       "No physical speaker signal measurement."
     ],
     "conclusion": "Ambient not required for observed concurrent start/resume on existing players; direct audible seek interrupts peer in both categories."
+  },
+  "seekComparisonBlocked": {
+    "version": "0.2.14",
+    "reports": [
+      {
+        "startedAt": "2026-12-15T06:06:09.716Z",
+        "sha256": "6b45f79a3dfd1dc43a9b28cb8259b8be07aacb34469954ec6e45730254725620",
+        "counts": {
+          "pass": 1,
+          "blocked": 4
+        },
+        "positiveControlDeltas": [
+          1.805,
+          1.789
+        ],
+        "nativePauseWitness": {
+          "apiPlayingMs": 19187,
+          "unmuteMs": 19194,
+          "nativePauseMs": 19200,
+          "nativeTime": 2.243,
+          "readyState": 4,
+          "apiBufferingMs": 19208
+        }
+      },
+      {
+        "startedAt": "2026-12-15T06:07:40.141Z",
+        "sha256": "3ed2798272ffa63f82ab31372e2e4d89dfa9f9d02720be3e66fb08c2e740fff6",
+        "counts": {
+          "blocked": 1
+        },
+        "nativePauseWitness": {
+          "apiPlayingMs": 14641,
+          "unmuteMs": 14660,
+          "nativePauseMs": 14665,
+          "nativeTime": 2.367,
+          "readyState": 4,
+          "apiBufferingMs": 14668
+        }
+      }
+    ],
+    "candidateExecutions": 0,
+    "cleanupPauseConfirmed": false,
+    "userRecovery": "Move seek slider",
+    "interpretation": "Blocked setup, not candidate failure. Native paused and API buffering diverged after rapid unmute."
   }
 }
