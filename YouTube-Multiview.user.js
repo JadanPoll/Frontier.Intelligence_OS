@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.2
+// @version      0.2.3
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -21,7 +21,7 @@
 (() => {
   'use strict';
   if (window.top !== window.self || location.pathname.startsWith('/embed/') || document.getElementById('aios-multiview')) return;
-  const VERSION='0.2.2', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.3', KEY='aios.youtube.multiview.v1';
   const isWorkspace=location.origin==='https://example.com'&&new URLSearchParams(location.hash.slice(1)).has('aios-multiview');
   const isYouTube=['www.youtube.com','m.youtube.com'].includes(location.hostname);
   if(!isWorkspace&&!isYouTube)return;
@@ -44,6 +44,43 @@
   if(isYouTube&&incoming.has('aios-multiview-return')){saved=(incoming.get('v')||'').split(',').slice(0,4).map(id=>valid(id)?id:null);try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
   const slots=Array.from({length:4},(_,i)=>({id:valid(saved[i])?saved[i]:null,player:null,ready:false,state:'empty',token:0}));
   let opened=false,picking=false,focus=-1,expanded=-1,apiPromise,previousOverflow='',log=[],lastCheck=null;
+  // Pocket v0.7.75: explicitly choose a mixable session rather than rely on
+  // HTMLMediaElement's default playback category. No keep-awake media needed.
+  // The top document owns this override; do not inject into YouTube frames.
+  let mixRequested=true,sessionBefore=null,sessionOwned=false,sessionError=null,sessionObserved=null;
+  try{mixRequested=localStorage.getItem(KEY+'.audio-session')!=='original';}catch{}
+  function sessionInfo(){
+    try{const a=navigator.audioSession;return {supported:!!a,requested:mixRequested?'ambient':'original',type:a?.type??null,state:a?.state??null,previousType:sessionBefore,owned:sessionOwned,error:sessionError};}
+    catch(e){return {supported:false,requested:mixRequested?'ambient':'original',error:String(e?.message||e)};}
+  }
+  function paintSession(){const b=document.getElementById('aios-mv-mix');if(!b)return;const info=sessionInfo();b.disabled=!info.supported;b.setAttribute('aria-pressed',String(info.type==='ambient'));b.classList.toggle('mv-active',info.type==='ambient');b.textContent=info.supported?(info.type==='ambient'?'Mix audio: on':info.error?'Mix audio: unavailable':'Mix audio: off'):'Mix audio: unsupported';}
+  function observeSession(reason){const now=sessionInfo(),key=JSON.stringify(now);if(key!==sessionObserved){sessionObserved=key;trace('audio.session.'+reason,now);}paintSession();}
+  function configureSession(reason){
+    if(!isWorkspace)return;
+    sessionError=null;
+    try{
+      const a=navigator.audioSession;
+      if(!a){observeSession(reason);return;}
+      if(mixRequested){
+        if(a.type!=='ambient'){if(!sessionOwned)sessionBefore=a.type;a.type='ambient';sessionOwned=a.type==='ambient';}
+        if(a.type!=='ambient')sessionError='Ambient type not accepted';
+      }else{
+        // Restore only our own override, without clobbering Pocket's pre-existing ambient setting.
+        if(sessionOwned&&a.type==='ambient')a.type=sessionBefore||'auto';
+        sessionOwned=false;sessionBefore=null;
+      }
+    }catch(e){sessionError=String(e?.message||e);}
+    observeSession(reason);
+  }
+  function initSession(){
+    if(!isWorkspace)return;
+    configureSession('startup');
+    try{navigator.audioSession?.addEventListener('statechange',()=>observeSession('statechange'));}catch(e){trace('audio.session.observer',{error:String(e?.message||e)});}
+    // BFCache return can change the system session. Reapply once at lifecycle boundaries,
+    // not repeatedly during playback or scrubbing.
+    window.addEventListener('pageshow',e=>{if(e.persisted)configureSession('bfcache');});
+    document.addEventListener('visibilitychange',()=>observeSession('visibility'));
+  }
   const host=document.createElement('div');host.id='aios-multiview';// Attach only after the complete launcher has been constructed.
   // Light DOM keeps iframe IDs discoverable by the official player API.
   const root=host;
@@ -114,7 +151,7 @@
   const more=tool('more','⋯','More options');more.setAttribute('aria-expanded','false');toolbar.append(more);
   if(isYouTube)toolbar.append(tool('close','×','Close collection'));
   const menu=node('div',{class:'mv-menu'});menu.hidden=true;
-  if(isWorkspace)menu.append(tool('check','Check streams','Measure playback progress'));else menu.append(paste);
+  if(isWorkspace)menu.append(tool('check','Check streams','Measure playback progress'),tool('mix','Mix audio: on','Use a mixable ambient audio session for concurrent playback'));else menu.append(paste);
   menu.append(tool('report','Copy report','Copy diagnostic report'));
   const hint=node('div',{id:'aios-mv-hint',role:'status'},'');
   const gridNode=node('div',{id:'aios-mv-grid'});
@@ -149,16 +186,16 @@
   const call=(s,m,...a)=>{if(s.ready&&typeof s.player?.[m]==='function'){try{return s.player[m](...a);}catch(e){note(m+': '+e.message);}}};
   function status(s,t){s.state=t;s.status.textContent=t;const error=/error|blocked|unavailable|disabled|failure|missing|no API/i.test(t);s.status.classList.toggle('mv-error',error);s.status.hidden=!isWorkspace||!error;}
   // Audio intent, actual mute state and transport are independent.
-  function trace(event,detail){log.push(new Date().toISOString()+' '+event+' '+JSON.stringify(detail));if(log.length>80)log.shift();}
+  function trace(event,detail){log.push(new Date().toISOString()+' '+event+' '+JSON.stringify(detail));if(log.length>160)log.shift();}
   function renderAudio(s){if(!isWorkspace||!s.audio)return;const muted=call(s,'isMuted'),known=typeof muted==='boolean',audible=known&&!muted;const mode=known?(audible?'volume':'mute'):'unknown';if(s.audioMode!==mode){s.audioMode=mode;setIcon(s.audio,audible?'volume':'mute');s.audio.classList.toggle('mv-active',audible);s.tile.classList.toggle('mv-active',audible);s.audio.setAttribute('aria-pressed',String(audible));const label=known?(audible?'Mute this video':'Listen to this video (mute others)'):'Audio controls not ready';s.audio.title=label;s.audio.setAttribute('aria-label',label);}s.audio.disabled=!s.ready;}
   function audio(i){
     const target=slots[i];if(!target.ready){note('API not ready — use native controls');return;}
     const actual=call(target,'isMuted'),turnOff=typeof actual==='boolean'?!actual:focus===i;
-    trace('audio.request',{slot:i+1,turnOff,before:sample()});
+    trace('audio.request',{slot:i+1,turnOff,before:sample(),session:sessionInfo()});
     if(turnOff){focus=-1;call(target,'mute');}
     else{focus=i;slots.forEach((s,j)=>{if(j!==i&&s.ready&&call(s,'isMuted')!==true)call(s,'mute');});call(target,'unMute');}
     // No play/pause/seek calls or retries here. Observe the browser's actual response.
-    slots.forEach(renderAudio);setTimeout(()=>{slots.forEach(renderAudio);trace('audio.result',{slot:i+1,after:sample()});},600);
+    slots.forEach(renderAudio);setTimeout(()=>{slots.forEach(renderAudio);trace('audio.result',{slot:i+1,after:sample(),session:sessionInfo()});},600);
     $('hint').textContent='';
   }
   function pauseAll(){slots.forEach(s=>call(s,'pauseVideo'));}
@@ -178,7 +215,7 @@
       const YT=await api();if(token!==s.token)return;
       s.player=new YT.Player(frame.id,{events:{
         onReady:e=>{if(token!==s.token)return;s.player=e.target;s.ready=true;call(s,i===focus?'unMute':'mute');renderAudio(s);status(s,'Ready — tap play');const title=call(s,'getVideoData')?.title;if(title){s.videoTitle=title;s.title.textContent=title;}},
-        onStateChange:e=>{if(token!==s.token)return;status(s,({'-1':'Unstarted',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued'})[e.data]||'State '+e.data);trace('player.state',{slot:i+1,state:e.data,time:call(s,'getCurrentTime'),muted:call(s,'isMuted')});renderAudio(s);},
+        onStateChange:e=>{if(token!==s.token)return;status(s,({'-1':'Unstarted',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued'})[e.data]||'State '+e.data);trace('player.state',{slot:i+1,state:e.data,time:call(s,'getCurrentTime'),muted:call(s,'isMuted'),session:sessionInfo()});renderAudio(s);},
         onAutoplayBlocked:()=>{if(token===s.token)status(s,'Playback blocked — tap native player');},
         onError:e=>{if(token===s.token){const why=({2:'Invalid video',5:'HTML5 playback failure',100:'Removed or private video',101:'Embedding disabled',150:'Embedding disabled',153:'Missing referrer/client identification'})[e.data]||'Playback error';status(s,'YouTube '+e.data+': '+why+' — use ↗ to open original');note('Slot '+(i+1)+' error '+e.data);}}
       }});
@@ -225,8 +262,8 @@
   if(isYouTube){$('current').onclick=()=>add(parse(location.href));$('launch').onclick=()=>{const ids=slots.map(s=>s.id||'');if(!ids.some(Boolean)){note('Collect at least one video first');return;}const back=new URL(location.href);back.hash='';const p=new URLSearchParams({'aios-multiview':'1',v:ids.join(','),back:back.href});location.assign('https://example.com/#'+p.toString());};}
   function sample(){return slots.map((s,i)=>({slot:i+1,id:s.id,token:s.token,ready:s.ready,time:call(s,'getCurrentTime'),state:call(s,'getPlayerState'),muted:call(s,'isMuted')}));}
   if(isWorkspace)$('check').onclick=()=>{const b=$('check');b.disabled=true;const start=performance.now(),before=sample();note('Measuring playback for 3 seconds…');setTimeout(()=>{const after=sample();lastCheck={seconds:(performance.now()-start)/1000,visible:document.visibilityState,streams:after.map((v,i)=>({...v,delta:v.id&&v.token===before[i].token&&Number.isFinite(v.time)&&Number.isFinite(before[i].time)?+(v.time-before[i].time).toFixed(2):null}))};b.disabled=false;const active=lastCheck.streams.filter(v=>v.id);note(active.length?'Progress: '+active.map(v=>v.slot+': '+(v.delta===null?'unknown':v.delta+'s')).join(' · '):'No videos loaded');},3000);};
-  if(isWorkspace)$('pause').onclick=pauseAll;
-  $('report').onclick=async()=>{const report=JSON.stringify({version:VERSION,mode:isWorkspace?'workspace':'collector',origin:location.origin,ua:navigator.userAgent,viewport:[innerWidth,innerHeight],pageAPI:typeof window.YT?.Player,visualViewport:window.visualViewport?{width:visualViewport.width,height:visualViewport.height,scale:visualViewport.scale,offsetLeft:visualViewport.offsetLeft,offsetTop:visualViewport.offsetTop}:null,lastCheck,slots:slots.map(s=>({id:s.id,state:s.state,ready:s.ready,frameSize:s.frame?[s.frame.clientWidth,s.frame.clientHeight]:null,actualState:call(s,'getPlayerState'),time:call(s,'getCurrentTime'),muted:call(s,'isMuted'),speed:call(s,'getPlaybackRate')})),log},null,2);try{await navigator.clipboard.writeText(report);note('Report copied');}catch{let t=root.querySelector('#aios-mv-copy');if(!t){t=document.createElement('textarea');t.id='aios-mv-copy';t.readOnly=true;t.style.cssText='width:100%;min-height:110px;font:16px monospace';$('hint').after(t);}t.value=report;t.focus();t.select();t.setSelectionRange(0,t.value.length);note('Clipboard unavailable — select and copy report manually');}};
+  if(isWorkspace){$('pause').onclick=pauseAll;$('mix').onclick=()=>{mixRequested=!mixRequested;try{localStorage.setItem(KEY+'.audio-session',mixRequested?'ambient':'original');}catch{}configureSession('user');};}
+  $('report').onclick=async()=>{const report=JSON.stringify({version:VERSION,mode:isWorkspace?'workspace':'collector',origin:location.origin,audioSession:sessionInfo(),ua:navigator.userAgent,viewport:[innerWidth,innerHeight],pageAPI:typeof window.YT?.Player,visualViewport:window.visualViewport?{width:visualViewport.width,height:visualViewport.height,scale:visualViewport.scale,offsetLeft:visualViewport.offsetLeft,offsetTop:visualViewport.offsetTop}:null,lastCheck,slots:slots.map(s=>({id:s.id,state:s.state,ready:s.ready,frameSize:s.frame?[s.frame.clientWidth,s.frame.clientHeight]:null,actualState:call(s,'getPlayerState'),time:call(s,'getCurrentTime'),muted:call(s,'isMuted'),speed:call(s,'getPlaybackRate')})),log},null,2);try{await navigator.clipboard.writeText(report);note('Report copied');}catch{let t=root.querySelector('#aios-mv-copy');if(!t){t=document.createElement('textarea');t.id='aios-mv-copy';t.readOnly=true;t.style.cssText='width:100%;min-height:110px;font:16px monospace';$('hint').after(t);}t.value=report;t.focus();t.select();t.setSelectionRange(0,t.value.length);note('Clipboard unavailable — select and copy report manually');}};
   document.addEventListener('click',e=>{
     if(!picking||e.composedPath().includes(host))return;
     const a=e.target.closest?.('a[href]');const id=parse(a?.href);if(!id)return;
@@ -235,6 +272,6 @@
   // Keep the launcher alive across YouTube SPA navigation without continuous polling.
   document.addEventListener('yt-navigate-finish',()=>{if(!host.isConnected)document.documentElement.append(host);clampDock();refreshUI();});
   window.addEventListener('pageshow',()=>{if(!host.isConnected)document.documentElement.append(host);clampDock();});
-  persist();if(isWorkspace){open();setInterval(()=>{if(opened&&document.visibilityState==='visible')slots.forEach(renderAudio);},1000);}
+  persist();if(isWorkspace){initSession();open();setInterval(()=>{if(opened&&document.visibilityState==='visible'){slots.forEach(renderAudio);observeSession('sample');}},1000);}
   console.info('[YouTube Multiview v'+VERSION+'] launcher mounted', {viewport:[innerWidth,innerHeight],playerAPI:typeof window.YT?.Player});
 })();
