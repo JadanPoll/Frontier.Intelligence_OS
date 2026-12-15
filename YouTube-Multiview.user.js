@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.1
+// @version      0.2.2
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -21,7 +21,7 @@
 (() => {
   'use strict';
   if (window.top !== window.self || location.pathname.startsWith('/embed/') || document.getElementById('aios-multiview')) return;
-  const VERSION='0.2.1', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.2', KEY='aios.youtube.multiview.v1';
   const isWorkspace=location.origin==='https://example.com'&&new URLSearchParams(location.hash.slice(1)).has('aios-multiview');
   const isYouTube=['www.youtube.com','m.youtube.com'].includes(location.hostname);
   if(!isWorkspace&&!isYouTube)return;
@@ -65,8 +65,12 @@
   #aios-multiview .mv-bar strong{font-size:15px}
   #aios-multiview .mv-bar small{font-size:11px;color:#727888;font-weight:400}
   #aios-multiview button.mv-primary{color:white;background:#6745aa;border-color:#6745aa;font-weight:650}
-  #aios-multiview .mv-icon{display:inline-flex;align-items:center;justify-content:center;padding:0;width:44px;flex-shrink:0}
-  #aios-multiview .mv-icon svg{width:20px;height:20px;pointer-events:none}
+  #aios-multiview button.mv-icon{appearance:none;-webkit-appearance:none;display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;position:relative;padding:0!important;margin:0;width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;max-height:44px;flex:0 0 44px;line-height:1;vertical-align:middle;overflow:hidden}
+  #aios-multiview button.mv-icon>svg{display:block!important;position:static!important;inset:auto!important;width:20px!important;height:20px!important;min-width:20px;min-height:20px;max-width:20px;max-height:20px;flex:none;margin:0!important;padding:0!important;transform:none!important;pointer-events:none}
+  #aios-multiview .mv-tile{min-height:0}
+  #aios-multiview .mv-controls{flex:0 0 auto}
+  #aios-multiview .mv-tile.mv-active{border-color:#7654bd;box-shadow:inset 0 0 0 1px #7654bd;border-width:1px}
+  #aios-multiview .mv-status{flex:0 0 auto}
   #aios-multiview .mv-controls{flex-wrap:nowrap;gap:4px;padding:4px}
   #aios-multiview .mv-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;padding-left:5px}
   #aios-multiview .mv-editor,#aios-multiview .mv-options{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px;border-top:1px solid #e8e8ee}
@@ -143,11 +147,23 @@
     return apiPromise;
   }
   const call=(s,m,...a)=>{if(s.ready&&typeof s.player?.[m]==='function'){try{return s.player[m](...a);}catch(e){note(m+': '+e.message);}}};
-  function status(s,t){s.state=t;s.status.textContent=t;const error=/error|blocked|unavailable|disabled|failure|missing|no API/i.test(t);s.status.classList.toggle('mv-error',error);s.status.hidden=!isWorkspace||(!error&&!/loading|buffering|reload/i.test(t));}
-  function audio(i){if(!slots[i].ready){note('API not ready — use native volume controls');return;}focus=focus===i?-1:i;slots.forEach((s,j)=>{call(s,j===focus?'unMute':'mute');s.audio.classList.toggle('mv-active',j===focus);s.audio.setAttribute('aria-pressed',String(j===focus));setIcon(s.audio,j===focus?'volume':'mute');s.tile.classList.toggle('mv-active',j===focus);});log.push(new Date().toISOString()+' Audio focus '+(focus<0?'off':focus+1));if(log.length>80)log.shift();$('hint').textContent='';}
+  function status(s,t){s.state=t;s.status.textContent=t;const error=/error|blocked|unavailable|disabled|failure|missing|no API/i.test(t);s.status.classList.toggle('mv-error',error);s.status.hidden=!isWorkspace||!error;}
+  // Audio intent, actual mute state and transport are independent.
+  function trace(event,detail){log.push(new Date().toISOString()+' '+event+' '+JSON.stringify(detail));if(log.length>80)log.shift();}
+  function renderAudio(s){if(!isWorkspace||!s.audio)return;const muted=call(s,'isMuted'),known=typeof muted==='boolean',audible=known&&!muted;const mode=known?(audible?'volume':'mute'):'unknown';if(s.audioMode!==mode){s.audioMode=mode;setIcon(s.audio,audible?'volume':'mute');s.audio.classList.toggle('mv-active',audible);s.tile.classList.toggle('mv-active',audible);s.audio.setAttribute('aria-pressed',String(audible));const label=known?(audible?'Mute this video':'Listen to this video (mute others)'):'Audio controls not ready';s.audio.title=label;s.audio.setAttribute('aria-label',label);}s.audio.disabled=!s.ready;}
+  function audio(i){
+    const target=slots[i];if(!target.ready){note('API not ready — use native controls');return;}
+    const actual=call(target,'isMuted'),turnOff=typeof actual==='boolean'?!actual:focus===i;
+    trace('audio.request',{slot:i+1,turnOff,before:sample()});
+    if(turnOff){focus=-1;call(target,'mute');}
+    else{focus=i;slots.forEach((s,j)=>{if(j!==i&&s.ready&&call(s,'isMuted')!==true)call(s,'mute');});call(target,'unMute');}
+    // No play/pause/seek calls or retries here. Observe the browser's actual response.
+    slots.forEach(renderAudio);setTimeout(()=>{slots.forEach(renderAudio);trace('audio.result',{slot:i+1,after:sample()});},600);
+    $('hint').textContent='';
+  }
   function pauseAll(){slots.forEach(s=>call(s,'pauseVideo'));}
-  function destroy(s){s.token++;s.ready=false;s.frame=null;try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
-  function clear(i){const s=slots[i];destroy(s);s.id=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;if(focus===i){focus=-1;s.audio.classList.remove('mv-active');s.audio.setAttribute('aria-pressed','false');setIcon(s.audio,'mute');s.tile.classList.remove('mv-active');}if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
+  function destroy(s){s.token++;s.ready=false;s.frame=null;s.audioMode=null;renderAudio(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
+  function clear(i){const s=slots[i];destroy(s);s.id=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;if(focus===i)focus=-1;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
   async function load(i,id){
     const s=slots[i];destroy(s);s.id=id;s.input.value='https://youtu.be/'+id;s.editor.hidden=true;s.options.hidden=true;persist();if(!isWorkspace){status(s,'Collected');const img=node('img',{src:'https://i.ytimg.com/vi/'+id+'/hqdefault.jpg',alt:'Selected video thumbnail'});img.style.cssText='width:100%;height:100%;object-fit:contain;position:absolute;inset:0';s.screen.append(img);return;}status(s,'Loading player…');const token=s.token;
     try{
@@ -161,8 +177,8 @@
       s.screen.append(frame);
       const YT=await api();if(token!==s.token)return;
       s.player=new YT.Player(frame.id,{events:{
-        onReady:e=>{if(token!==s.token)return;s.player=e.target;s.ready=true;call(s,i===focus?'unMute':'mute');status(s,'Ready — tap play');const title=call(s,'getVideoData')?.title;if(title){s.videoTitle=title;s.title.textContent=title;}},
-        onStateChange:e=>{if(token!==s.token)return;status(s,({'-1':'Unstarted',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued'})[e.data]||'State '+e.data);if(e.data===1){if(!opened)call(s,'pauseVideo');else if(i!==focus)call(s,'mute');}},
+        onReady:e=>{if(token!==s.token)return;s.player=e.target;s.ready=true;call(s,i===focus?'unMute':'mute');renderAudio(s);status(s,'Ready — tap play');const title=call(s,'getVideoData')?.title;if(title){s.videoTitle=title;s.title.textContent=title;}},
+        onStateChange:e=>{if(token!==s.token)return;status(s,({'-1':'Unstarted',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued'})[e.data]||'State '+e.data);trace('player.state',{slot:i+1,state:e.data,time:call(s,'getCurrentTime'),muted:call(s,'isMuted')});renderAudio(s);},
         onAutoplayBlocked:()=>{if(token===s.token)status(s,'Playback blocked — tap native player');},
         onError:e=>{if(token===s.token){const why=({2:'Invalid video',5:'HTML5 playback failure',100:'Removed or private video',101:'Embedding disabled',150:'Embedding disabled',153:'Missing referrer/client identification'})[e.data]||'Playback error';status(s,'YouTube '+e.data+': '+why+' — use ↗ to open original');note('Slot '+(i+1)+' error '+e.data);}}
       }});
@@ -171,10 +187,10 @@
   }
   function add(id){if(!valid(id)){note('No valid video ID found');return false;}if(slots.some(s=>s.id===id)){note('Already in grid');return false;}const i=slots.findIndex(s=>!s.id);if(i<0){note('Grid full — remove or replace a slot');return false;}load(i,id);return true;}
   const iconPaths={volume:['M11 5 6 9H3v6h3l5 4z','M15 9a4 4 0 0 1 0 6','M18 6a8 8 0 0 1 0 12'],mute:['M11 5 6 9H3v6h3l5 4z','m16 9 6 6','m22 9-6 6'],expand:['M8 3H3v5','M16 3h5v5','M21 16v5h-5','M3 16v5h5'],restore:['M3 8h5V3','M21 8h-5V3','M16 21v-5h5','M8 21v-5H3'],close:['m6 6 12 12','M18 6 6 18']};
-  function setIcon(button,name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);for(const d of iconPaths[name]){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);svg.append(p);}button.replaceChildren(svg);}
+  function setIcon(button,name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [k,v] of Object.entries({width:'20',height:'20',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);for(const d of iconPaths[name]){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);svg.append(p);}svg.style.cssText='display:block;position:static;width:20px;height:20px;flex:none;margin:0;padding:0;pointer-events:none';button.replaceChildren(svg);}
   function btn(text,title,fn,icon){const b=document.createElement('button');b.type='button';b.textContent=text;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;if(icon){b.classList.add('mv-icon');setIcon(b,icon);}return b;}
   function layout(){grid.classList.toggle('mv-expanded',expanded>=0);slots.forEach((s,i)=>{s.tile.classList.toggle('mv-large',expanded===i);if(s.expand){setIcon(s.expand,expanded===i?'restore':'expand');s.expand.setAttribute('aria-pressed',String(expanded===i));}});}
-  function refreshUI(){let visible=0,filled=0;slots.forEach((s,i)=>{if(!s.tile)return;const present=!!s.id,editing=!s.editor.hidden;filled+=Number(present);s.tile.hidden=!present&&!editing;s.tile.classList.toggle('mv-filled',present);s.tile.classList.toggle('mv-editing',editing);if(!s.tile.hidden)visible++;s.title.textContent=present?(s.videoTitle||'Video '+(i+1)):'Add video';s.remove.hidden=!present;s.optionsButton.hidden=!present;s.audio.hidden=!present;s.expand.hidden=!present;});grid.dataset.count=String(visible);empty.hidden=visible!==0;paste.hidden=filled>=4;const launch=$('launch');if(launch){launch.disabled=filled===0;launch.textContent='Watch'+(filled?' ('+filled+')':'');}const current=$('current');if(current){const id=parse(location.href);current.hidden=!id;current.disabled=filled>=4||slots.some(s=>s.id===id);}mainAction.disabled=isYouTube&&filled>=4;const pause=$('pause');if(pause)pause.hidden=filled===0;}
+  function refreshUI(){let visible=0,filled=0;slots.forEach((s,i)=>{if(!s.tile)return;const present=!!s.id,editing=!s.editor.hidden;filled+=Number(present);s.tile.hidden=!present&&!editing;s.tile.classList.toggle('mv-filled',present);s.tile.classList.toggle('mv-editing',editing);if(!s.tile.hidden)visible++;s.title.textContent=present?(s.videoTitle||'Video '+(i+1)):'Add video';s.remove.hidden=!present;s.optionsButton.hidden=!present;s.audio.hidden=!present;s.expand.hidden=!present;renderAudio(s);});grid.dataset.count=String(visible);empty.hidden=visible!==0;paste.hidden=filled>=4;const launch=$('launch');if(launch){launch.disabled=filled===0;launch.textContent='Watch'+(filled?' ('+filled+')':'');}const current=$('current');if(current){const id=parse(location.href);current.hidden=!id;current.disabled=filled>=4||slots.some(s=>s.id===id);}mainAction.disabled=isYouTube&&filled>=4;const pause=$('pause');if(pause)pause.hidden=filled===0;}
   function editSlot(i){slots.forEach((s,j)=>{s.options.hidden=true;s.editor.hidden=j!==i;});refreshUI();slots[i].input.focus();}
   slots.forEach((s,i)=>{
     const tile=document.createElement('div');tile.className='mv-tile';s.tile=tile;
@@ -185,7 +201,7 @@
     const go=()=>{const id=parse(s.input.value);if(id){s.videoTitle=null;load(i,id);}else note('Invalid YouTube URL');};
     s.input.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();go();}});
     s.editor.append(s.input,btn('Load','Load or replace video',go),btn('Cancel','Cancel link entry',()=>{s.editor.hidden=true;refreshUI();}));
-    s.audio=btn('','Toggle audio focus',()=>audio(i),'mute');s.audio.setAttribute('aria-pressed','false');
+    s.audio=btn('','Toggle audio focus',()=>audio(i),'mute');s.audio.setAttribute('aria-pressed','false');s.audio.disabled=true;
     s.expand=btn('','Expand or restore',()=>{expanded=expanded===i?-1:i;layout();},'expand');s.expand.setAttribute('aria-pressed','false');
     s.options=node('div',{class:'mv-options'});s.options.hidden=true;
     const speed=node('select',{'aria-label':'Playback speed',title:'Playback speed'});
@@ -219,6 +235,6 @@
   // Keep the launcher alive across YouTube SPA navigation without continuous polling.
   document.addEventListener('yt-navigate-finish',()=>{if(!host.isConnected)document.documentElement.append(host);clampDock();refreshUI();});
   window.addEventListener('pageshow',()=>{if(!host.isConnected)document.documentElement.append(host);clampDock();});
-  persist();if(isWorkspace)open();
+  persist();if(isWorkspace){open();setInterval(()=>{if(opened&&document.visibilityState==='visible')slots.forEach(renderAudio);},1000);}
   console.info('[YouTube Multiview v'+VERSION+'] launcher mounted', {viewport:[innerWidth,innerHeight],playerAPI:typeof window.YT?.Player});
 })();
