@@ -1,4 +1,4 @@
-# Multiview — feature and interaction matrix (v0.2.27)
+# Multiview — feature and interaction matrix (v0.2.29)
 
 ## Product rule
 Use established editor/player interactions before inventing new ones. This is an attention canvas, not a general drawing editor. The normal interface should be understandable in a live demo without narration, remain useful after a month, and be recoverable after a year away. Direct manipulation for spatial changes; recognizable icons and state accents for frequent actions; contextual menus for infrequent properties. No duplicate controls without a distinct benefit.
@@ -29,26 +29,29 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Volume | Selected slider | Hear changes during drag; bounded latest-value writes, final readback, preserve explicit mute; no stale writes after replacement | H,U |
 | Playback rate | Selected options | Per-video confirmed preference; no auto-dilation | I,U |
 | Seek | Timeline, keyboard, caption | Protected seek when concurrent audible peers require it | I,D,U |
-| Live scrub | Timeline drag | Buffered preview while moving; dwell fetch and final network seek; one mute interval if protected | H,U |
+| Live scrub | Timeline drag | Immediate thumb feedback; buffered previews, bounded moving fetch (≥220 ms), dwell and final network seek; one mute interval if protected | H,U |
 | Cancel scrub / peer interrupted | Pointer cancellation, clear, pause all | No late commit or leaked lock; may remain muted rather than restart peer | H,U |
 | Caption acquisition | Text / refresh | Same-origin frame bridge, independent of transport | I,D,U |
-| Caption reading | Ordered lanes | Stable spatial address and independent history/scroll | I,D,U |
-| Caption timestamp | Tap earlier row | Protected seek only for that video, token guard | I,U |
-| Detach/reattach lane | Lane icon | Same lane DOM/history; restored order; saved geometry | I,U |
+| Caption reading | Ordered lanes | Known transcript rows retained across seeks and refresh; active row centered; manual review independent of playback | I,U |
+| Caption timestamp | Tap earlier/future row | Accent/center without resetting rows, protected seek only for that video, token guard | I,U |
+| Detach/reattach/reorder lane | Drag numbered lane handle | Threshold separates tap from drag; drop on Text to attach/reorder; drop outside to float; same lane DOM/history | I,U |
 | Whole pane float/dock | Header icon | Does not erase individual detached lanes | I,U |
 | Selection | Object tap or number | Last selected object rises; blank canvas and Escape deselect | I,U |
 | Native iframe interaction | Explicit video option | Normal tap/drag never activates native playback controls; outside relocks | I,U |
 | Move/resize/rotate | Surface/title and handles | No iframe replacement or media command; fixed opposite anchor and aspect | I,U |
-| Desktop/local controls | Mode icon | Same transport nodes; upright floating local controls; compact geometry | I,U |
+| Desktop/iPad controls | Mode icon | Desktop shared toolbar; iPad no reserved toolbar height, 44px local transport and properties, larger touch handles | I,U |
+| Video double-tap/click | Video surface | Two short stationary taps toggle selected video through existing protected transport; drag or native mode cannot trigger | I,U |
+| Layout presets | Layout picker | Grid, Side by side, Focus + stack; Custom restores previous arrangement, geometry edits become Custom | H,U |
 | Opacity/mini/angle reset | Contextual properties | Visual properties only; never change audio | I,U |
-| Background | Global options | Local file; reset layout distinct from background removal | I,U |
+| Background | Background + conditional × | Local file; clearing only removes image, not geometry | I,U |
 | Refresh/reopen | Automatic | Save position per video identity, one-second checkpoint, history fallback, no autoplay | I,U |
 | Recent history | History icon | 50 distinct videos, thumbnail and resume position, explicit replacement | I,U |
 | Menus | Ellipsis / properties | Overlay, no layout reflow | I,U |
 | Diagnostics | Global menu | No default chrome; controls inert in historical lab | I,U |
-| Recovery | Escape, object selector, reset | Recover overlapped or near-transparent objects; clear selection | I,U |
+| Recovery | Escape, object selector, layout picker | Recover overlapped or near-transparent objects; clear selection | I,U |
 
 ## Boundary checks performed
+- v0.2.29: complete userscript parsed with V8. Actual production layout snapshot/selection functions exercised: Grid → Focus → Custom restored prior video widths, positions, rotation, detached lane order, and iPad control mode. Actual scrub scheduler exercised against mocked player and clock: 21 moving samples over 800 ms produced 8 total commands and 5 network-enabled requests including the final dwell at the latest position; network preview requests separated by at least 220 ms. These are handler checks only, not live iPad frame-latency evidence. Caption click/drag, double-tap, touch toolbar geometry and long-transcript rendering still need real-device verification.
 - v0.2.26: four actual production scrub-handler scenarios against a mocked player/timer boundary. Normal and protected drags dispatched buffered seeks at 20s/40s, a 40s dwell fetch, final 65s commit. Protected drag muted before previews. Cancellation and peer interruption produced no late commit. All four released the lock.
 - v0.2.27: actual production volume handlers against a mocked player/timer boundary. Inputs 80→60→35 produced immediate 80 and coalesced 35 before release, then persisted confirmed 35. Replacing the video cancelled the operation and emitted no stale persistence; locks cleared in both cases.
 - Syntax checked. These are command-path tests, not evidence of decoded frame display, speaker output, native audio continuity, real touch behavior or device layout. Current actual Safari behavior remains unverified. Earlier protected seek evidence does not prove sustained scrubbing.
