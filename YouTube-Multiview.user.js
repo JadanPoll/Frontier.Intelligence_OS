@@ -441,8 +441,8 @@
   async function decodeTestFixture(encoded,length,digest){const compressed=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));const bytes=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();if(bytes.byteLength!==length)throw Error('fixture size mismatch');const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('');if(hash!==digest)throw Error('fixture hash mismatch');return bytes;}
   async function prepareTestFixture(){try{testFixture=new Blob([await decodeTestFixture(TEST_MP4,3817,'26385e85c4d85c621cd58c3e4aab2f0e45e0af64281ec57a2b1ea641121f6ea6')],{type:'video/mp4'});}catch(e){testFixtureError=String(e?.message||e);}
     try{testFragment=await decodeTestFixture(TEST_FMP4,4073,'4ce51b011b59f1b8fa242106e0500eaaa0f85619b56cc1704787290655fb1586');}catch(e){testFragmentError=String(e?.message||e);}
-    finally{const b=$('self-test');if(b){b.disabled=false;b.textContent='Self Test';}}}
-  if(isWorkspace){$('self-test').disabled=true;$('self-test').textContent='Preparing test…';void prepareTestFixture();}
+    finally{const b=$('self-test'),full=$('full-self-test');if(b){b.disabled=false;b.textContent='Self Test';}if(full)full.disabled=false;}}
+  if(isWorkspace){$('self-test').disabled=true;$('full-self-test').disabled=true;$('self-test').textContent='Preparing test…';void prepareTestFixture();}
   function saveTest(){try{sessionStorage.setItem(TEST_KEY,JSON.stringify(selfTest));}catch(e){if(selfTest)selfTest.storageError=String(e?.name||e);}checkpoint();}
   function testSession(){try{return {type:navigator.audioSession?.type??null,state:navigator.audioSession?.state??null,activation:navigator.userActivation?.isActive??null,everActive:navigator.userActivation?.hasBeenActive??null,visibility:document.visibilityState};}catch{return {type:null,state:null};}}
   function testWav(seconds=17,frequency=220,amplitude=24){const rate=8000,n=rate*seconds,bytes=new ArrayBuffer(44+n*2),v=new DataView(bytes);const str=(off,t)=>{for(let i=0;i<t.length;i++)v.setUint8(off+i,t.charCodeAt(i));};str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(amplitude*Math.sin(2*Math.PI*frequency*i/rate)),true);return new Blob([bytes],{type:'audio/wav'});}
@@ -476,18 +476,21 @@
     async function reset(type){stopAll();const accepted=mode(type);const c=selfTest.cases.at(-1);if(c){c.requestedSession=type;c.sessionAccepted=accepted;}await sleep(220);for(const m of t.media){try{m.el.currentTime=0;}catch{}if(!m.el.muted||m.el.volume!==1)setAudio(m,true);}}
     function verdict(c,windows,requests){if(requests.some(x=>!x.ok)){c.status='blocked';c.reason='One or more play requests rejected or timed out; see individual clock windows and error names';}else if(c.sessionAccepted===false){c.status='unsupported';c.reason='Requested AudioSession category was not confirmed; clock observations retained';}else{c.status=windows.every(allAdvance)?'pass':'fail';c.reason=c.status==='pass'?'All required clocks advanced':'One or more required media clocks stopped or paused';}}
     const vu=URL.createObjectURL(testFixture),au=URL.createObjectURL(testWav()),su=URL.createObjectURL(testWav(4,1000,400));t.urls.push(vu,au,su);
-    const videos=[newMedia('video-A','video',vu),newMedia('video-B','video',vu),newMedia('video-C','video',vu),newMedia('video-D','video',vu)];
-    const warm=Array.from({length:4},(_,i)=>newMedia('warm-'+(i+1),'audio',au));
-    const split=[newMedia('separate-audio-A','audio',su),newMedia('separate-audio-B','audio',su)];
+    const videos=focused?[]:[newMedia('video-A','video',vu),newMedia('video-B','video',vu),newMedia('video-C','video',vu),newMedia('video-D','video',vu)];
+    const warm=focused?[]:Array.from({length:4},(_,i)=>newMedia('warm-'+(i+1),'audio',au));
+    const split=focused?[]:[newMedia('separate-audio-A','audio',su),newMedia('separate-audio-B','audio',su)];
+    const methods=['after-pause','zero-after-pause','before-pause','all-before-pause','single-focus'];
+    const prepared=new Map(focused?methods.map((method,i)=>[method,[newMedia('native-'+(i+1)+'A','video',vu),newMedia('native-'+(i+1)+'B','video',vu)]]):[]);
+    const primeResults={};
     // Start the fresh audible pair during the initiating click, before warming
     // any auxiliary audio. This directly tests the initial-concurrency observation.
     // Subsequent play() calls use real APIs; gesture-policy blocks are evidence.
-    const pair=videos.slice(0,2);t.stage='fresh audible startup';const initialAmbient=mode('ambient');if(!focused)pair.forEach(m=>setAudio(m,false));const initialGrid=sample();const priming=pair.map(requestPlay);let contextResume=null;
-    try{const C=window.AudioContext||window.webkitAudioContext;if(C){t.ctx=new C();contextResume=Promise.race([t.ctx.resume().then(()=>({ok:true}),e=>({ok:false,error:String(e?.name||e)})),new Promise(resolve=>setTimeout(()=>resolve({ok:false,error:'resume timeout'}),3500))]);}}catch(e){evt('context.error',{error:String(e?.message||e)});}
+    const pair=videos.slice(0,2);t.stage=focused?'gesture priming of isolated muted pairs':'fresh audible startup';const initialAmbient=mode('ambient');if(!focused)pair.forEach(m=>setAudio(m,false));const initialGrid=sample();const priming=focused?[...prepared.entries()].flatMap(([method,ms])=>ms.map(m=>requestPlay(m).then(res=>{pause(m);(primeResults[method]??=[]).push(res);return res;}))):pair.map(requestPlay);let contextResume=null;
+    try{const C=window.AudioContext||window.webkitAudioContext;if(!focused&&C){t.ctx=new C();contextResume=Promise.race([t.ctx.resume().then(()=>({ok:true}),e=>({ok:false,error:String(e?.name||e)})),new Promise(resolve=>setTimeout(()=>resolve({ok:false,error:'resume timeout'}),3500))]);}}catch(e){evt('context.error',{error:String(e?.message||e)});}
     let watchdog=setTimeout(()=>stopMediaTest('suite time limit'),full?180000:75000);
     const onHidden=()=>{if(document.hidden)stopMediaTest('page hidden');};const onLeave=()=>stopMediaTest('pagehide');document.addEventListener('visibilitychange',onHidden);window.addEventListener('pagehide',onLeave);
     try{
-      selfTest.priming=await Promise.all(priming);selfTest.contextResume=contextResume?await contextResume:null;saveTest();assertRunning();
+      selfTest.priming=await Promise.all(priming);selfTest.contextResume=contextResume?await contextResume:null;selfTest.isolation={gesturePrimed:focused,webAudioContextCreated:!!t.ctx,trialElementsPreviouslyRouted:false};saveTest();assertRunning();
       selfTest.gridAfterPause=sample();if(selfTest.gridAfterPause.some(v=>v.id&&(v.state===1||v.state===3||!v.ready))){selfTest.isolationWarning='One or more YouTube embeds still playing or unavailable to the API. Local case outcomes may be contaminated.';}
       if(!focused){
       await runCase('Fresh audible startup → pause/resume',async c=>{c.requestedSession='ambient';c.sessionAccepted=initialAmbient;c.requests=[...selfTest.priming];c.gridAtStart=initialGrid;c.windows.push(await windowSample('fresh initial audible pair',pair));pause(pair[1]);c.windows.push(await windowSample('B paused; A continues',[pair[0]]));c.requests.push(await requestPlay(pair[1]));c.windows.push(await windowSample('B resumes',pair));verdict(c,c.windows,c.requests);if(initialGrid.some(v=>v.id&&(v.state===1||v.state===3||!v.ready))){c.isolation='Existing iframe pause was not confirmed before startup; initial comparison may be contaminated.';}});
@@ -511,8 +514,9 @@
       // Never reuse a media element after createMediaElementSource(): disconnect
       // does not restore its original audio routing. Fresh pair for every trial.
       async function resumeTrial(c,method){
-        await reset('ambient');const native=[newMedia('native-A','video',vu),newMedia('native-B','video',vu)];
-        c.isolation={freshMediaElements:true,attachedToWebAudio:false,method};
+        await reset('ambient');const native=prepared.get(method)||[newMedia('native-A','video',vu),newMedia('native-B','video',vu)];
+        c.isolation={dedicatedMediaElements:true,attachedToWebAudio:false,webAudioContextPresent:!!t.ctx,gesturePriming:primeResults[method]??null,method};
+        for(const m of native){m.el.currentTime=0;setAudio(m,true);}await sleep(250);
         const allMute=method==='all-before-pause',single=method==='single-focus';
         const silence=m=>setAudio(m,true);
         try{
@@ -521,6 +525,7 @@
           if(!allAdvance(admitted)){c.status=c.requests.some(x=>!x.ok)?'blocked':'fail';c.reason='Fresh muted admission did not establish two moving clocks';return;}
           setAudio(native[0],false);if(!single)setAudio(native[1],false);
           const first=await windowSample('initial audio state',native,750);c.windows.push(first);
+          if(!allAdvance(first)){c.status='blocked';c.reason='Initial audio state did not establish both clocks; resume mechanism not exercised';c.findings={initialConcurrent:false};return;}
           for(let n=0;n<3;n++){
             assertRunning();const target=native[(n+1)%2],other=native[n%2],e=target.el;
             const wanted=native.map(m=>({muted:m.el.muted,volume:m.el.volume}));
