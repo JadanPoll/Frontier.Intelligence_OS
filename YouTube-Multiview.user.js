@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.2
+// @version      0.1.3
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -20,7 +20,7 @@
 (() => {
   'use strict';
   if (window.top !== window.self || location.pathname.startsWith('/embed/') || document.getElementById('aios-multiview')) return;
-  const VERSION='0.1.2', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.1.3', KEY='aios.youtube.multiview.v1';
   const valid=id=>/^[\w-]{11}$/.test(id||'');
   function parse(raw) {
     raw=String(raw||'').trim();
@@ -37,53 +37,56 @@
   if(!Array.isArray(saved)) saved=[];
   const slots=Array.from({length:4},(_,i)=>({id:valid(saved[i])?saved[i]:null,player:null,ready:false,state:'empty',token:0}));
   let opened=false,picking=false,focus=-1,expanded=-1,apiPromise,previousOverflow='',log=[],lastCheck=null;
-  const host=document.createElement('div');host.id='aios-multiview';document.documentElement.append(host);
+  const host=document.createElement('div');host.id='aios-multiview';// Attach only after the complete launcher has been constructed.
   // Light DOM keeps iframe IDs discoverable by the official player API.
   const root=host;
-  root.innerHTML=`<style>
-  #aios-multiview{all:initial;font:14px system-ui;color:#172033;position:fixed;inset:0;width:0;height:0;overflow:visible;z-index:2147483647}
-  *{box-sizing:border-box}button,input,select{font:inherit;color:inherit}
-  button{border:1px solid #d5d9e2;background:white;border-radius:8px;min-height:44px;min-width:44px;padding:0 10px;cursor:pointer}
-  button:disabled{opacity:.45}button.mv-active{background:#eae1ff;border-color:#7654bd}
-  #aios-mv-pill{position:fixed;left:12px;bottom:calc(78px + env(safe-area-inset-bottom,0px));touch-action:none;z-index:2147483646;background:#fff;color:#503093;border:1px solid #7654bd;box-shadow:0 2px 12px #0003;border-radius:24px}
-  #aios-mv-panel{position:fixed;inset:0;z-index:2147483647;background:#f7f8fb;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));gap:6px;overflow:auto}
-  #aios-mv-panel[hidden]{display:none!important}.mv-bar,.mv-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.mv-bar strong{margin-right:auto}
-  #aios-mv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(280px,1fr));flex:1 0 auto;gap:8px;min-height:0}
-  .mv-tile{background:white;border:1px solid #d5d9e2;border-radius:10px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
-  .mv-tile.mv-active{border:2px solid #7654bd}.mv-controls{padding:4px}.mv-controls input{min-width:70px;flex:1;width:80px;height:44px;font-size:16px;border:1px solid #d5d9e2;border-radius:6px;padding:5px}
-  .mv-screen{position:relative;flex:1;min-height:200px;background:#111;display:grid;place-items:center;color:white}
-  .mv-screen iframe{display:block;position:absolute;inset:0;width:100%;height:100%;min-height:200px;border:0}
-  .mv-status{padding:3px 8px;font-size:12px;overflow-wrap:anywhere}
-  #aios-mv-grid.mv-expanded{grid-template-rows:minmax(260px,1fr) minmax(260px,1fr)}
-  .mv-tile.mv-large{grid-column:1/-1;grid-row:1}.mv-tile.mv-small{grid-row:auto}
-  #aios-mv-grid.mv-expanded{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(280px,auto)}
-  @media(max-width:480px){#aios-mv-grid,#aios-mv-grid.mv-expanded{grid-template-columns:minmax(200px,1fr);grid-template-rows:none;grid-auto-rows:minmax(290px,auto)}.mv-tile.mv-large{grid-column:1;grid-row:auto}}
-  #aios-mv-hint{font-size:12px;color:#535b6b}
-  </style><button id="aios-mv-pill" title="YouTube multiview">▦ 0/4</button>
-  <section id="aios-mv-panel" hidden><div class="mv-bar"><strong>Multiview <small>v${VERSION}</small></strong><button id="aios-mv-pick">＋ Browse</button><button id="aios-mv-current">＋ Current</button><button id="aios-mv-check">Check streams</button><button id="aios-mv-pause">Ⅱ All</button><button id="aios-mv-report">Report</button><button id="aios-mv-close" title="Pause and return to YouTube">×</button></div><div id="aios-mv-hint" role="status">Add videos, then tap play in each native player. ♪ selects audio.</div><div id="aios-mv-grid"></div></section>`;
-  // Scope every style rule to this workspace, without touching native YouTube.
-  const style=root.querySelector('style');
-  style.textContent=style.textContent.replace(/([^{}]+)\{/g,(whole,selectors)=>{const trimmed=selectors.trim();if(trimmed.startsWith('@'))return whole;return selectors.split(',').map(x=>{x=x.trim();return x.startsWith('#aios-multiview')?x:'#aios-multiview '+x;}).join(',')+'{';});
+  // YouTube enforces Trusted Types in Safari. Use DOM nodes, never HTML parsing.
+  function node(tag,attrs={},text){
+    const n=document.createElement(tag);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+    if(text!==undefined)n.textContent=text;
+    return n;
+  }
+  const style=node('style');
+  style.textContent=`#aios-multiview{all:initial;font:14px system-ui;color:#172033;position:fixed;inset:0;width:0;height:0;overflow:visible;z-index:2147483647}#aios-multiview *{box-sizing:border-box}#aios-multiview button,#aios-multiview input,#aios-multiview select{font:inherit;color:inherit}#aios-multiview button{border:1px solid #d5d9e2;background:white;border-radius:8px;min-height:44px;min-width:44px;padding:0 10px;cursor:pointer}#aios-multiview button:disabled{opacity:.45}#aios-multiview button.mv-active{background:#eae1ff;border-color:#7654bd}#aios-multiview #aios-mv-pill{position:fixed;left:12px;bottom:calc(78px + env(safe-area-inset-bottom,0px));touch-action:none;z-index:2147483646;background:#fff;color:#503093;border:1px solid #7654bd;box-shadow:0 2px 12px #0003;border-radius:24px}#aios-multiview #aios-mv-panel{position:fixed;inset:0;z-index:2147483647;background:#f7f8fb;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));gap:6px;overflow:auto}#aios-multiview #aios-mv-panel[hidden]{display:none!important}#aios-multiview .mv-bar,#aios-multiview .mv-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#aios-multiview .mv-bar strong{margin-right:auto}#aios-multiview #aios-mv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(280px,1fr));flex:1 0 auto;gap:8px;min-height:0}#aios-multiview .mv-tile{background:white;border:1px solid #d5d9e2;border-radius:10px;display:flex;flex-direction:column;min-width:0;overflow:hidden}#aios-multiview .mv-tile.mv-active{border:2px solid #7654bd}#aios-multiview .mv-controls{padding:4px}#aios-multiview .mv-controls input{min-width:70px;flex:1;width:80px;height:44px;font-size:16px;border:1px solid #d5d9e2;border-radius:6px;padding:5px}#aios-multiview .mv-screen{position:relative;flex:1;min-height:200px;background:#111;display:grid;place-items:center;color:white}#aios-multiview .mv-screen iframe{display:block;position:absolute;inset:0;width:100%;height:100%;min-height:200px;border:0}#aios-multiview .mv-status{padding:3px 8px;font-size:12px;overflow-wrap:anywhere}#aios-multiview #aios-mv-grid.mv-expanded{grid-template-rows:minmax(260px,1fr) minmax(260px,1fr)}#aios-multiview .mv-tile.mv-large{grid-column:1/-1;grid-row:1}#aios-multiview .mv-tile.mv-small{grid-row:auto}#aios-multiview #aios-mv-grid.mv-expanded{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(280px,auto)}
+  @media(max-width:480px){#aios-multiview #aios-mv-grid,#aios-multiview #aios-mv-grid.mv-expanded{grid-template-columns:minmax(200px,1fr);grid-template-rows:none;grid-auto-rows:minmax(290px,auto)}#aios-multiview .mv-tile.mv-large{grid-column:1;grid-row:auto}}#aios-multiview #aios-mv-hint{font-size:12px;color:#535b6b}
+  `;
+  root.append(style);
+  const launcher=node('button',{id:'aios-mv-pill',type:'button',title:'YouTube multiview'},'▦ 0/4');
+  const workspace=node('section',{id:'aios-mv-panel','aria-label':'YouTube multiview'});workspace.hidden=true;
+  const toolbar=node('div',{class:'mv-bar'});
+  const heading=node('strong',{},'Multiview ');heading.append(node('small',{},'v'+VERSION));toolbar.append(heading);
+  for(const [id,label,title] of [
+    ['pick','＋ Browse','Choose a YouTube video'],
+    ['current','＋ Current','Add current video'],
+    ['check','Check streams','Measure playback progress'],
+    ['pause','Ⅱ All','Pause all videos'],
+    ['report','Report','Copy diagnostic report'],
+    ['close','×','Pause and return to YouTube']
+  ])toolbar.append(node('button',{id:'aios-mv-'+id,type:'button',title},label));
+  workspace.append(toolbar,node('div',{id:'aios-mv-hint',role:'status'},'Add videos, then tap play in each native player. ♪ selects audio.'),node('div',{id:'aios-mv-grid'}));
+  root.append(launcher,workspace);
+  document.documentElement.append(host);
   const $=id=>root.querySelector('#aios-mv-'+id), grid=$('grid'), panel=$('panel'), pill=$('pill');
   // Pocket's successful touch model: stop site-level bubbling, keep browser defaults.
   for(const type of ['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','click','dblclick','contextmenu','keydown','keyup'])host.addEventListener(type,e=>e.stopPropagation());
   let dock=null,drag=null,suppressTapUntil=0;
   try{const d=JSON.parse(localStorage.getItem(KEY+'.dock')||'null');if(Number.isFinite(d?.x)&&Number.isFinite(d?.y))dock=d;}catch{}
-  function clampDock(){const v=window.visualViewport, x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;const p=dock||{x:x+12,y:y+h-pill.offsetHeight-78};pill.style.left=Math.max(x+6,Math.min(p.x,x+w-pill.offsetWidth-6))+'px';pill.style.top=Math.max(y+6,Math.min(p.y,y+h-pill.offsetHeight-6))+'px';pill.style.right='auto';pill.style.bottom='auto';}
+  function clampDock(){const v=window.visualViewport, x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;const p=dock||{x:x+w-pill.offsetWidth-12,y:y+112};pill.style.left=Math.max(x+6,Math.min(p.x,x+w-pill.offsetWidth-6))+'px';pill.style.top=Math.max(y+6,Math.min(p.y,y+h-pill.offsetHeight-6))+'px';pill.style.right='auto';pill.style.bottom='auto';}
   pill.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;const b=pill.getBoundingClientRect();drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:b.left,top:b.top,moved:false};});
   pill.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<8)return;if(!drag.moved){drag.moved=true;try{pill.setPointerCapture(e.pointerId);}catch{}}dock={x:drag.left+dx,y:drag.top+dy};clampDock();});
   function endDrag(e){if(drag?.id!==e.pointerId)return;if(drag.moved){suppressTapUntil=Date.now()+500;const b=pill.getBoundingClientRect();dock={x:b.left,y:b.top};try{localStorage.setItem(KEY+'.dock',JSON.stringify(dock));}catch{}}drag=null;}
   pill.addEventListener('pointerup',endDrag);pill.addEventListener('pointercancel',endDrag);
   window.addEventListener('resize',clampDock);window.visualViewport?.addEventListener('resize',clampDock);window.visualViewport?.addEventListener('scroll',clampDock);requestAnimationFrame(clampDock);
   function note(s){log.push(new Date().toISOString()+' '+s);if(log.length>80)log.shift();$('hint').textContent=s;}
-  function persist(){try{localStorage.setItem(KEY,JSON.stringify(slots.map(s=>s.id)));}catch(e){note('Storage unavailable: '+e.message);}pill.textContent='▦ '+slots.filter(s=>s.id).length+'/4';clampDock();}
+  function persist(){try{localStorage.setItem(KEY,JSON.stringify(slots.map(s=>s.id)));}catch(e){note('Storage unavailable: '+e.message);}pill.textContent='▦ '+slots.filter(s=>s.id).length+'/4 · '+VERSION;clampDock();}
   function api(){
     if(window.YT?.Player)return Promise.resolve(window.YT);
     if(apiPromise)return apiPromise;
     apiPromise=new Promise((resolve,reject)=>{
       let elapsed=0;const timer=setInterval(()=>{if(window.YT?.Player){clearInterval(timer);resolve(window.YT);}else if((elapsed+=200)>=15000){clearInterval(timer);reject(new Error('YouTube API unavailable (injection world, CSP, or network)'));}},200);
       if(typeof window.onYouTubeIframeAPIReady!=='function')window.onYouTubeIframeAPIReady=()=>{};
-      if(!document.querySelector('script[src*="youtube.com/iframe_api"]')){const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s);}
+      if(!document.querySelector('script[src*="youtube.com/iframe_api"]')){try{const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.addEventListener('error',()=>{clearInterval(timer);reject(new Error('YouTube API script failed to load'));},{once:true});document.head.append(script);}catch(e){clearInterval(timer);reject(new Error('YouTube API script blocked: '+e.message));}}
     }).catch(e=>{apiPromise=null;throw e;});
     return apiPromise;
   }
@@ -112,10 +115,10 @@
         onError:e=>{if(token===s.token){const why=({2:'Invalid video',5:'HTML5 playback failure',100:'Removed or private video',101:'Embedding disabled',150:'Embedding disabled',153:'Missing referrer/client identification'})[e.data]||'Playback error';status(s,'YouTube '+e.data+': '+why+' — use ↗ to open original');note('Slot '+(i+1)+' error '+e.data);}}
       }});
       setTimeout(()=>{if(token===s.token&&!s.ready&&s.state==='Loading player…')status(s,'No API readiness — try native controls or reload slot');},15000);
-    }catch(e){if(token===s.token)status(s,e.message+' — native controls still available');}
+    }catch(e){if(token===s.token){const msg=e.message+' — use native controls';status(s,msg);note('Slot '+(i+1)+': '+msg);}}
   }
   function add(id){if(!valid(id)){note('No valid video ID found');return false;}if(slots.some(s=>s.id===id)){note('Already in grid');return false;}const i=slots.findIndex(s=>!s.id);if(i<0){note('Grid full — remove or replace a slot');return false;}load(i,id);return true;}
-  function btn(text,title,fn){const b=document.createElement('button');b.textContent=text;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;return b;}
+  function btn(text,title,fn){const b=document.createElement('button');b.type='button';b.textContent=text;b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;return b;}
   function layout(){grid.classList.toggle('mv-expanded',expanded>=0);slots.forEach((s,i)=>s.tile.classList.toggle('mv-large',expanded===i));}
   slots.forEach((s,i)=>{
     const tile=document.createElement('div');tile.className='mv-tile';s.tile=tile;
@@ -147,4 +150,5 @@
   document.addEventListener('yt-navigate-finish',()=>{if(!host.isConnected)document.documentElement.append(host);clampDock();});
   window.addEventListener('pageshow',()=>{if(!host.isConnected)document.documentElement.append(host);clampDock();});
   persist();
+  console.info('[YouTube Multiview v'+VERSION+'] launcher mounted', {viewport:[innerWidth,innerHeight],playerAPI:typeof window.YT?.Player});
 })();
