@@ -34,7 +34,7 @@
   let saved=[];try{saved=JSON.parse(localStorage.getItem(KEY)||'[]');}catch{}
   if(!Array.isArray(saved)) saved=[];
   const slots=Array.from({length:4},(_,i)=>({id:valid(saved[i])?saved[i]:null,player:null,ready:false,state:'empty',token:0}));
-  let opened=false,picking=false,focus=-1,expanded=-1,apiPromise,previousOverflow='',log=[];
+  let opened=false,picking=false,focus=-1,expanded=-1,apiPromise,previousOverflow='',log=[],lastCheck=null;
   const host=document.createElement('div');host.id='aios-multiview';document.body.append(host);
   // Light DOM keeps iframe IDs discoverable by the official player API.
   const root=host;
@@ -58,7 +58,7 @@
   @media(max-width:480px){#aios-mv-grid,#aios-mv-grid.expanded{grid-template-columns:minmax(200px,1fr);grid-template-rows:none;grid-auto-rows:minmax(290px,auto)}.tile.large{grid-column:1;grid-row:auto}}
   #aios-mv-hint{font-size:12px;color:#535b6b}
   </style><button id="aios-mv-pill" title="YouTube multiview">▦ 0/4</button>
-  <section id="aios-mv-panel" hidden><div class="bar"><strong>Multiview <small>v${VERSION}</small></strong><button id="aios-mv-pick">＋ Browse</button><button id="aios-mv-current">＋ Current</button><button id="aios-mv-play">▶ All</button><button id="aios-mv-pause">Ⅱ All</button><button id="aios-mv-report">Report</button><button id="aios-mv-close" title="Pause and return to YouTube">×</button></div><div id="aios-mv-hint" role="status">Paste a video URL or choose Browse, then tap a YouTube thumbnail.</div><div id="aios-mv-grid"></div></section>`;
+  <section id="aios-mv-panel" hidden><div class="bar"><strong>Multiview <small>v${VERSION}</small></strong><button id="aios-mv-pick">＋ Browse</button><button id="aios-mv-current">＋ Current</button><button id="aios-mv-check">Check streams</button><button id="aios-mv-pause">Ⅱ All</button><button id="aios-mv-report">Report</button><button id="aios-mv-close" title="Pause and return to YouTube">×</button></div><div id="aios-mv-hint" role="status">Add videos, then tap play in each native player. ♪ selects audio.</div><div id="aios-mv-grid"></div></section>`;
   // Scope every style rule to this workspace, without touching native YouTube.
   const style=root.querySelector('style');
   style.textContent=style.textContent.replace(/([^{}]+)\{/g,(whole,selectors)=>{const trimmed=selectors.trim();if(trimmed.startsWith('@'))return whole;return selectors.split(',').map(x=>{x=x.trim();return x.startsWith('#aios-multiview')?x:'#aios-multiview '+x;}).join(',')+'{';});
@@ -70,6 +70,7 @@
     if(apiPromise)return apiPromise;
     apiPromise=new Promise((resolve,reject)=>{
       let elapsed=0;const timer=setInterval(()=>{if(window.YT?.Player){clearInterval(timer);resolve(window.YT);}else if((elapsed+=200)>=15000){clearInterval(timer);reject(new Error('YouTube API unavailable after 15s'));}},200);
+      if(typeof window.onYouTubeIframeAPIReady!=='function')window.onYouTubeIframeAPIReady=()=>{};
       if(!document.querySelector('script[src*="youtube.com/iframe_api"]')){const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.append(s);}
     }).catch(e=>{apiPromise=null;throw e;});
     return apiPromise;
@@ -96,7 +97,7 @@
         onReady:e=>{if(token!==s.token)return;s.player=e.target;s.ready=true;call(s,i===focus?'unMute':'mute');status(s,'Ready — tap play');},
         onStateChange:e=>{if(token!==s.token)return;status(s,({'-1':'Unstarted',0:'Ended',1:'Playing',2:'Paused',3:'Buffering',5:'Cued'})[e.data]||'State '+e.data);if(e.data===1){if(!opened)call(s,'pauseVideo');else if(i!==focus)call(s,'mute');}},
         onAutoplayBlocked:()=>{if(token===s.token)status(s,'Playback blocked — tap native player');},
-        onError:e=>{if(token===s.token){status(s,'YouTube error '+e.data+' — use ↗ to open original');note('Slot '+(i+1)+' error '+e.data);}}
+        onError:e=>{if(token===s.token){const why=({2:'Invalid video',5:'HTML5 playback failure',100:'Removed or private video',101:'Embedding disabled',150:'Embedding disabled',153:'Missing referrer/client identification'})[e.data]||'Playback error';status(s,'YouTube '+e.data+': '+why+' — use ↗ to open original');note('Slot '+(i+1)+' error '+e.data);}}
       }});
       setTimeout(()=>{if(token===s.token&&!s.ready&&s.state==='Loading player…')status(s,'No API readiness — try native controls or reload slot');},15000);
     }catch(e){if(token===s.token)status(s,e.message+' — native controls still available');}
@@ -121,9 +122,10 @@
   pill.onclick=()=>{if(picking){picking=false;persist();}open();};
   $('close').onclick=()=>close();$('pick').onclick=()=>close(true);
   $('current').onclick=()=>add(parse(location.href));
-  $('play').onclick=()=>slots.forEach(s=>call(s,'playVideo'));
+  function sample(){return slots.map((s,i)=>({slot:i+1,id:s.id,token:s.token,ready:s.ready,time:call(s,'getCurrentTime'),state:call(s,'getPlayerState'),muted:call(s,'isMuted')}));}
+  $('check').onclick=()=>{const b=$('check');b.disabled=true;const start=performance.now(),before=sample();note('Measuring playback for 3 seconds…');setTimeout(()=>{const after=sample();lastCheck={seconds:(performance.now()-start)/1000,visible:document.visibilityState,streams:after.map((v,i)=>({...v,delta:v.id&&v.token===before[i].token&&Number.isFinite(v.time)&&Number.isFinite(before[i].time)?+(v.time-before[i].time).toFixed(2):null}))};b.disabled=false;const active=lastCheck.streams.filter(v=>v.id);note(active.length?'Progress: '+active.map(v=>v.slot+': '+(v.delta===null?'unknown':v.delta+'s')).join(' · '):'No videos loaded');},3000);};
   $('pause').onclick=pauseAll;
-  $('report').onclick=async()=>{const report=JSON.stringify({version:VERSION,ua:navigator.userAgent,viewport:[innerWidth,innerHeight],pageAPI:typeof window.YT?.Player,slots:slots.map(s=>({id:s.id,state:s.state,ready:s.ready,frameSize:s.frame?[s.frame.clientWidth,s.frame.clientHeight]:null,actualState:call(s,'getPlayerState'),time:call(s,'getCurrentTime'),muted:call(s,'isMuted'),speed:call(s,'getPlaybackRate')})),log},null,2);try{await navigator.clipboard.writeText(report);note('Report copied');}catch{window.prompt('Copy report',report);}};
+  $('report').onclick=async()=>{const report=JSON.stringify({version:VERSION,ua:navigator.userAgent,viewport:[innerWidth,innerHeight],pageAPI:typeof window.YT?.Player,lastCheck,slots:slots.map(s=>({id:s.id,state:s.state,ready:s.ready,frameSize:s.frame?[s.frame.clientWidth,s.frame.clientHeight]:null,actualState:call(s,'getPlayerState'),time:call(s,'getCurrentTime'),muted:call(s,'isMuted'),speed:call(s,'getPlaybackRate')})),log},null,2);try{await navigator.clipboard.writeText(report);note('Report copied');}catch{window.prompt('Copy report',report);}};
   document.addEventListener('click',e=>{
     if(!picking||e.composedPath().includes(host))return;
     const a=e.target.closest?.('a[href]');const id=parse(a?.href);if(!id)return;
