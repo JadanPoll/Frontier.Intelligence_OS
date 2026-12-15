@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.22
+// @version      0.2.23
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.22', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.23', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -530,6 +530,17 @@
   #aios-multiview .mv-history-row small{color:#656b79;font-size:11px}
   #aios-multiview .mv-history-head select{max-width:170px;height:40px}
   `;
+  style.textContent+=`
+  #aios-multiview #aios-mv-panel.mv-canvas>#aios-mv-grid .mv-tile{min-width:200px}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-screen{height:var(--mv-video-height,135px);min-height:0;overflow:hidden}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-screen iframe{inset:auto;left:50%;top:50%;width:var(--mv-frame-width,356px);height:var(--mv-frame-height,200px);min-height:0;transform:translate(-50%,-50%) scale(var(--mv-frame-scale,1));transform-origin:center}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-tile.mv-compact .mv-controls{flex-wrap:wrap;justify-content:space-between;gap:2px}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-tile.mv-compact .mv-title{flex:1 0 100%;line-height:20px;min-height:20px}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-tile.mv-compact .mv-transport{flex-wrap:wrap;gap:2px}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-tile.mv-compact .mv-clock{flex:1 0 100%;text-align:center;line-height:12px}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-tile.mv-mini .mv-screen{background:#171d28}
+  #aios-multiview #aios-mv-panel.mv-canvas .mv-tile.mv-mini .mv-title{color:var(--mv-stream)}
+  `;
   root.append(style);
   const launcher=node('button',{id:'aios-mv-pill',type:'button',title:'YouTube multiview'},'▦ 0/4');
   const workspace=node('section',{id:'aios-mv-panel','aria-label':'YouTube multiview'});workspace.hidden=true;
@@ -590,10 +601,16 @@
   function videoPreference(id){const rows=readJSON(localStorage,PREF_KEY,[]);return Array.isArray(rows)?rows.find(x=>x?.id===id)||{}:{};}
   function rememberPreference(id,patch){if(!valid(id))return;try{const rows=readJSON(localStorage,PREF_KEY,[]),old=Array.isArray(rows)?rows:[];localStorage.setItem(PREF_KEY,JSON.stringify([{...videoPreference(id),id,...patch},...old.filter(x=>x?.id!==id)].slice(0,50)));}catch(e){trace('preference.storage-error',{error:String(e?.message||e)});}}
   function saveCanvas(){try{const raw=JSON.stringify(canvas);sessionStorage.setItem(CANVAS_KEY,raw);localStorage.setItem(CANVAS_KEY,raw);}catch(e){trace('canvas.storage-error',{error:String(e?.message||e)});}}
+  const CANVAS_WIDTHS=[200,240,280,320,400,480,600];
+  const DEFAULT_VIDEO_WIDTH=240;
   function canvasSize(s,i,W){
-    const p=canvas.tiles[i],limit=Math.max(280,W-8);
-    const width=clamp(Number.isFinite(p?.w)?p.w:320,280,limit);
-    return {w:width,h:Math.max(200,Math.round(width*9/16))};
+    const p=canvas.tiles[i],limit=Math.max(200,W-8),mini=p?.mini===true;
+    const width=clamp(mini?200:Number.isFinite(p?.w)?p.w:DEFAULT_VIDEO_WIDTH,200,limit);
+    // Visual size and iframe layout size are separate. Keep a real, visible
+    // player with a >=200px viewport, scaled uniformly when compact.
+    const visibleWidth=mini?Math.min(112,width-4):width-2;
+    const h=Math.round(visibleWidth*9/16),frameW=Math.max(356,visibleWidth),frameH=Math.round(frameW*9/16);
+    return {w:width,h,frameW,frameH,scale:visibleWidth/frameW,mini};
   }
   function placeText(){
     if(!isWorkspace||!captionOpen||!canvas.float||anchor.hidden)return;
@@ -606,16 +623,17 @@
   }
   function placeCanvas(){
     canvasRAF=0;if(!isWorkspace||!opened||canvasDrag?.moved)return;
-    if(!canvas.enabled||expanded>=0){grid.style.minHeight='';for(const s of slots){for(const k of ['left','top','width','zIndex'])s.tile.style[k]='';s.tile.style.removeProperty('--mv-video-height');}placeText();return;}
+    if(!canvas.enabled||expanded>=0){grid.style.minHeight='';for(const s of slots){for(const k of ['left','top','width','zIndex'])s.tile.style[k]='';for(const k of ['--mv-video-height','--mv-frame-width','--mv-frame-height','--mv-frame-scale'])s.tile.style.removeProperty(k);s.tile.classList.remove('mv-compact','mv-mini');}placeText();return;}
     const visible=slots.filter(s=>!s.tile.hidden),W=grid.clientWidth;if(!W)return;
-    const sizes=visible.map(s=>canvasSize(s,slots.indexOf(s),W)),w=Math.max(280,...sizes.map(x=>x.w)),h=Math.max(200,...sizes.map(x=>x.h))+102;
+    const sizes=visible.map(s=>canvasSize(s,slots.indexOf(s),W)),w=Math.max(200,...sizes.map(x=>x.w));
+    visible.forEach((s,j)=>{const sz=sizes[j];s.tile.style.width=sz.w+'px';s.tile.style.setProperty('--mv-video-height',sz.h+'px');s.tile.style.setProperty('--mv-frame-width',sz.frameW+'px');s.tile.style.setProperty('--mv-frame-height',sz.frameH+'px');s.tile.style.setProperty('--mv-frame-scale',String(sz.scale));s.tile.classList.toggle('mv-compact',sz.w<280);s.tile.classList.toggle('mv-mini',sz.mini);});
+    const h=Math.max(140,...visible.map(s=>s.tile.offsetHeight));
     const cols=visible.length<=1?1:W>=2*w+12?2:1,rows=Math.max(1,Math.ceil(visible.length/cols));
     grid.style.minHeight=Math.max(310,rows*h+(rows-1)*10+8)+'px';
     const H=grid.clientHeight,gap=cols===2?Math.min(canvas.float&&captionOpen?390:12,Math.max(12,W-2*w-12)):0;
     const groupW=cols===2?2*w+gap:w,groupH=rows*h+(rows-1)*10;
     visible.forEach((s,j)=>{
       const i=slots.indexOf(s),p=canvas.tiles[i],sz=sizes[j];
-      s.tile.style.width=sz.w+'px';s.tile.style.setProperty('--mv-video-height',sz.h+'px');
       const th=s.tile.offsetHeight||h,dx=(W-groupW)/2+(j%cols)*(w+gap)+(w-sz.w)/2,dy=Math.max(4,(H-groupH)/2)+Math.floor(j/cols)*(h+10);
       const left=Number.isFinite(p?.x)?p.x*Math.max(0,W-sz.w):dx,top=Number.isFinite(p?.y)?p.y*Math.max(0,H-th):dy;
       s.tile.style.left=clamp(left,0,W-sz.w)+'px';s.tile.style.top=clamp(top,0,H-th)+'px';
@@ -648,7 +666,7 @@
     });
     const finish=e=>{const d=canvasDrag;if(!d||d.handle!==handle||d.id!==e.pointerId)return;canvasDrag=null;if(!d.moved)return;
       const r=target.getBoundingClientRect();
-      if(index>=0){const g=grid.getBoundingClientRect();canvas.tiles[index]={x:clamp((r.left-g.left)/Math.max(1,grid.clientWidth-r.width),0,1),y:clamp((r.top-g.top)/Math.max(1,grid.clientHeight-r.height),0,1),w:r.width};}
+      if(index>=0){const g=grid.getBoundingClientRect();canvas.tiles[index]={x:clamp((r.left-g.left)/Math.max(1,grid.clientWidth-r.width),0,1),y:clamp((r.top-g.top)/Math.max(1,grid.clientHeight-r.height),0,1),w:canvas.tiles[index]?.mini?canvas.tiles[index].w||DEFAULT_VIDEO_WIDTH:r.width,mini:canvas.tiles[index]?.mini===true};}
       else{const v=window.visualViewport;canvas.text={x:clamp((r.left-(v?.offsetLeft||0))/Math.max(1,(v?.width||innerWidth)-r.width),0,1),y:clamp((r.top-(v?.offsetTop||0))/Math.max(1,(v?.height||innerHeight)-r.height),0,1)};}
       saveCanvas();trace('canvas.move',{slot:index+1,position:index>=0?canvas.tiles[index]:canvas.text});
     };
@@ -988,7 +1006,7 @@
   function refreshUI(){let visible=0,filled=0;slots.forEach((s,i)=>{if(!s.tile)return;const present=!!s.id,editing=!s.editor.hidden;filled+=Number(present);s.tile.hidden=!present&&!editing;s.tile.classList.toggle('mv-filled',present);s.tile.classList.toggle('mv-editing',editing);if(!s.tile.hidden)visible++;s.title.textContent=present?(s.videoTitle||'Video '+(i+1)):'Add video';s.remove.hidden=!present;s.optionsButton.hidden=!present;s.audio.hidden=!present;s.expand.hidden=!present;if(s.transport)s.transport.hidden=!present;renderAudio(s);renderTransport(s);});grid.dataset.count=String(visible);empty.hidden=visible!==0;paste.hidden=filled>=4;const launch=$('launch');if(launch){launch.disabled=filled===0;launch.textContent='Watch'+(filled?' ('+filled+')':'');}const current=$('current');if(current){const id=parse(location.href);current.hidden=!id;current.disabled=filled>=4||slots.some(s=>s.id===id);}mainAction.disabled=isYouTube&&filled>=4;const pause=$('pause');if(pause)pause.hidden=filled===0;renderAnchor();queueCanvas();}
   function closeOptions(){slots.forEach(s=>{if(s.options)s.options.hidden=true;s.optionsButton?.setAttribute('aria-expanded','false');});}
   function positionOptions(s){if(!isWorkspace||s.options.hidden)return;const r=s.optionsButton.getBoundingClientRect(),w=s.options.offsetWidth,h=s.options.offsetHeight,v=window.visualViewport,left=v?.offsetLeft||0,top=v?.offsetTop||0,right=left+(v?.width||innerWidth),bottom=top+(v?.height||innerHeight);s.options.style.left=Math.max(left+8,Math.min(r.right-w,right-w-8))+'px';s.options.style.top=Math.max(top+8,Math.min(r.bottom+5,bottom-h-8))+'px';}
-  function toggleOptions(s,i){const show=s.options.hidden,before=isWorkspace?geometry():null,streams=isWorkspace?sample():null;closeOptions();if(show){s.options.hidden=false;s.optionsButton.setAttribute('aria-expanded','true');if(isWorkspace){s.optionsTitle.textContent=s.videoTitle||'Video '+(i+1);if(s.sizeControl){const w=canvas.tiles[i]?.w||320;s.sizeControl.value=String([280,320,400,480,600].reduce((a,b)=>Math.abs(b-w)<Math.abs(a-w)?b:a));s.sizeControl.disabled=!canvas.enabled||expanded>=0;}if(s.speedControl)s.speedControl.value=String(call(s,'getPlaybackRate')||1);positionOptions(s);renderVolumes(s);}}
+  function toggleOptions(s,i){const show=s.options.hidden,before=isWorkspace?geometry():null,streams=isWorkspace?sample():null;closeOptions();if(show){s.options.hidden=false;s.optionsButton.setAttribute('aria-expanded','true');if(isWorkspace){s.optionsTitle.textContent=s.videoTitle||'Video '+(i+1);if(s.sizeControl){const w=canvas.tiles[i]?.w||DEFAULT_VIDEO_WIDTH;s.sizeControl.value=canvas.tiles[i]?.mini?'mini':String(CANVAS_WIDTHS.reduce((a,b)=>Math.abs(b-w)<Math.abs(a-w)?b:a));s.sizeControl.disabled=!canvas.enabled||expanded>=0;}if(s.speedControl)s.speedControl.value=String(call(s,'getPlaybackRate')||1);positionOptions(s);renderVolumes(s);}}
     if(isWorkspace){trace('ui.options',{slot:i+1,open:show,before,streams});requestAnimationFrame(()=>trace('ui.options.layout',{slot:i+1,open:show,after:geometry(),streams:sample()}));}}
   function editSlot(i){closeOptions();slots.forEach((s,j)=>{s.editor.hidden=j!==i;});refreshUI();slots[i].input.focus();}
   slots.forEach((s,i)=>{
@@ -1006,7 +1024,7 @@
     const speed=node('select',{'aria-label':'Playback speed',title:'Playback speed'});s.speedControl=speed;
     [0.25,0.5,0.75,1,1.25,1.5,2].forEach(n=>speed.append(node('option',{value:n},n+'×')));speed.value='1';speed.onchange=()=>{if(!s.ready||testActive){speed.value=String(call(s,'getPlaybackRate')||1);return;}const wanted=Number(speed.value),token=s.token,id=s.id;call(s,'setPlaybackRate',wanted);waitObserved(()=>s.token!==token||call(s,'getPlaybackRate')===wanted,ok=>{if(s.token!==token||s.id!==id)return;const actual=call(s,'getPlaybackRate');if(ok&&actual===wanted)rememberPreference(id,{rate:wanted});speed.value=String(actual||1);});};
     s.options.append(btn('Replace link','Replace video',()=>editSlot(i)));
-    if(isWorkspace){const speedLabel=node('label',{},'Speed ');speedLabel.append(speed);s.options.append(speedLabel,node('span',{},'Volume'),makeVolume(s,i));const size=node('select',{'aria-label':'Video size',title:'Canvas video width'});s.sizeControl=size;for(const w of [280,320,400,480,600])size.append(node('option',{value:String(w)},w+' px'));size.value=String(canvas.tiles[i]?.w||320);size.onchange=()=>{canvas.tiles[i]={...(canvas.tiles[i]||{}),w:Number(size.value)};saveCanvas();queueCanvas();};const sizeLabel=node('label',{},'Size ');sizeLabel.append(size);s.options.append(sizeLabel);}
+    if(isWorkspace){const speedLabel=node('label',{},'Speed ');speedLabel.append(speed);s.options.append(speedLabel,node('span',{},'Volume'),makeVolume(s,i));const size=node('select',{'aria-label':'Video size',title:'Canvas video width'});s.sizeControl=size;size.append(node('option',{value:'mini'},'Mini · music'));for(const w of CANVAS_WIDTHS)size.append(node('option',{value:String(w)},w+' px'));size.value=canvas.tiles[i]?.mini?'mini':String(canvas.tiles[i]?.w||DEFAULT_VIDEO_WIDTH);size.onchange=()=>{const prior=canvas.tiles[i]||{};canvas.tiles[i]=size.value==='mini'?{...prior,mini:true}:{...prior,mini:false,w:Number(size.value)};saveCanvas();queueCanvas();};const sizeLabel=node('label',{},'Size ');sizeLabel.append(size);s.options.append(sizeLabel);}
     s.options.append(btn('Open YouTube ↗','Open original video',()=>{if(s.id)window.open('https://www.youtube.com/watch?v='+s.id,'_blank','noopener');}));
     s.optionsButton=btn('⋯','Video options',()=>toggleOptions(s,i));s.optionsButton.classList.add('mv-icon');s.optionsButton.setAttribute('aria-expanded','false');if(isWorkspace)s.optionsButton.addEventListener('pointerdown',e=>{if(e.isPrimary&&e.button===0)e.preventDefault();});
     s.remove=btn('','Remove video',()=>clear(i),'close');
