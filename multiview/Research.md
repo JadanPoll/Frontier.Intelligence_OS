@@ -62,6 +62,21 @@ Upstream source gives a concrete mechanism: [RemoteAudioSessionProxyManager.cpp]
 
 **Engineering decision:** retain Ambient as an available option and keep its existing default; do not remove it merely because both within-grid seek controls failed and both start/resume paths passed under auto. The focused seek test temporarily uses auto only to isolate the within-grid intervention, then restores the prior request. Cross-page ambient necessity is a distinct hypothesis; investigate only if it becomes consequential, using equivalent already-playing pages, category readback, page visibility and clock evidence with a controlled third-page activation. Do not add extra media loops, permissions or cross-tab automation merely to prove an already useful observed behavior.
 
+## Follow-up: ambient-dependent cross-page mixing confirmed by user
+
+The user subsequently confirmed that the observed simultaneous audio from two Multiview players and a third normal YouTube page depends on ambient mode. This is a direct user-reported confirmation, not a newly captured matched diagnostic report; the precise comparison procedure, process topology, and sustained duration were not supplied. It strengthens the cross-process interpretation above and justifies keeping ambient enabled by default. Do not conflate this with the already-demonstrated ambient-independent within-grid start/resume.
+
+**New possibility landscape: multi-window Multiview.** iPad multitasking permits multiple Safari windows, and the user proposed two four-player workspaces (4+4), with window-local and/or global transport. Eight simultaneous streams and eight audible sources are capacity hypotheses, not verified capabilities. Resource limits, browser process allocation, background suspension, playback authorization and provider buffering remain independent constraints. No need to expand the player limit per workspace to investigate this.
+
+Potential minimal implementation, if requested:
+- Keep each existing grid an autonomous player group. Both marked example.com workspaces share an origin, so BroadcastChannel can coordinate live windows without a server; use a runtime instance ID, not the shared saved queue or URL, as the group identity.
+- Reuse Pocket's heartbeat/worker identity, freshness and acknowledgement ideas (Pocket.user.js, v0.7.75, around lines 1378–1658 and 2498–2616). A missing heartbeat means unknown/stale, not paused or closed. Safari may suspend timers in hidden tabs. Do not promise remote playback from a suspended or gesture-blocked window.
+- Start with global pause and per-window observed playing/ready counts. Preserve the actual previously-playing set for optional global resume; never play previously paused videos or override local audio preferences. Send one expiring command per live window, acknowledge per-player results; no retries or stale command replay. Remote play is not equivalent to a genuine user gesture. Use existing bounded transport where appropriate rather than dispatching simultaneous audible play calls.
+- Existing workspace queues are written to shared localStorage KEY but also encoded in the current URL fragment by persist(). Preserve per-window queue identity; shared last-saved queue is a default, not a live synchronization contract. Do not synchronize video selections accidentally. Reports are already per-tab sessionStorage; a later aggregate report should retain runtime IDs, visibility, command IDs and observation timestamps.
+- A regular YouTube top-level page is a different origin; a same-origin BroadcastChannel cannot coordinate it. Cross-origin bridging is not needed for two workspace windows and should not be added speculatively.
+
+Standing decision: finish v0.2.14's matched seek comparison before introducing a new coordination subsystem. The 4+4 possibility is worth preserving, not a reason to disturb the working local transport or add features before their use is clear. No runtime changes made for this observation.
+
 ## 1. Causal model: distinguish the layers
 
 | Layer | Actual responsibility | Consequence for engineering |
