@@ -192,7 +192,9 @@ The initial high-priority surfaces are the existing AssistiveTouch screenshot ge
 
 ## Personal interfaces: a collection of site-specific userscripts
 
-### YouTube Multiview (v0.2.47)
+### YouTube Multiview (v0.2.49)
+
+v0.2.49 — denser Auto paragraphs and compact transcript transport. Auto capacity reserve reduced from 15% to 5%, keeping 50-character buckets, stable reflow and source cue boundaries. Each numbered transcript rail includes a 13px play/pause indicator with a 24px control, distinct buffering and unknown states, and the existing guarded transport on tap. Number tapping and dragging remain separate. Extracted sizing/state checks and syntax passed; actual iPad text fit, rail spacing and gesture behavior remain unverified.
 
 [Install / update](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js) · [Source](YouTube-Multiview.user.js) · [Research and maintenance contract](multiview/Research.md) · [Experimental evidence](multiview/evidence.json)
 
