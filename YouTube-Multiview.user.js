@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.33
+// @version      0.2.34
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.33', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.34', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -1010,7 +1010,7 @@
     }
     historyPanel.hidden=false;
   }
-  function persist(){try{localStorage.setItem(KEY,JSON.stringify(slots.map(s=>s.id)));if(isWorkspace){const p=new URLSearchParams(location.hash.slice(1));p.set('v',slots.map(s=>s.id||'').join(','));p.delete('add');p.delete('transfer');history.replaceState(null,'','#'+p.toString());}}catch(e){note('Storage unavailable: '+e.message);}pill.textContent='▦ '+slots.filter(s=>s.id).length+' · '+VERSION;clampDock();refreshUI();}
+  function persist(){try{localStorage.setItem(KEY,JSON.stringify(slots.map(s=>s.id)));if(isWorkspace){const p=new URLSearchParams(location.hash.slice(1));p.set('v',slots.map(s=>s.id||'').join(','));p.delete('add');p.delete('transfer');history.replaceState(null,'','#'+p.toString());document.title='▶ Multiview · '+slots.filter(s=>s.id).length+' videos';}}catch(e){note('Storage unavailable: '+e.message);}pill.textContent='▦ '+slots.filter(s=>s.id).length+' · '+VERSION;clampDock();refreshUI();}
   function api(){
     if(window.YT?.Player)return Promise.resolve(window.YT);
     if(apiPromise)return apiPromise;
@@ -1892,7 +1892,7 @@
     trace('handoff.merge',{request:t.request,...result});return result;
   }
   function transferNotice(result){return (result.added?result.added+' added · ':'')+(result.existing?result.existing+' already present · ':'')+(result.full?result.full+' not added: canvas full':'Canvas ready');}
-  function claimWorkspace(){if(!workspaceStarted)return;try{sessionStorage.setItem(WORKSPACE_INSTANCE,workspaceIdentity);localStorage.setItem(WORKSPACE_OWNER,workspaceIdentity);}catch{}}
+  function claimWorkspace(){if(!workspaceStarted)return;document.title='▶ Multiview · '+slots.filter(s=>s.id).length+' videos';try{sessionStorage.setItem(WORKSPACE_INSTANCE,workspaceIdentity);localStorage.setItem(WORKSPACE_OWNER,workspaceIdentity);}catch{}}
   function readInbox(){const rows=readJSON(localStorage,WORKSPACE_INBOX,[]);return Array.isArray(rows)?rows.filter(x=>x&&typeof x.request==='string'&&typeof x.target==='string'&&Array.isArray(x.ids)&&Date.now()-x.at<86400000):[];}
   function queueTransfer(t,target){try{const rows=readInbox().filter(x=>x.request!==t.request);localStorage.setItem(WORKSPACE_INBOX,JSON.stringify([...rows,{...t,target,at:Date.now()}].slice(-32)));return true;}catch(e){trace('handoff.queue-error',{error:String(e?.message||e)});return false;}}
   function removeQueued(request){try{localStorage.setItem(WORKSPACE_INBOX,JSON.stringify(readInbox().filter(x=>x.request!==request)));}catch{}}
@@ -1906,7 +1906,7 @@
   function showTransferReceipt(t,label,queued){
     host.hidden=true;
     const receipt=document.createElement('section');receipt.id='aios-mv-transfer-receipt';receipt.style.cssText='position:fixed;inset:0;background:#f7f8fb;display:grid;place-content:center;text-align:center;gap:12px;font:16px system-ui;padding:24px;z-index:2147483647';
-    const title=document.createElement('strong');title.textContent=queued?'Transfer queued for your existing canvas':'Sent to your existing Multiview canvas';
+    const title=document.createElement('strong');title.textContent=queued?'Transfer queued for your existing canvas':'Sent to your existing Multiview canvas';document.title=queued?'Multiview · queued transfer':'Multiview · delivered';
     const message=document.createElement('p');message.textContent=label;
     const openButton=document.createElement('button');openButton.textContent='Open a canvas here instead';openButton.onclick=()=>{if(t)removeQueued(t.request);const p=new URLSearchParams(location.hash.slice(1));p.delete('receipt');p.delete('transfer');p.delete('add');p.delete('v');history.replaceState(null,'','#'+p.toString());receipt.remove();host.hidden=false;startApplication(t);};
     const closeButton=document.createElement('button');closeButton.textContent='Close this tab';closeButton.onclick=()=>window.close();receipt.append(title,message,openButton,closeButton);document.documentElement.append(receipt);
