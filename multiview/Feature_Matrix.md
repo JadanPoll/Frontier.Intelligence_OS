@@ -1,4 +1,4 @@
-# Multiview — feature and interaction matrix (v0.2.36)
+# Multiview — feature and interaction matrix (v0.2.37)
 
 ## Product rule
 Use established editor/player interactions before inventing new ones. This is an attention canvas, not a general drawing editor. The normal interface should be understandable in a live demo without narration, remain useful after a month, and be recoverable after a year away. Direct manipulation for spatial changes; recognizable icons and state accents for frequent actions; contextual menus for infrequent properties. No duplicate controls without a distinct benefit.
@@ -23,7 +23,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Feature | Everyday access | Important interaction / expected invariant | Evidence |
 |---|---|---|---|
 | Collector → workspace | Open canvas | Additive, deduplicated merge; never replace existing players; named tab best effort, durable targeted inbox and receipt fallback; existing tab title identifies receiver | H,U |
-| Canvas extent and placement | Canvas mode | Fixed visible workspace; old positions clamped; new video placement avoids overlaps when possible; no outer canvas scrolling | H,U |
+| Canvas extent and placement | Canvas mode | Fixed toolbar-bounded workspace independent of Text or inspector size/visibility; old positions clamped; new video placement avoids overlap where possible | H,U |
 | Per-video repeat | Repeat beside timeline | Persistent independent toggle; one guarded restart per natural observed end; preserve actual mute state; cancel on pause all / replacement; no automatic retry of failed restart | H,U |
 | Add, replace, remove video | Plus, history, options | Slot identity and async token guards; stale callbacks cannot alter replacement | I,U |
 | Play/pause | Selected transport | Explicit Play restores intended audio after mute-first admission; explicit mute persists by video ID; no peer restart | H,D,U |
@@ -40,7 +40,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Caption reading | Ordered lanes | Known rows retained; number tap recenters current/nearest known cue and resumes following; drag still reorders/detaches; manual review independent of playback | I,U |
 | Caption timestamp | Tap earlier/future row | Accent/center without resetting rows, protected seek only for that video, token guard | I,U |
 | Detach/reattach/reorder lane | Drag numbered lane handle | Threshold separates tap from drag; drop on Text to attach/reorder; drop outside to float; same lane DOM/history | I,U |
-| Whole pane float/dock | Header icon | Does not erase individual detached lanes | I,U |
+| Whole pane move/snap/dock | Text header drag / header icon | Canvas snap is an overlay, never reserves layout space; drag frees snapped Text in same gesture; attached lanes travel together, detached lanes unaffected; conventional non-canvas docking retained | H,U |
 | Selection | Object tap or number | Last selected object rises; blank canvas and Escape deselect | I,U |
 | Native iframe interaction | Explicit video option | Normal tap/drag never activates native playback controls; outside relocks | I,U |
 | Move/resize/rotate | Surface/title and handles | No iframe replacement or media command; fixed opposite anchor and aspect | I,U |
@@ -56,6 +56,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Recovery | Escape, object selector, layout picker | Recover overlapped or near-transparent objects; clear selection | I,U |
 
 ## Boundary checks performed
+- v0.2.37: inspected remaining docked Text flex row and the `objectExists(-1)` drag gate. Extracted production drag handlers tested for canvas-snapped, free-floating and conventional docked Text; each moved by the gesture delta with attached lane identities unchanged in the fixture. Separate Chromium CSS fixture (not full application) verified unchanged 1164×636 canvas bounds when Text moved, resized, or hid, and when inspector hid. Source syntax passed. Added Text/inspector rect and overlay/snap state to geometry report. Real Safari interaction and full application layout remain unverified.
 - v0.2.36: device screenshots show the toolbar scrolling away; source linked the scroll extent to largest-tile × row-count minimum height. Replaced with bounded flex canvas; actual extracted placement code checked with 600/400/240/240px mixed video widths, 1160×610 canvas, stale 450px panel scroll, persisted coordinates and repeated placement (no drift). Loop queue checks cover busy handoff, audible vs muted restart intent, stale slot token, duplicate end, and no repeat after failed loop. Syntax passed. Mocked geometry is not browser layout verification, and loop scheduling does not prove actual YouTube decoding/audio continuity.
 - v0.2.34: source syntax parsed; extracted actual merge function checked for duplicate IDs, repeat request, stable existing slot identities and clock values, and capacity overflow. No actual Safari navigation, tab activation or storage event tested. Pocket v0.7.75 source reviewed (GM wrapper, receiver binding, mailbox, openBrowserTab, tab title, heartbeat, wakeTransport). Its content-world GM transport cannot simply be added to the page-world player without testing that boundary. Current transfer uses a marked fragment, same-origin addressed inbox and correlated receipt; a relay can remain queued until the target resumes. The title identifies the receiving canvas.
 - v0.2.31: complete source parsed; extracted production transport functions exercised on mocked players: startup-muted A receives mute → play → unmute; explicitly muted B receives play without unmute. Actual migration function tested with old selected caption 3, reordered lanes and saved Custom layout: caption maps to 1002; video slot 5 remains separate; eight-slot arrays restored. Screenshot v0.2.29 confirms detached/reordered lanes, rotated video and local controls, not current release. Eight simultaneous embeds, group resume, header spacing and touch behavior still require device evidence. Eight is a provisional application cap, not a measured hardware limit.
