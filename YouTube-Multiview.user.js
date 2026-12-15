@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.25
+// @version      0.2.26
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.25', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.26', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -770,12 +770,12 @@
     }
   }
   function selectObject(i){
-    if(testActive||!objectAvailable(i))return;
+    if(testActive||slots.some(s=>s.dragging)||!objectAvailable(i))return;
     if(nativeSlot!==i)setNativeSlot(-1);
     if(selectedObject===i&&canvas.order.at(-1)===i)return;
     selectedObject=i;canvas.selected=i;canvas.order=canvas.order.filter(x=>x!==i).concat(i);saveCanvas();paintObjectSelection();
   }
-  function deselectObject(){setNativeSlot(-1);if(selectedObject===-2)return;selectedObject=-2;canvas.selected=-2;closeOptions();saveCanvas();paintObjectSelection();}
+  function deselectObject(){slots.forEach(s=>{if(s.dragging)s.cancelSeek?.('selection cleared');});setNativeSlot(-1);if(selectedObject===-2)return;selectedObject=-2;canvas.selected=-2;closeOptions();saveCanvas();paintObjectSelection();}
   function syncInspector(){
     if(!isWorkspace)return;
     const enabled=canvasMode(),desktop=enabled&&canvas.controls==='desktop';workspace.classList.toggle('mv-desktop',desktop);workspace.classList.toggle('mv-ipad',enabled&&!desktop);
@@ -1116,9 +1116,9 @@
     const preview=s.dragging?s.preview:s.pending?.kind==='seek'?s.pending.args[0]:time;paintSeek(s,preview,duration);
   }
   function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;s.lastTransportOutcome={number:op.number,outcome};if(outcome==='confirmed'&&op.method==='seekTo')rememberWatched(true);if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note(op.silentSeek&&call(s,'isMuted')===true?'Seek protection incomplete — video remains muted; use its speaker control or Report':outcome==='audio-restoration-unconfirmed'?'Resume or audio restoration not confirmed — see Report':outcome.startsWith('peer-interrupted')?'Browser interrupted another video — see Report':'Playback change not confirmed — use native controls or see Report');}
-  function transportAction(s,kind,method,args=[],{silentSeek}={}){
+  function transportAction(s,kind,method,args=[],{silentSeek,scrub}={}){
     if(!s.ready||s.pending||audioOperation||handoffOperation)return;
-    const op={number:++operationSequence,target:s,token:s.token,videoId:s.id,kind,method,args,before:sample(),started:performance.now()};s.pending=op;
+    const op={number:++operationSequence,target:s,token:s.token,videoId:s.id,kind,method,args,before:scrub?.before||sample(),started:performance.now()};s.pending=op;
     const initial=op.before.find(v=>v.slot===slots.indexOf(s)+1),slot=slots.indexOf(s)+1;
     trace('transport.intent',{operation:op.number,slot,token:s.token,kind,method,args,before:op.before,session:sessionInfo()});renderTransport(s);
     function dispatch(){
@@ -1161,7 +1161,7 @@
       op.peers=op.before.filter(x=>x.slot!==slot&&x.ready&&x.state===1);
       if(singleAudio||initial?.state!==1||initial?.muted!==false||!op.peers.some(x=>x.muted===false)){finishTransport(s,op,'silent-seek-precondition');return;}
       op.silentSeek=true;handoffOperation=op;refreshControls();
-      call(s,'mute');trace('transport.admission-policy',{operation:op.number,silentSeek:true,mutedSlots:[slot],peers:op.peers.map(x=>x.slot)});
+      if(!scrub||call(s,'isMuted')!==true)call(s,'mute');trace('transport.admission-policy',{operation:op.number,silentSeek:true,scrub:!!scrub,mutedSlots:[slot],peers:op.peers.map(x=>x.slot)});
       waitObserved(()=>!validOperation(op)||s.pending!==op||call(s,'isMuted')===true,ok=>ok?dispatch():finishTransport(s,op,'mute-handoff-timeout'));return;
     }
     // Bounded, explicit mute-first admission when a peer is already moving.
@@ -1179,24 +1179,61 @@
     }
     dispatch();
   }
-  // NovaPlay pointer capture + RangeTouch coordinate mapping. A drag is a
-  // preview until release, including when it leaves the slider bounds.
+  // Plyr / YouTube seekTo contract: buffered preview during drag; fetch
+  // on a deliberate dwell and release. Hold one mute interval for all previews.
   function createTransport(s,i){const row=node('div',{class:'mv-transport'});row.hidden=true;s.transport=row;
     s.play=btn('','Play this video',()=>{const st=call(s,'getPlayerState');if(typeof st==='number')transportAction(s,'toggle-play',st===1||st===3?'pauseVideo':'playVideo');},'play');s.play.disabled=true;
     s.seek=node('div',{class:'mv-seek',role:'slider',tabindex:'-1','aria-label':'Seek video '+(i+1),'aria-valuemin':'0','aria-valuemax':'0','aria-valuenow':'0','aria-disabled':'true'});
     const track=node('div',{class:'mv-track'});s.fill=node('div',{class:'mv-fill'});s.knob=node('div',{class:'mv-knob'});track.append(s.fill,s.knob);s.seek.append(track);s.clock=node('span',{class:'mv-clock'},'–:–– / –:––');
     let gesture=null;
-    function preview(e){const r=track.getBoundingClientRect();if(!r.width||!gesture)return;s.preview=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*gesture.duration;paintSeek(s,s.preview,gesture.duration);}
-    function cancel(reason){if(!gesture)return;const g=gesture;gesture=null;s.dragging=false;trace('seek.cancel',{slot:i+1,token:g.token,reason});try{s.seek.releasePointerCapture(g.pointerId);}catch{}renderTransport(s);}
-    s.cancelSeek=()=>cancel('slot removed or replaced');
-    s.seek.addEventListener('pointerdown',e=>{const st=call(s,'getPlayerState'),d=call(s,'getDuration');if(gesture||!e.isPrimary||e.button!==0||audioOperation||!seekable(s,st,d))return;e.preventDefault();e.stopPropagation();gesture={pointerId:e.pointerId,token:s.token,duration:d};s.dragging=true;try{s.seek.setPointerCapture(e.pointerId);}catch(err){trace('seek.capture-error',{slot:i+1,error:String(err?.name||err)});cancel('capture failed');return;}trace('seek.begin',{slot:i+1,token:s.token,before:sample(),pointerType:e.pointerType});preview(e);});
-    s.seek.addEventListener('pointermove',e=>{if(gesture?.pointerId!==e.pointerId)return;e.preventDefault();preview(e);});
-    s.seek.addEventListener('pointerup',e=>{if(gesture?.pointerId!==e.pointerId)return;e.preventDefault();preview(e);const g=gesture,value=s.preview;gesture=null;s.dragging=false;try{s.seek.releasePointerCapture(e.pointerId);}catch{}if(g.token===s.token&&Number.isFinite(value))transportAction(s,'seek','seekTo',[value,true]);renderTransport(s);});
-    for(const k of ['pointercancel','lostpointercapture'])s.seek.addEventListener(k,e=>{if(gesture?.pointerId===e.pointerId)cancel(k);});
+    function alive(g){return gesture===g&&s.ready&&s.token===g.token&&s.id===g.videoId&&handoffOperation===g;}
+    function preview(e){const r=track.getBoundingClientRect();if(!r.width||!gesture)return;s.preview=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*gesture.duration;paintSeek(s,s.preview,gesture.duration);gesture.value=s.preview;}
+    function release(g){gesture=null;s.dragging=false;clearTimeout(g.timer);if(handoffOperation===g)handoffOperation=null;try{s.seek.releasePointerCapture(g.pointerId);}catch{}}
+    function cancel(reason){if(!gesture)return;const g=gesture;release(g);trace('seek.cancel',{slot:i+1,token:g.token,reason,previews:g.count,protected:g.protect});refreshControls();if(g.protect&&s.ready&&call(s,'isMuted')===true&&reason!=='slot removed or replaced')note('Scrub interrupted — video remains muted');}
+    s.cancelSeek=(reason='slot removed or replaced')=>cancel(reason);
+    function peersMoving(g){return !g.protect||g.before.filter(p=>p.slot!==i+1&&p.ready&&p.state===1).every(p=>{const peer=slots[p.slot-1];return peer?.token===p.token&&[1,3].includes(call(peer,'getPlayerState'));});}
+    function issuePreview(g,fetch=false){
+      if(!alive(g)||!g.admitted||g.released||!Number.isFinite(g.value))return;
+      if(!peersMoving(g)||g.protect&&call(s,'isMuted')!==true){cancel('peer or mute interrupted');return;}
+      const now=performance.now(),value=Math.min(g.value,Math.max(0,g.duration-.75));
+      if(!fetch&&(now-g.lastAt<160||Math.abs(value-g.lastValue)<.4))return;
+      if(fetch&&g.lastFetch===value)return;
+      g.lastAt=now;g.lastValue=value;if(fetch)g.lastFetch=value;g.count++;
+      call(s,'seekTo',value,fetch);
+    }
+    function schedulePreview(g){if(!alive(g)||!g.admitted)return;issuePreview(g,false);clearTimeout(g.timer);g.timer=setTimeout(()=>issuePreview(g,true),320);}
+    function commit(g){
+      if(!alive(g)||!g.admitted||!g.released)return;
+      if(!peersMoving(g)||g.protect&&call(s,'isMuted')!==true){cancel('peer or mute interrupted');return;}
+      const value=g.value;release(g);
+      trace('seek.commit',{slot:i+1,token:g.token,value,previews:g.count,protected:g.protect});
+      if(!Number.isFinite(value)){refreshControls();return;}
+      // Ended playback cannot establish an advancing destination. Keep that
+      // final direct seek muted, instead of restoring audio speculatively.
+      if(g.protect&&value>=g.duration-.5){transportAction(s,'seek','seekTo',[value,true],{silentSeek:false});note('End of video — audio remains muted');}
+      else transportAction(s,'seek','seekTo',[value,true],g.protect?{silentSeek:true,scrub:g}:{});
+      refreshControls();
+    }
+    s.seek.addEventListener('pointerdown',e=>{
+      const st=call(s,'getPlayerState'),d=call(s,'getDuration');
+      if(gesture||testActive||!e.isPrimary||e.button!==0||!seekable(s,st,d))return;
+      e.preventDefault();e.stopPropagation();
+      const before=sample(),initial=before.find(x=>x.slot===i+1);
+      const protect=!singleAudio&&initial?.state===1&&initial.muted===false&&initial.volume>0&&before.some(x=>x.slot!==i+1&&x.ready&&x.state===1&&x.muted===false&&x.volume>0);
+      const g={pointerId:e.pointerId,token:s.token,videoId:s.id,duration:d,before,protect,admitted:!protect,released:false,lastAt:-Infinity,lastValue:Infinity,lastFetch:null,count:0,target:s};
+      gesture=g;handoffOperation=g;s.dragging=true;
+      try{s.seek.setPointerCapture(e.pointerId);}catch{cancel('capture failed');return;}
+      preview(e);refreshControls();trace('seek.begin',{slot:i+1,token:g.token,before,pointerType:e.pointerType,protected:protect});
+      if(protect){call(s,'mute');waitObserved(()=>!alive(g)||call(s,'isMuted')===true,ok=>{if(!alive(g))return;if(!ok){cancel('mute unconfirmed');return;}g.admitted=true;if(g.released)commit(g);else schedulePreview(g);});}
+      else schedulePreview(g);
+    });
+    s.seek.addEventListener('pointermove',e=>{const g=gesture;if(g?.pointerId!==e.pointerId||g.released)return;e.preventDefault();preview(e);schedulePreview(g);});
+    s.seek.addEventListener('pointerup',e=>{const g=gesture;if(g?.pointerId!==e.pointerId||g.released)return;e.preventDefault();preview(e);g.released=true;clearTimeout(g.timer);commit(g);});
+    for(const k of ['pointercancel','lostpointercapture'])s.seek.addEventListener(k,e=>{if(gesture?.pointerId===e.pointerId&&!gesture.released)cancel(k);});
     s.seek.addEventListener('keydown',e=>{const t=call(s,'getCurrentTime'),d=call(s,'getDuration');if(!seekable(s,call(s,'getPlayerState'),d)||!Number.isFinite(t))return;const delta={ArrowLeft:-5,ArrowDown:-5,ArrowRight:5,ArrowUp:5,PageUp:d/10,PageDown:-d/10}[e.key];const next=e.key==='Home'?0:e.key==='End'?d:typeof delta==='number'?t+delta:null;if(next===null)return;e.preventDefault();e.stopPropagation();transportAction(s,'seek','seekTo',[Math.max(0,Math.min(d,next)),true]);});
     row.append(s.play,s.seek,s.clock);return row;
   }
-  function pauseAll(){setNativeSlot(-1);slots.forEach(s=>{if(s.ready){if(s.pending)finishTransport(s,s.pending,'cancelled');call(s,'pauseVideo');}});}
+  function pauseAll(){setNativeSlot(-1);slots.forEach(s=>s.cancelSeek?.('pause all'));slots.forEach(s=>{if(s.ready){if(s.pending)finishTransport(s,s.pending,'cancelled');call(s,'pauseVideo');}});}
   function destroy(s){if(nativeSlot===slots.indexOf(s))setNativeSlot(-1);rememberWatched(true);s.historyPlayed=false;s.historyPosition=undefined;clearFeedSlot(s);stopCaptions(s);s.cues=[];s.captionState=null;s.captionAttempts=[];s.captionLanguage=null;s.liveCue=null;s.liveHistory=[];s.volumePending=null;s.lastVolume=null;if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallSlots.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;if(s.pending)finishTransport(s,s.pending,'cancelled');s.token++;s.ready=false;if(audioOperation?.target===s)finishAudio(audioOperation,'cancelled');s.frame=null;s.frameEvidence=null;s.frameSessionResult=null;s.lastTransportOutcome=null;s.lastAudioOutcome=null;s.audioMode=null;s.cancelSeek?.();renderAudio(s);renderTransport(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
   function clear(i){const s=slots[i];closeOptions();destroy(s);s.id=null;s.videoTitle=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
   async function load(i,id,{start=0,title=null}={}){
