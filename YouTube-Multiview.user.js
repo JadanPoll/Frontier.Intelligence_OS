@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.15
+// @version      0.2.16
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.15', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.16', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -325,8 +325,8 @@
     s.play.classList.toggle('mv-pending',!!s.pending);s.seek.classList.toggle('mv-pending',s.pending?.kind==='seek');
     const preview=s.dragging?s.preview:s.pending?.kind==='seek'?s.pending.args[0]:time;paintSeek(s,preview,duration);
   }
-  function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;s.lastTransportOutcome={number:op.number,outcome};if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note(outcome==='audio-restoration-unconfirmed'?'Resume or audio restoration not confirmed — see Report':outcome.startsWith('peer-interrupted')?'Browser interrupted another video — see Report':'Playback change not confirmed — use native controls or see Report');}
-  function transportAction(s,kind,method,args=[],{silentSeek=false}={}){
+  function finishTransport(s,op,outcome){if(s.pending!==op)return;s.pending=null;s.lastTransportOutcome={number:op.number,outcome};if(handoffOperation===op)handoffOperation=null;trace('transport.result',{operation:op.number,slot:slots.indexOf(s)+1,kind:op.kind,outcome,before:op.before,after:sample(),session:sessionInfo()});refreshControls();if(outcome!=='confirmed'&&outcome!=='cancelled')note(op.silentSeek&&call(s,'isMuted')===true?'Seek protection incomplete — video remains muted; use its speaker control or Report':outcome==='audio-restoration-unconfirmed'?'Resume or audio restoration not confirmed — see Report':outcome.startsWith('peer-interrupted')?'Browser interrupted another video — see Report':'Playback change not confirmed — use native controls or see Report');}
+  function transportAction(s,kind,method,args=[],{silentSeek}={}){
     if(!s.ready||s.pending||audioOperation||handoffOperation)return;
     const op={number:++operationSequence,target:s,token:s.token,videoId:s.id,kind,method,args,before:sample(),started:performance.now()};s.pending=op;
     const initial=op.before.find(v=>v.slot===slots.indexOf(s)+1),slot=slots.indexOf(s)+1;
@@ -361,9 +361,13 @@
         },1800);
       },method==='seekTo'?6500:4500);
     }
-    // Candidate used only by the final seek experiment. Existing user controls
-    // never pass this option. Promote this branch only on device evidence.
-    if(silentSeek&&method==='seekTo'){
+    // Device v0.2.15: two protected seeks passed; direct audible seek
+    // paused a peer. Keep the verified transaction unchanged. Only ordinary
+    // running independent-audio seeks select it automatically. Explicit test
+    // options preserve the direct negative control. End-of-video seeks cannot
+    // satisfy the advancing-destination contract, so retain direct behavior.
+    const autoProtectSeek=kind==='seek'&&!singleAudio&&initial?.state===1&&initial?.muted===false&&initial.volume>0&&Number.isFinite(args[0])&&args[0]<initial.duration-.5&&op.before.some(x=>x.slot!==slot&&x.ready&&x.state===1&&x.muted===false&&x.volume>0);
+    if(method==='seekTo'&&(silentSeek===true||(silentSeek===undefined&&autoProtectSeek))){
       op.peers=op.before.filter(x=>x.slot!==slot&&x.ready&&x.state===1);
       if(singleAudio||initial?.state!==1||initial?.muted!==false||!op.peers.some(x=>x.muted===false)){finishTransport(s,op,'silent-seek-precondition');return;}
       op.silentSeek=true;handoffOperation=op;refreshControls();
