@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - YouTube Multiview
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.45
+// @version      0.2.46
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js
 // @inject-into  auto
@@ -23,7 +23,7 @@
    substitute for verified mute-first admission and observed audio handoff. */
 (() => {
   'use strict';
-  const VERSION='0.2.45', KEY='aios.youtube.multiview.v1';
+  const VERSION='0.2.46', KEY='aios.youtube.multiview.v1';
   // Optional frame-side evidence and document-local AudioSession configuration.
   // No native control interception, frame-side playback commands, or cross-origin DOM access.
   const FRAME_CHANNEL='aios.multiview.frame.v1';
@@ -809,7 +809,7 @@
   const more=tool('more','⋯','More options');more.setAttribute('aria-expanded','false');toolbar.append(more);
   if(isYouTube)toolbar.append(tool('close','×','Close collection'));
   const menu=node('div',{class:'mv-menu'});menu.hidden=true;
-  if(isWorkspace)menu.append(tool('canvas','Canvas','Toggle movable canvas / conventional grid'),tool('mix','Ambient: on','Request the ambient OS audio category'),tool('audio-policy','Audio: one at a time','Keep one audible video to reduce iOS playback interference'),tool('self-test','Self Test','One-at-a-time checks transport; independent compares direct and silent seeking. Changes positions and leaves players paused'),tool('full-self-test','Local media lab','Historical native-media experiments, including mixer and MSE'));else menu.append(paste);
+  if(isWorkspace)menu.append(tool('canvas','Canvas','Toggle movable canvas / conventional grid'),tool('mix','Ambient: on','Request the ambient OS audio category'),tool('audio-policy','Audio: one at a time','Keep one audible video to reduce iOS playback interference'),tool('self-test','Self Test','Transport and seek comparisons. Changes positions and leaves players paused'),tool('loop-self-test','Loop Self Test','Controlled muted and audible native versus external loop comparison; leaves players paused'),tool('full-self-test','Local media lab','Historical native-media experiments, including mixer and MSE'));else menu.append(paste);
   const layoutPicker=node('select',{class:'mv-layout-picker','aria-label':'Canvas layout',title:'Choose canvas layout'});
   for(const [value,label] of [['custom','Layout · Custom'],['grid','Layout · Grid'],['row','Layout · Side by side'],['focus','Layout · Focus + stack']])layoutPicker.append(node('option',{value},label));
   const backgroundRow=node('div',{class:'mv-background-row'}),wallpaperButton=tool('wallpaper','Background','Choose a background image'),wallpaperClear=tool('wallpaper-clear','×','Remove background image');
@@ -1836,7 +1836,7 @@
       return {slot:v.slot,id:v.id,fromState:before?.state??null,toState:v.state,delta:comparable&&Number.isFinite(v.time)&&Number.isFinite(before.time)?finite(v.time-before.time):null,muted:v.muted};
     }),interpretation:'Net clock displacement, not proof of continuous playback; seeks may change position.'};
   }
-  if(isWorkspace){audioLabel();$('self-test').onclick=()=>testActive?stopMediaTest('user cancelled'):runGridTest();$('full-self-test').onclick=()=>{if(!testActive)runMediaTest(true);};$('audio-policy').onclick=()=>{if(audioOperation||handoffOperation||slots.some(s=>s.pending))return;singleAudio=!singleAudio;try{localStorage.setItem(KEY+'.audio-policy',singleAudio?'single':'independent');}catch{}trace('audio.policy',{singleAudio,streams:sample()});audioLabel();refreshControls();};$('pause').onclick=toggleAll;$('mix').onclick=()=>{mixRequested=!mixRequested;try{localStorage.setItem(KEY+'.audio-session',mixRequested?'ambient':'original');}catch{}configureSession('user');};}
+  if(isWorkspace){audioLabel();$('self-test').onclick=()=>testActive?stopMediaTest('user cancelled'):runGridTest();$('loop-self-test').onclick=()=>testActive?stopMediaTest('user cancelled'):runGridTest(true);$('full-self-test').onclick=()=>{if(!testActive)runMediaTest(true);};$('audio-policy').onclick=()=>{if(audioOperation||handoffOperation||slots.some(s=>s.pending))return;singleAudio=!singleAudio;try{localStorage.setItem(KEY+'.audio-policy',singleAudio?'single':'independent');}catch{}trace('audio.policy',{singleAudio,streams:sample()});audioLabel();refreshControls();};$('pause').onclick=toggleAll;$('mix').onclick=()=>{mixRequested=!mixRequested;try{localStorage.setItem(KEY+'.audio-session',mixRequested?'ambient':'original');}catch{}configureSession('user');};}
 
   // Local, authored H.264/AAC fixture. 4s, 16x16 blue, 1 kHz quiet tone.
   // zlib compressed bytes; decoded SHA-256:
@@ -1856,14 +1856,14 @@
   function stopMediaTest(reason){const t=testActive;if(!t||t.cancelled)return;t.cancelled=reason||'cancelled';if(selfTest){selfTest.status='interrupted';selfTest.error=t.cancelled;saveTest();}if(t.live){if(audioOperation)finishAudio(audioOperation,'cancelled');pauseAll();}for(const m of t.media)m.el.pause();if(t.ctx&&t.ctx.state!=='closed')void t.ctx.close().catch(()=>{});}
   // Integration test: use the existing player API and production control
   // transactions, not another local fixture. Explicit invocation only.
-  async function runGridTest(){
+  async function runGridTest(loopOnly=false){
     if(testActive||!isWorkspace)return;
     const selected=activeStreams();if(selected.length<2||slots.some(s=>s.id&&!s.ready)){note('Self Test needs at least two ready YouTube videos');return;}
     if(document.hidden||audioOperation||handoffOperation||slots.some(s=>s.pending||s.dragging||s.volumePending)){note('Finish pending controls and keep this page visible');return;}
     const [a,b]=selected,priorPolicy=singleAudio,priorMix=mixRequested,priorSession=sessionInfo(),prior=selfTest,initial=sample();
     const baseline=prior?.suite==='live-youtube'?prior.baseline:prior?.status==='complete'?{version:prior.version,id:prior.id,counts:prior.counts,cases:prior.cases?.map(c=>({name:c.name,status:c.status,findings:c.findings??null}))}:prior?.baseline||null;
     rememberWatched(true);for(const s of selected)s.historyPlayed=false;const t={live:true,cancelled:null,media:[],ctx:null};testActive=t;
-    selfTest={schema:'multiview.media-self-test.v1',version:VERSION,id:RUN+'-'+Date.now(),startedAt:new Date().toISOString(),status:'running',suite:'live-youtube',testPolicy:priorPolicy?'single':'independent',sessionBefore:priorSession,baseline,beforeGrid:initial,frameSessions:selected.map(s=>({slot:slots.indexOf(s)+1,configuration:s.frameSessionResult||null})),cases:[],limitations:['Uses actual selected YouTube embeds and production controls; clock and mute state, not physical speaker audio.','Playback positions change. Leaves players paused; restores requested initial mute states and audio policy.','No retries. Autoplay, ads, buffering, network and provider restrictions may block a stage.']};
+    selfTest={schema:'multiview.media-self-test.v1',version:VERSION,id:RUN+'-'+Date.now(),startedAt:new Date().toISOString(),status:'running',suite:'live-youtube',testPolicy:loopOnly?'controlled-independent':priorPolicy?'single':'independent',sessionBefore:priorSession,baseline,beforeGrid:initial,frameSessions:selected.map(s=>({slot:slots.indexOf(s)+1,configuration:s.frameSessionResult||null})),cases:[],limitations:['Uses actual selected YouTube embeds and production controls; clock and mute state, not physical speaker audio.','Playback positions change. Leaves players paused; restores requested initial mute states and audio policy.','No retries. Autoplay, ads, buffering, network and provider restrictions may block a stage.']};
     menu.hidden=true;more.setAttribute('aria-expanded','false');const strip=node('div',{class:'mv-lab-progress',role:'status'},'Self Test · YouTube');const cancel=tool('test-stop','Stop test','Stop live playback test');const bar=node('div',{class:'mv-lab'});bar.append(strip,cancel);panel.insertBefore(bar,grid);
     const buttons=[...toolbar.querySelectorAll('button')].filter(x=>x!==$('report')),disabled=buttons.map(x=>x.disabled);buttons.forEach(x=>x.disabled=true);
     const previousInert=grid.inert,previousInspectorInert=inspector.inert,previousAnchorInert=anchor.inert;grid.inert=true;inspector.inert=true;anchor.inert=true;for(const s of slots)if(s.captionLane)s.captionLane.inert=true;cancel.onclick=()=>stopMediaTest('user cancelled');
@@ -1882,36 +1882,85 @@
     async function focus(c,s){if(muted(s)===false&&selected.every(x=>x===s||muted(x)===true))return true;if(muted(s)!==true)return false;const seq=operationSequence;audio(slots.indexOf(s));if(operationSequence===seq)return false;const n=operationSequence;const settled=await until(()=>!audioOperation,5000);c.operation=s.lastAudioOutcome||null;return settled&&c.operation?.number===n&&c.operation.outcome==='confirmed'&&selected.every(x=>muted(x)===(x!==s));}
     async function seek(c,s){const now=call(s,'getCurrentTime'),duration=call(s,'getDuration');if(!Number.isFinite(now)||!Number.isFinite(duration)||duration<10){c.status='blocked';c.reason='Seek needs a finite video of at least 10 seconds';return;}const to=now+10<duration-3?now+10:Math.max(0,now-10);c.seekTo=to;const ok=await tx(c,s,'seekTo',[to,true]);const moved=await windowEvidence(c,selected);c.status=ok&&moved?'pass':'fail';}
     async function nativeLoopExperiment(){
-      await stage('Native single-video playlist loop',async c=>{
-        const target=selected.find(s=>s.loop&&call(s,'getDuration')>20)||b;
-        const duration=call(target,'getDuration'),old=sample().find(x=>x.slot===slot(target));
-        if(!Number.isFinite(duration)||duration<20||!['cuePlaylist','setLoop','getPlaylist','cueVideoById'].every(k=>typeof target.player?.[k]==='function')){c.status='blocked';c.reason='Need a finite video and playlist API';return;}
-        const peers=selected.filter(s=>s!==target&&state(s)===1),start=Math.max(0,duration-7),began=performance.now();
-        c.findings={slot:slot(target),id:target.id,method:'cuePlaylist([id]) + setLoop(true)',nearEnd:start,peers:peers.map(slot),samples:[],wrap:null,restore:null};
-        let modified=false;
-        try{
-          call(target,'pauseVideo');call(target,'cuePlaylist',{playlist:[target.id],index:0,startSeconds:start});modified=true;
-          if(!await until(()=>{const p=call(target,'getPlaylist');return Array.isArray(p)&&p.length===1&&p[0]===target.id&&state(target)===5;},7000)){c.status='blocked';c.reason='Single-video playlist was not cued';return;}
-          call(target,'setLoop',true);
-          if(!await tx(c,target,'playVideo',[],{wantAudio:old.muted===false})){c.status='blocked';c.reason='Initial playback admission failed, not a loop boundary result';return;}
-          if(!await until(()=>state(target)===1&&call(target,'getCurrentTime')>=duration-10,7000)){c.status='blocked';c.reason='Near-end playback not established';return;}
-          const before=sample(),boundaryAt=performance.now(),commandAt=commandSequence;let seenEnd=false,wrapped=false,first=null,peerInterrupted=false;
-          while(performance.now()-boundaryAt<25000){
-            check();const now=call(target,'getCurrentTime'),st=state(target),rows=sample();
-            c.findings.samples.push({ms:Math.round(performance.now()-boundaryAt),time:now,state:st,muted:muted(target),peers:rows.filter(x=>peers.some(p=>slot(p)===x.slot)).map(x=>({slot:x.slot,time:x.time,state:x.state,muted:x.muted}))});
-            if(peers.some(p=>![1,3].includes(state(p))))peerInterrupted=true;
-            if(Number.isFinite(now)&&now>=duration-3)seenEnd=true;
-            if(seenEnd&&Number.isFinite(now)&&now<8){wrapped=true;if(st===1){if(first===null)first=now;else if(now-first>.3)break;}}
-            await sleep(250);
-          }
-          const after=sample(),targetNow=after.find(x=>x.slot===slot(target)),advanced=first!==null&&targetNow.state===1&&targetNow.time-first>.3;
-          c.findings.wrap={seenEnd,wrapped,advanced,peerInterrupted,commandsDuringBoundary:commandSequence-commandAt,elapsedMs:Math.round(performance.now()-began)};
-          c.windows.push({before,after});c.status=seenEnd&&wrapped&&advanced&&!peerInterrupted&&targetNow.muted===old.muted&&commandSequence===commandAt?'pass':'fail';
-          if(c.status!=='pass')c.reason='Native wrap, advancement, mute state or peer continuity not confirmed';
-        }finally{
-          if(modified&&target.ready&&target.id===old.id&&target.token===old.token){call(target,'pauseVideo');call(target,'setLoop',false);call(target,'cueVideoById',{videoId:old.id,startSeconds:Math.max(0,old.time||0)});if(Number.isFinite(old.volume))call(target,'setVolume',old.volume);if(Number.isFinite(old.speed))call(target,'setPlaybackRate',old.speed);c.findings.restore='Original single video re-cued; final suite cleanup pauses and restores mute intent';}
+      const capable=s=>Number.isFinite(call(s,'getDuration'))&&call(s,'getDuration')>=30&&['cuePlaylist','setLoop','getPlaylist','cueVideoById'].every(k=>typeof s.player?.[k]==='function');
+      const target=selected.find(s=>s.loop&&capable(s))||selected.find(capable),peer=selected.find(s=>s!==target&&capable(s));
+      if(!target||!peer){await stage('Loop preconditions',async c=>{c.status='blocked';c.reason='Need two ready finite videos of at least 30 seconds with playlist API';});return;}
+      const pair=[target,peer],others=selected.filter(s=>!pair.includes(s)),originals=pair.map(s=>({s,old:initial.find(x=>x.slot===slot(s)),startupMuted:s.startupMuted}));
+      const targetDuration=call(target,'getDuration'),start=Math.max(0,targetDuration-7),peerStart=0;
+      const variants=[['external',true],['native',true],['native',false],['external',false]];
+      selfTest.loopDesign={target:slot(target),peer:slot(peer),targetId:target.id,peerId:peer.id,start,peerStart,volume:30,rate:1,category:'ambient',order:variants.map(([method,muted])=>({method,muted})),notes:['Both players use the same mute condition, positive volume and rate. All other players paused and muted.','External control invokes the exact production loop transport after ENDED; native needs no boundary command.','Fresh cue and verified moving clocks for every trial; no automatic retries; audible means API unmuted, not measured speaker output.','Fixed order and reused iframes; buffering, provider state and carryover can still vary.']};
+      const changed=new Set();singleAudio=false;mixRequested=true;configureSession('loop-test');audioLabel();
+      function rowFor(rows,s){return rows.find(x=>x.slot===slot(s));}
+      function expected(row,want){return row?.state===1&&row.muted===want&&row.volume===30&&row.speed===1&&Number.isFinite(row.time);}
+      async function prepare(c,method,want){
+        pauseAll();
+        if(!await until(()=>selected.every(s=>![1,3].includes(state(s))),3000))return 'Pause not confirmed';
+        selected.forEach(s=>call(s,'mute'));
+        if(!await until(()=>selected.every(s=>muted(s)===true),2500))return 'Mute reset not confirmed';
+        if(sessionInfo().type!=='ambient')return 'Ambient category not established';
+        for(const s of pair){
+          changed.add(s);call(s,'setLoop',false);
+          if(s===target&&method==='native')call(s,'cuePlaylist',{playlist:[s.id],index:0,startSeconds:start});
+          else call(s,'cueVideoById',{videoId:s.id,startSeconds:s===target?start:peerStart});
+          if(!await until(()=>state(s)===5,7000))return 'Cue not confirmed for slot '+slot(s);
+          if(s===target&&method==='native'){const p=call(s,'getPlaylist');if(!Array.isArray(p)||p.length!==1||p[0]!==s.id)return 'Native playlist identity not confirmed';call(s,'setLoop',true);}
+          call(s,'mute');call(s,'setVolume',30);call(s,'setPlaybackRate',1);
+          if(!await until(()=>muted(s)===true&&call(s,'getVolume')===30&&call(s,'getPlaybackRate')===1,2500))return 'Volume/rate/mute reset not confirmed for slot '+slot(s);
         }
-      });
+        // Start the peer first; the target has only seven seconds left.
+        if(!await tx(c,peer,'playVideo',[],{wantAudio:!want}))return 'Peer playback admission failed';
+        if(!await until(()=>state(peer)===1&&muted(peer)===want,2500))return 'Peer audio state not established';
+        if(!await tx(c,target,'playVideo',[],{wantAudio:!want}))return 'Target playback admission failed';
+        const before=sample();await sleep(650);const after=sample();c.preparation={before,after,session:sessionInfo()};
+        const ready=pair.every(s=>expected(rowFor(before,s),want)&&expected(rowFor(after,s),want)&&rowFor(after,s).time-rowFor(before,s).time>.2);
+        const x=rowFor(after,target);
+        if(!ready||x.time<start-1||x.time>targetDuration-1.5||Math.abs(x.duration-targetDuration)>2||others.some(s=>[1,3].includes(state(s))||muted(s)!==true)||sessionInfo().type!=='ambient')return 'Matched moving clocks, near-end position, volume, rate, mute or category not established';
+        return null;
+      }
+      try{
+        for(const [method,want] of variants){
+          await stage('Loop · '+method+' · '+(want?'muted':'audible'),async c=>{
+            c.variant=method;c.expectedMuted=want;c.findings={samples:[],wrap:null};
+            const blocked=await prepare(c,method,want);
+            if(blocked){c.status='blocked';c.reason=blocked;return;}
+            const before=sample(),boundaryAt=performance.now(),commandAt=commandSequence,seqAt=sequence;let seenEnd=false,wrapped=false,first=null,peerInterrupted=false,conditionLost=false,restart=null,restartIssued=false;
+            while(performance.now()-boundaryAt<18000){
+              check();const rows=sample(),x=rowFor(rows,target),p=rowFor(rows,peer),now=x.time;
+              c.findings.samples.push({ms:Math.round(performance.now()-boundaryAt),target:x,peer:p,category:sessionInfo().type});
+              if(![1,3].includes(p.state))peerInterrupted=true;
+              if(sessionInfo().type!=='ambient'||p.muted!==want||p.volume!==30||p.speed!==1||others.some(s=>[1,3].includes(state(s))||muted(s)!==true))conditionLost=true;
+              if(Number.isFinite(now)&&now>=targetDuration-3)seenEnd=true;
+              if(method==='external'&&seenEnd&&x.state===0&&!restartIssued){restartIssued=true;transportAction(target,'loop','playVideo',[],{wantAudio:!want});restart=target.pending?.number??null;}
+              if(seenEnd&&Number.isFinite(now)&&now<8){wrapped=true;if(x.state===1&&x.muted===want){if(first===null)first=now;else if(now-first>.5&&!target.pending)break;}}
+              await sleep(200);
+            }
+            const after=sample(),x=rowFor(after,target),p=rowFor(after,peer),p0=rowFor(before,peer),advanced=first!==null&&x.state===1&&x.time-first>.5;
+            const events=journal.events.filter(e=>e.seq>seqAt),complete=journal.events[0]?.seq<=seqAt+1;
+            const peerPause=events.some(e=>e.slot===slot(peer)&&(e.kind==='frame.media.pause'||e.kind==='player.state'&&e.state===2));
+            const peerAdvanced=Number.isFinite(p.time)&&Number.isFinite(p0.time)&&p.time-p0.time>Math.max(.5,(performance.now()-boundaryAt)/1000*.5);
+            const commands=commandSequence-commandAt,confirmed=method==='native'?commands===0:restart!==null&&target.lastTransportOutcome?.number===restart&&target.lastTransportOutcome.outcome==='confirmed';
+            const targetCondition= x.muted===want&&x.volume===30&&x.speed===1;
+            const targetMuteStable=method==='external'||c.findings.samples.every(r=>r.target.muted===want);
+            c.findings.wrap={seenEnd,wrapped,advanced,peerInterrupted:peerInterrupted||peerPause,peerAdvanced,targetCondition,targetMuteStable,conditionLost,commandsDuringBoundary:commands,operationConfirmed:confirmed,eventWindowComplete:complete,elapsedMs:Math.round(performance.now()-boundaryAt)};
+            c.windows.push({before,after});
+            c.status=!complete?'blocked':seenEnd&&wrapped&&advanced&&peerAdvanced&&!peerInterrupted&&!peerPause&&!conditionLost&&targetCondition&&targetMuteStable&&confirmed?'pass':'fail';
+            c.reason=c.status==='pass'?'Verified wrap and advancement with peer continuity and matched audio conditions':c.status==='blocked'?'Boundary event evidence truncated':'See boundary findings; preparation was verified';
+          });
+        }
+      }finally{
+        // Cleanup does not use cancellation-sensitive until(). Verify the cue
+        // restoration before the outer suite restores original mute states.
+        pauseAll();const restore=[];
+        for(const {s,old,startupMuted} of originals){
+          if(!changed.has(s)||!s.ready||!old||s.id!==old.id||s.token!==old.token)continue;
+          call(s,'mute');call(s,'setLoop',false);call(s,'cueVideoById',{videoId:old.id,startSeconds:Math.max(0,old.time||0)});
+          const cued=await new Promise(resolve=>waitObserved(()=>state(s)===5,resolve,5000));
+          if(Number.isFinite(old.volume))call(s,'setVolume',old.volume);if(Number.isFinite(old.speed))call(s,'setPlaybackRate',old.speed);s.startupMuted=startupMuted;
+          const restored=await new Promise(resolve=>waitObserved(()=>call(s,'getVolume')===old.volume&&call(s,'getPlaybackRate')===old.speed,resolve,2500));
+          restore.push({slot:slot(s),cued,volumeRateRestored:restored,requestedTime:old.time,observedTime:call(s,'getCurrentTime')});
+        }
+        selfTest.loopRestore=restore;selfTest.loopComparison=variants.map(([method,muted])=>({method,muted,status:selfTest.cases.find(c=>c.variant===method&&c.expectedMuted===muted)?.status||'not-run'}));saveTest();
+      }
     }
     async function independentComparison(){
       selfTest.experiment='live-seek-v2';
@@ -2002,7 +2051,8 @@
       selfTest.comparison={positiveControl:positive?.status??null,direct:direct.map(c=>c.status),silent:silent.map(c=>c.status),candidateSupported:positive?.status==='pass'&&direct.length===1&&silent.length===2&&direct.every(c=>c.status==='fail'&&c.findings?.noPeerPause===false&&c.findings?.targetReached)&&silent.every(c=>c.status==='pass'),interpretation:'Two passing silent seeks plus passing muted control and reproduced direct peer pause support the candidate. Direct is deliberately last; not a counterbalanced experiment. Prior matched category controls supplement this result.'};
     }
     try{
-      if(!priorPolicy){trace('self-test.live.start',{slots:selected.map(slot),before:initial,policy:'independent'});await independentComparison();}
+      if(loopOnly){selfTest.experiment='controlled-loop-v2';await nativeLoopExperiment();}
+      else if(!priorPolicy){trace('self-test.live.start',{slots:selected.map(slot),before:initial,policy:'independent'});await independentComparison();}
       else{
       singleAudio=true;audioLabel();trace('self-test.live.start',{slots:selected.map(slot),before:initial});
       const start=await stage('Muted concurrent playback',async c=>{
@@ -2031,7 +2081,7 @@
         }
       }
       }
-      await nativeLoopExperiment();selfTest.status='complete';
+      selfTest.status='complete';
     }catch(e){selfTest.status=t.cancelled?'interrupted':'error';selfTest.error=String(e?.message||e);}
     finally{
       document.removeEventListener('visibilitychange',onHidden);window.removeEventListener('pagehide',onLeave);
@@ -2041,7 +2091,7 @@
       if(paused)for(const s of selected){const old=initial.find(x=>x.slot===slot(s)&&x.token===s.token);if(typeof old?.muted==='boolean')call(s,old.muted?'mute':'unMute');}
       singleAudio=priorPolicy;if(mixRequested!==priorMix){mixRequested=priorMix;configureSession('self-test-restore');}audioLabel();selfTest.cleanup={pauseConfirmed:paused,muteRestoreRequested:paused,policyRestored:true,sessionRequestRestored:mixRequested===priorMix,sessionAfter:sessionInfo(),positionsChanged:true};
       selfTest.counts={};for(const c of selfTest.cases)selfTest.counts[c.status]=(selfTest.counts[c.status]||0)+1;
-      selfTest.cleanup.finalObserved=sample();selfTest.cleanup.apiBufferingNativePaused=selected.filter(s=>state(s)===3&&s.frameEvidence?.paused===true).map(slot);
+      selfTest.cleanup.muteRestoreConfirmed=paused&&await new Promise(resolve=>waitObserved(()=>selected.every(s=>{const old=initial.find(x=>x.slot===slot(s)&&x.token===s.token);return typeof old?.muted==='boolean'&&muted(s)===old.muted;}),resolve,2500));selfTest.cleanup.finalObserved=sample();selfTest.cleanup.apiBufferingNativePaused=selected.filter(s=>state(s)===3&&s.frameEvidence?.paused===true).map(slot);
       selfTest.endedAt=new Date().toISOString();testActive=null;bar.remove();grid.inert=previousInert;inspector.inert=previousInspectorInert;anchor.inert=previousAnchorInert;for(const s of slots)if(s.captionLane)s.captionLane.inert=false;buttons.forEach((x,i)=>x.disabled=disabled[i]);refreshUI();refreshControls();paintSession();saveTest();trace('self-test.live.end',{counts:selfTest.counts,status:selfTest.status});note('Self Test '+selfTest.status+' · '+Object.entries(selfTest.counts).map(([k,v])=>v+' '+k).join(' · ')+(selfTest.cleanup.apiBufferingNativePaused.length?' · Seek stuck video to recover':'')+' · Report');
     }
   }
