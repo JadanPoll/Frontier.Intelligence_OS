@@ -346,7 +346,7 @@
       if(elapsed>3500)trace('lifecycle.sample-gap',{elapsedMs:elapsed,before:prev,after:now},'inferred');
       for(const v of now.streams){
         const p=prev.streams.find(x=>x.slot===v.slot&&x.token===v.token&&x.id===v.id);
-        if(!v.id||!p||!v.ready||!p.ready){stallSlots.delete(v.slot);continue;}
+        if(!v.id||!p||!v.ready||!p.ready)continue;
         const delta=Number.isFinite(v.time)&&Number.isFinite(p.time)?finite(v.time-p.time):null;
         const evidence={slot:v.slot,delta,elapsedMs:elapsed,before:p,after:v,otherStreams:now.streams.filter(x=>x.slot!==v.slot&&x.id),lastCommand,session:now.session};
         if(v.muted!==p.muted){trace('audio.observed-change',evidence);if(typeof v.muted==='boolean')rememberPreference(v.id,{muted:v.muted});}if(Number.isFinite(v.volume)&&Math.abs(v.volume-(p.volume??v.volume))>=1)rememberPreference(v.id,{volume:Math.round(v.volume)});if(Number.isFinite(v.speed)&&v.speed!==p.speed)rememberPreference(v.id,{rate:v.speed});
@@ -897,7 +897,9 @@
   const empty=node('div',{class:'mv-empty'},isWorkspace?'Add a video to start watching.':'Add the current video, browse, or paste a link.');gridNode.append(empty);
   const anchor=node('section',{class:'mv-anchor','aria-label':'Transcript attention anchor'});anchor.hidden=true;
   const anchorTabs=node('div',{class:'mv-anchor-tabs'}),anchorContext=node('div',{class:'mv-anchor-context'}),anchorAll=node('button',{type:'button',class:'mv-anchor-all mv-active','aria-label':'Read all streams','aria-pressed':'true'},'All');anchorTabs.append(anchorAll);
-  const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Fixed transcript lanes'}),anchorPlaceholder=node('div',{class:'mv-cue-placeholder'},'Add a video to see its captions.');
+  const anchorFeed=node('div',{class:'mv-caption-feed','aria-label':'Fixed transcript lanes'}),anchorPlaceholder=node('button',{type:'button',class:'mv-cue-placeholder','aria-label':'Restore hidden transcripts'},'Add a video to see its captions.');
+  anchorPlaceholder.onclick=()=>{for(const [i,s] of slots.entries())if(s.id&&s.captionHidden)setCaptionHidden(s,i,false);};
+  anchorPlaceholder.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();anchorPlaceholder.click();}};
   anchorFeed.append(anchorPlaceholder);
   const anchorRefresh=tool('caption-reload','↻','Retry caption acquisition for selected video');
   anchorTabs.append(anchorRefresh);anchorContext.append(anchorFeed);
@@ -1646,7 +1648,7 @@
     const put=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
     if(captionFocus>=0&&!slots[captionFocus]?.id)captionFocus=-1;
     anchorAll.classList.toggle('mv-active',captionFocus<0);anchorAll.setAttribute('aria-pressed',String(captionFocus<0));
-    const count=slots.filter(s=>s.id).length,attached=slots.filter((s,i)=>s.id&&!s.captionHidden&&!canvas.lanes[i]?.detached).length;anchorFeed.dataset.count=String(attached);if(safeLaneMosaicKey()!==laneMosaicKey){paintLaneMosaic();queueCanvas();}anchorPlaceholder.hidden=attached>0;put(anchorPlaceholder,count?'No attached transcripts · tap a crossed-out T number to restore hidden text.':'Add a video to see its captions.');
+    const count=slots.filter(s=>s.id).length,hiddenCount=slots.filter(s=>s.id&&s.captionHidden).length,attached=slots.filter((s,i)=>s.id&&!s.captionHidden&&!canvas.lanes[i]?.detached).length;anchorFeed.dataset.count=String(attached);if(safeLaneMosaicKey()!==laneMosaicKey){paintLaneMosaic();queueCanvas();}anchorPlaceholder.hidden=attached>0;anchorPlaceholder.disabled=!hiddenCount;anchorPlaceholder.style.cursor=hiddenCount?'pointer':'default';put(anchorPlaceholder,hiddenCount?'Show hidden transcripts ('+hiddenCount+')':count?'No attached transcripts':'Add a video to see its captions.');
     workspace.classList.toggle('mv-dense-text',!canvas.enabled&&!canvas.float&&count>=3&&expanded<0);
     const now=performance.now();
     for(const [i,s] of slots.entries()){
