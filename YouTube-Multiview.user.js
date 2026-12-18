@@ -316,7 +316,7 @@
       const next=stallStep(old,v,now.ms,eligible);
       if(next&&!next.clockReported&&now.ms-next.since>=3500){next.clockReported=true;trace('playback.clock-stall',{slot:v.slot,id:v.id,token:v.token,position:next.position,elapsedMs:now.ms-next.since,state:v.state,thresholdMs:3500},'inferred');}
       if(!next||old&&next.since!==old.since){
-        if(old?.reported){const event={kind:'stall.exit',slot:v.slot,id:old.id,token:old.token,at:now.at,ms:now.ms,reason:!eligible?'observation interrupted':!next?'not playing/buffering':'clock moved',before:old.position,after:v};rememberStall(event);trace('playback.stall-exit',event);}
+        if(old?.reported){const event={kind:'stall.exit',slot:v.slot,id:old.id,token:old.token,at:now.at,ms:now.ms,reason:!eligible?'observation interrupted':!next?'not playing/buffering':'clock moved',before:old.position,after:v};rememberStall(event);trace('playback.stall-exit',event);}if(old?.clockReported&&(!next||next.since!==old.since))trace('playback.clock-stall-ended',{slot:v.slot,id:v.id,token:v.token,state:v.state},'observed');
         stallWatch.delete(v.slot);
       }
       if(!next)continue;
@@ -326,7 +326,6 @@
         const event={slot:v.slot,id:v.id,token:v.token,at:now.at,ms:now.ms,since:next.since,position:next.position,before:next.before,after:v,nativeAtStart:next.nativeAtStart,nativeNow:s.frameEvidence||null,nativeEvents:s.frameStallEvents?.slice(-6)||[],online:navigator.onLine,lastCommand:s.lastDispatchedCommand||null,session:now.session};
         rememberStall({...event,kind:'stall.detected'});trace('playback.stall-detected',event,'inferred');
       }
-      if(old?.clockReported&&!next.clockReported)trace('playback.clock-stall-ended',{slot:v.slot,id:v.id,token:v.token,state:v.state},'observed');
       stallWatch.set(v.slot,next);
     }
     if(confirmed.length){
@@ -968,7 +967,7 @@
   const WALLPAPER_KEY=KEY+'.wallpaper.v1';let wallpaper='';try{wallpaper=localStorage.getItem(WALLPAPER_KEY)||'';}catch{}
   let canvasDrag=null,canvasRAF=0,historyLastWrite=0,nativeSlot=-1;
   function videoPreference(id){const rows=readJSON(localStorage,PREF_KEY,[]);return Array.isArray(rows)?rows.find(x=>x?.id===id)||{}:{};}
-  function rememberPreference(id,patch){if(!valid(id))return;try{const rows=readJSON(localStorage,PREF_KEY,[]),old=Array.isArray(rows)?rows:[];localStorage.setItem(PREF_KEY,JSON.stringify([{...videoPreference(id),id,...patch},...old.filter(x=>x?.id!==id)].slice(0,50)));}catch(e){trace('preference.storage-error',{error:String(e?.message||e)});}}
+  function rememberPreference(id,patch){if(!valid(id)||isWorkspace&&workspaceConflict)return;try{const rows=readJSON(localStorage,PREF_KEY,[]),old=Array.isArray(rows)?rows:[];localStorage.setItem(PREF_KEY,JSON.stringify([{...videoPreference(id),id,...patch},...old.filter(x=>x?.id!==id)].slice(0,50)));}catch(e){trace('preference.storage-error',{error:String(e?.message||e)});}}
   function layoutSnapshot(){return JSON.parse(JSON.stringify({enabled:canvas.enabled,float:canvas.float,text:canvas.text,tiles:canvas.tiles,lanes:canvas.lanes,laneOrder:canvas.laneOrder,laneRows:canvas.laneRows,order:canvas.order,objectSchema:2}));}
   let lastCanvasRaw=null;try{lastCanvasRaw=localStorage.getItem(CANVAS_KEY);}catch{}
   function saveCanvas(){if(canvas.preset==='custom')canvas.custom=layoutSnapshot();try{if(workspaceConflict){note('Workspace changed in another tab. Reload before saving to avoid overwriting it.');return;}const current=localStorage.getItem(CANVAS_KEY);if(lastCanvasRaw!==null&&current!==lastCanvasRaw){workspaceConflict=true;trace('workspace.storage-conflict',{key:CANVAS_KEY});note('Workspace changed in another tab. Reload before saving.');return;}const raw=JSON.stringify(canvas);sessionStorage.setItem(CANVAS_KEY,raw);localStorage.setItem(CANVAS_KEY,raw);lastCanvasRaw=raw;}catch(e){trace('canvas.storage-error',{error:String(e?.message||e)});}}
@@ -1930,7 +1929,7 @@
     renderGlobalTransport();
   }
   function destroy(s){s.loopRequest=null;s.cancelVolume?.();if(nativeSlot===slots.indexOf(s))setNativeSlot(-1);rememberWatched(true);s.historyPlayed=false;s.historyPosition=undefined;clearFeedSlot(s);stopCaptions(s);s.cues=[];s.captionState=null;s.captionAttempts=[];s.captionLanguage=null;s.liveCue=null;s.liveHistory=[];s.volumePending=null;s.lastVolume=null;if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallSlots.delete(slots.indexOf(s)+1);stallWatch.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;s.lastDispatchedCommand=null;if(s.pending)finishTransport(s,s.pending,'cancelled');s.token++;s.ready=false;if(audioOperation?.target===s)finishAudio(audioOperation,'cancelled');s.frame=null;s.frameEvidence=null;s.frameStallEvents=[];s.frameProgressSample=null;s.frameSessionResult=null;s.lastTransportOutcome=null;s.lastAudioOutcome=null;s.audioMode=null;s.cancelSeek?.();renderAudio(s);renderTransport(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
-  function clear(i){const s=slots[i];closeOptions();destroy(s);if(isWorkspace){canvas.lanes[i]=null;canvas.laneRows=(canvas.laneRows||[]).map(row=>row.filter(n=>n!==i)).filter(row=>row.length);canvas.laneOrder=(canvas.laneOrder||[]).filter(n=>n!==i);syncCaptionLanes();saveCanvas();}s.id=null;s.videoTitle=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
+  function clear(i){const s=slots[i];groupPaused=groupPaused.filter(x=>x.id!==s.id||x.token!==s.token);closeOptions();destroy(s);if(isWorkspace){canvas.lanes[i]=null;canvas.laneRows=(canvas.laneRows||[]).map(row=>row.filter(n=>n!==i)).filter(row=>row.length);canvas.laneOrder=(canvas.laneOrder||[]).filter(n=>n!==i);syncCaptionLanes();saveCanvas();}s.id=null;s.videoTitle=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
   function clipDefaults(exclude=-1){
     const peers=slots.map((s,i)=>({s,i,p:canvas.tiles[i]})).filter(({s,i,p})=>i!==exclude&&s.id&&!p?.mini);
     const alphas=peers.map(({p})=>Number.isFinite(p?.alpha)?clamp(p.alpha,.05,1):1);
@@ -1946,6 +1945,7 @@
     const volume=Math.round(Number.isFinite(savedVolume)?savedVolume:(defaults.volume??100));
     canvas.tiles[i]={...(s.id?canvas.tiles[i]||{}:{}),alpha,mini:false};
     if(!s.id){
+      groupPaused=[];
       canvas.lanes[i]=null;
       canvas.laneRows=(canvas.laneRows||[]).map(row=>row.filter(n=>n!==i)).filter(row=>row.length);
       canvas.laneOrder=(canvas.laneOrder||[]).filter(n=>n!==i);
