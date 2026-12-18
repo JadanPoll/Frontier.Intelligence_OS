@@ -276,7 +276,7 @@
   let priorRuns=[],storageError=null,checkpointTimer=null,copying=false;
   try{const old=JSON.parse(sessionStorage.getItem(JOURNAL_KEY)||'null');if(old?.current?.runId)priorRuns=[old.current,...(Array.isArray(old.priorRuns)?old.priorRuns:[])].slice(0,LIMITS.priorRuns);}catch(e){storageError=String(e?.name||'read failed');}
   const journal={runId:RUN,version:VERSION,mode:isWorkspace?'workspace':'collector',startedAt:new Date().toISOString(),events:[],samples:[],counts:{},examples:{},droppedEvents:0,droppedSamples:0,lastSample:null};
-  let sequence=0,commandSequence=0,lastCommand=null,lastObservation=null,stallSlots=new Map(),lastCanvasGesture=null;
+  let sequence=0,commandSequence=0,lastCommand=null,lastObservation=null,lastCanvasGesture=null;
   const STALL_MS=12000,stallWatch=new Map();let recoveryRun=null;
   journal.stallIncidents=[];
   function checkpoint(){try{sessionStorage.setItem(JOURNAL_KEY,JSON.stringify({current:journal,priorRuns}));storageError=null;}catch(e){storageError=String(e?.name||'write failed');}}
@@ -943,7 +943,7 @@
   const clamp=(n,a,b)=>Math.max(a,Math.min(Math.max(a,b),n));
   const readJSON=(store,key,fallback)=>{try{return JSON.parse(store.getItem(key)||'null')??fallback;}catch{return fallback;}};
   const defaultCanvas=()=>({enabled:true,float:true,alpha:.35,text:null,tiles:streamIndices.map(()=>null),order:[...streamIndices,-1,...streamIndices.map(i=>LANE_BASE+i)],selected:-2,controls:'desktop',lanes:streamIndices.map(()=>null),laneOrder:[...streamIndices],preset:'custom',objectSchema:2});
-  const storedCanvas={...readJSON(localStorage,CANVAS_KEY,{}),...readJSON(sessionStorage,CANVAS_KEY,{})};
+  const storedCanvas={...readJSON(sessionStorage,CANVAS_KEY,{}),...readJSON(localStorage,CANVAS_KEY,{})};
   const migrateObject=i=>Number.isInteger(i)&&i>=4&&i<8?LANE_BASE+i-4:i;
   if(storedCanvas.objectSchema!==2){
     for(const p of [storedCanvas,storedCanvas.custom])if(p){if(Array.isArray(p.order))p.order=p.order.map(migrateObject);if(Number.isInteger(p.selected))p.selected=migrateObject(p.selected);}
@@ -1925,10 +1925,10 @@
     else if(source==='cleanup')groupPaused=[];
     if(audioOperation)finishAudio(audioOperation,'cancelled');setNativeSlot(-1);
     slots.forEach(s=>{s.cancelVolume?.();s.cancelSeek?.('pause all');});
-    slots.forEach(s=>{if(s.ready){if(s.pending)finishTransport(s,s.pending,'cancelled');s.groupPauseIssued=source==='user';call(s,'pauseVideo');}});
+    slots.forEach(s=>{if(s.ready){if(s.pending)finishTransport(s,s.pending,'cancelled'); s.groupPauseIssued=source==='user';if(s.groupPauseIssued){const token=s.token;setTimeout(()=>{if(s.token===token)s.groupPauseIssued=false;},2500);}call(s,'pauseVideo');}});
     renderGlobalTransport();
   }
-  function destroy(s){s.loopRequest=null;s.cancelVolume?.();if(nativeSlot===slots.indexOf(s))setNativeSlot(-1);rememberWatched(true);s.historyPlayed=false;s.historyPosition=undefined;clearFeedSlot(s);stopCaptions(s);s.cues=[];s.captionState=null;s.captionAttempts=[];s.captionLanguage=null;s.liveCue=null;s.liveHistory=[];s.volumePending=null;s.lastVolume=null;if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallSlots.delete(slots.indexOf(s)+1);stallWatch.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;s.lastDispatchedCommand=null;if(s.pending)finishTransport(s,s.pending,'cancelled');s.token++;s.ready=false;if(audioOperation?.target===s)finishAudio(audioOperation,'cancelled');s.frame=null;s.frameEvidence=null;s.frameStallEvents=[];s.frameProgressSample=null;s.frameSessionResult=null;s.lastTransportOutcome=null;s.lastAudioOutcome=null;s.audioMode=null;s.cancelSeek?.();renderAudio(s);renderTransport(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
+  function destroy(s){s.loopRequest=null;s.cancelVolume?.();if(nativeSlot===slots.indexOf(s))setNativeSlot(-1);rememberWatched(true);s.historyPlayed=false;s.historyPosition=undefined;clearFeedSlot(s);stopCaptions(s);s.cues=[];s.captionState=null;s.captionAttempts=[];s.captionLanguage=null;s.liveCue=null;s.liveHistory=[];s.volumePending=null;s.lastVolume=null;if(s.id)trace('slot.destroy',{slot:slots.indexOf(s)+1,id:s.id,token:s.token,ready:s.ready});stallWatch.delete(slots.indexOf(s)+1);s.lastReportedState=null;s.lastReadError=null;s.lastDispatchedCommand=null;if(s.pending)finishTransport(s,s.pending,'cancelled');s.token++;s.ready=false;if(audioOperation?.target===s)finishAudio(audioOperation,'cancelled');s.frame=null;s.frameEvidence=null;s.frameStallEvents=[];s.frameProgressSample=null;s.frameSessionResult=null;s.lastTransportOutcome=null;s.lastAudioOutcome=null;s.audioMode=null;s.cancelSeek?.();renderAudio(s);renderTransport(s);try{s.player?.destroy();}catch{}s.player=null;s.screen.replaceChildren();}
   function clear(i){const s=slots[i];groupPaused=groupPaused.filter(x=>x.id!==s.id||x.token!==s.token);closeOptions();destroy(s);if(isWorkspace){canvas.lanes[i]=null;canvas.laneRows=(canvas.laneRows||[]).map(row=>row.filter(n=>n!==i)).filter(row=>row.length);canvas.laneOrder=(canvas.laneOrder||[]).filter(n=>n!==i);syncCaptionLanes();saveCanvas();}s.id=null;s.videoTitle=null;s.input.value='';s.editor.hidden=true;s.options.hidden=true;renderAudio(s);if(expanded===i){expanded=-1;layout();}status(s,'Empty');persist();}
   function clipDefaults(exclude=-1){
     const peers=slots.map((s,i)=>({s,i,p:canvas.tiles[i]})).filter(({s,i,p})=>i!==exclude&&s.id&&!p?.mini);
