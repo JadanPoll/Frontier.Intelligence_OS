@@ -1913,7 +1913,7 @@
   }
   let groupRun=null,groupPaused=[];
   function renderGlobalTransport(){if(!isWorkspace)return;const b=$('pause');if(!b)return;const running=slots.some(s=>s.ready&&[1,3].includes(call(s,'getPlayerState'))),mode=running||groupRun?'pause':'play';if(b.dataset.mode!==mode){b.dataset.mode=mode;setIcon(b,mode);b.title=mode==='pause'?'Pause all videos':'Play all videos';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(mode==='pause'));}b.disabled=!slots.some(s=>s.ready);}
-  function toggleAll(){if(testActive)return;if(groupRun||slots.some(s=>s.ready&&[1,3].includes(call(s,'getPlayerState')))){pauseAll();return;}if(audioOperation||handoffOperation||slots.some(s=>s.pending||s.volumePending))return;
+  function toggleAll(){if(testActive)return;if(groupRun||slots.some(s=>s.ready&&[1,3].includes(call(s,'getPlayerState')))){pauseAll({source:'cleanup'});return;}if(audioOperation||handoffOperation||slots.some(s=>s.pending||s.volumePending))return;
     const ready=slots.filter(s=>s.ready&&s.id),previous=ready.filter(s=>groupPaused.some(x=>x.id===s.id&&x.token===s.token)),targets=previous.length?previous:ready;if(!targets.length)return;
     const run={targets:targets.map(s=>({s,token:s.token,id:s.id})),cancelled:false};groupRun=run;const preferred=targets.find(s=>call(s,'isMuted')===false&&videoPreference(s.id).muted!==true)||targets.find(s=>videoPreference(s.id).muted!==true);renderGlobalTransport();
     const advance=()=>{if(groupRun!==run)return;const next=run.targets.shift();if(!next){groupRun=null;groupPaused=[];refreshControls();return;}const {s,token,id}=next;if(!s.ready||s.token!==token||s.id!==id){advance();return;}const want=videoPreference(id).muted!==true&&(!singleAudio||s===preferred);if(!want&&call(s,'isMuted')!==true){call(s,'mute');waitObserved(()=>groupRun!==run||call(s,'isMuted')===true,ok=>{if(groupRun!==run)return;if(ok)start();else{groupRun=null;refreshControls();note('Play all stopped: mute not confirmed');}});return;}start();function start(){if(groupRun!==run)return;playFromUI(s,want);const op=s.pending;if(!op){advance();return;}waitObserved(()=>groupRun!==run||s.pending!==op,ok=>{if(groupRun!==run)return;if(!ok||s.lastTransportOutcome?.outcome!=='confirmed'){groupRun=null;refreshControls();note('Play all stopped: playback not confirmed');return;}advance();},11000);}};advance();}
@@ -2109,7 +2109,7 @@
       function rowFor(rows,s){return rows.find(x=>x.slot===slot(s));}
       function expected(row,want){return row?.state===1&&row.muted===want&&row.volume===30&&row.speed===1&&Number.isFinite(row.time);}
       async function prepare(c,method,want){
-        pauseAll();
+        pauseAll({source:'cleanup'});
         if(!await until(()=>selected.every(s=>![1,3].includes(state(s))),3000))return 'Pause not confirmed';
         selected.forEach(s=>call(s,'mute'));
         if(!await until(()=>selected.every(s=>muted(s)===true),2500))return 'Mute reset not confirmed';
@@ -2166,7 +2166,7 @@
       }finally{
         // Cleanup does not use cancellation-sensitive until(). Verify the cue
         // restoration before the outer suite restores original mute states.
-        pauseAll();const restore=[];
+        pauseAll({source:'cleanup'});const restore=[];
         for(const {s,old,startupMuted} of originals){
           if(!changed.has(s)||!s.ready||!old||s.id!==old.id||s.token!==old.token)continue;
           call(s,'mute');call(s,'setLoop',false);call(s,'cueVideoById',{videoId:old.id,startSeconds:Math.max(0,old.time||0)});
