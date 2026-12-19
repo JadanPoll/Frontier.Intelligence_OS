@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.0
+// @version      0.1.1
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -12,7 +12,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.0', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.1', KEY='patent-pocket-v1', ORIGIN=location.origin;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const val=n=>n ? (n.getAttribute('content') || n.textContent || '').trim() : '';
 const uniq=a=>[...new Set(a.filter(Boolean))];
@@ -23,7 +23,7 @@ const verifiedUrl=(s)=>{if(!s)return "";try{const u=new URL(s,ORIGIN);return /^h
 const link=(txt,url)=>{const a=el('a','pp-link',txt);const u=url&&verifiedUrl(url);if(u){a.href=u;a.target='_blank';a.rel='noopener noreferrer'}return a;};
 function patent(s){try{const u=new URL(s,ORIGIN);if(u.origin!==ORIGIN)return null;const m=u.pathname.match(/^\/(?:patent\/)([A-Z]{2}[A-Z0-9]+)(?:\/([a-zA-Z-]+))?\/?$/i);if(!m)return null;return {id:m[1].toUpperCase(),path:'/patent/'+m[1].toUpperCase()+'/'+(m[2]||'en')};}catch{return null}}
 function fromResult(s){return patent(s?.startsWith('patent/')?'/'+s:s)}
-let state={mode:'gallery',hideDownload:true,hideChart:true,saved:{},compare:[]};
+let state={lexicalDensity:3000,mode:'gallery',hideDownload:true,hideChart:true,saved:{},compare:[]};
 let status='', statusError=false, toolbar, table, section, fingerprint='', rows=[], filter='', sort={key:'',dir:1}, overlay=null, viewToken=0;
 const cache=new Map(), pending=new Map();
 function loadState(raw){try{const d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&typeof d==='object')return {...state,...d,saved:d.saved||{},compare:Array.isArray(d.compare)?d.compare.slice(0,4):[]}}catch{}return state}
@@ -44,7 +44,54 @@ function actions(r,read=true){const bar=el('div','pp-actions');if(read)add(bar,b
 function copy(text){if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(text).then(()=>setStatus('Copied')).catch(()=>copyFallback(text));return copyFallback(text)}
 function copyFallback(text){const t=el('textarea');t.value=text;document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw Error('Clipboard unavailable');setStatus('Copied')}finally{t.remove()}}
 function exportSaved(){const data=Object.values(state.saved).map(r=>({...r,url:ORIGIN+r.path}));const blob=new Blob([JSON.stringify({version:VERSION,patents:data},null,2)],{type:'application/json'});const a=el('a');a.href=URL.createObjectURL(blob);a.download='patent-pocket-saved.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);setStatus('Exported '+data.length+' saved patents')}
+const LEX_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Lexical/english.frequency.json';
+const LEX_KEY='patent-pocket-lexical-v1';
+let lexicalRanks=null, lexicalPending=null;
+function acceptLexicon(data){
+ if(data?.schema!=='lexical.frequency.v1'||!Array.isArray(data.words)||data.words.length<10000)throw Error('Invalid lexical dataset');
+ lexicalRanks=new Map(data.words.map((w,i)=>[w,i+1]));
+}
+async function loadLexicon(){
+ if(lexicalRanks)return;
+ if(lexicalPending)return lexicalPending;
+ lexicalPending=(async()=>{
+  try{const cached=typeof GM_getValue==='function'?GM_getValue(LEX_KEY,''):'';if(cached){acceptLexicon(JSON.parse(cached));return}}catch{}
+  const response=await fetch(LEX_URL,{credentials:'omit'});
+  if(!response.ok)throw Error('Lexical data HTTP '+response.status);
+  const data=await response.json();acceptLexicon(data);
+  try{if(typeof GM_setValue==='function')GM_setValue(LEX_KEY,JSON.stringify(data))}catch{}
+ })();
+ try{await lexicalPending}finally{lexicalPending=null}
+}
+function accentProse(root){
+ for(const span of root.querySelectorAll('.pp-lex-word'))span.replaceWith(document.createTextNode(span.textContent));
+ root.normalize();
+ if(!lexicalRanks||!state.lexicalDensity)return;
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];
+ while(walker.nextNode()){const n=walker.currentNode;if(!n.parentElement?.closest('a,button,code,pre,sup,sub,h1,h2,h3,h4,h5,h6'))nodes.push(n)}
+ for(const n of nodes){
+  const text=n.nodeValue,frag=document.createDocumentFragment();let end=0,changed=false;
+  for(const m of text.matchAll(/\p{L}+(?:['’]\p{L}+)*/gu)){
+   const rank=lexicalRanks.get(m[0].normalize('NFKC').toLowerCase().replace(/’/g,"'"))??Infinity;
+   if(rank<=state.lexicalDensity)continue;
+   frag.append(document.createTextNode(text.slice(end,m.index)),el('span','pp-lex-word',m[0]));end=m.index+m[0].length;changed=true;
+  }
+  if(changed){frag.append(document.createTextNode(text.slice(end)));n.replaceWith(frag)}
+ }
+}
+function refreshLexical(){if(overlay)for(const root of $$('.pp-prose,.pp-lex-excerpt',overlay))accentProse(root)}
+function lexicalControl(){
+ const select=el('select','pp-input');select.title='Accent uncommon words';select.setAttribute('aria-label','Word accent density');
+ for(const [v,label] of [[0,'Words: off'],[10000,'Words: sparse'],[3000,'Words: balanced'],[1000,'Words: dense']]){const o=el('option','',label);o.value=String(v);select.append(o)}
+ select.value=String(state.lexicalDensity);
+ const msg=el('span','pp-muted');const wrap=el('span','pp-row');add(wrap,select,msg);
+ async function apply(){refreshLexical();if(!state.lexicalDensity){msg.textContent='';return}if(lexicalRanks){msg.textContent='';return}msg.textContent='Loading words…';try{await loadLexicon();msg.textContent='';refreshLexical()}catch(e){msg.textContent='Words unavailable';msg.title=e.message;console.warn('[Patent Pocket lexical]',e)}}
+ select.onchange=()=>{state.lexicalDensity=Number(select.value);persist();apply()};
+ apply();return wrap;
+}
 const CSS=`
+.pp-lex-word{color:#8250b5}
+
 .pp-ui,.pp-overlay,.pp-actions{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#26333c;box-sizing:border-box}
 .pp-ui *,.pp-overlay *,.pp-actions *{box-sizing:border-box}.pp-ui [hidden],.pp-overlay [hidden]{display:none!important}
 .pp-btn{appearance:none;border:1px solid #cbd4d9;background:#fff;color:#26333c;border-radius:5px;padding:5px 9px;font:inherit;cursor:pointer;white-space:nowrap;min-height:30px;touch-action:manipulation}
@@ -158,13 +205,13 @@ function safeProse(node,r,onFigure){const frag=document.createDocumentFragment()
  for(const c of n.childNodes){const q=clone(c);if(q)next.append(q)}return next}
  for(const c of node.childNodes){const q=clone(c);if(q)frag.append(q)}return frag}
 function heading(p,t){p.append(el('h3','',t))}
-function summary(p,r){if(r.infoWarning)p.append(el('p','pp-error',r.infoWarning));if(r.abstract){heading(p,'Abstract');const prose=el('div','pp-prose');prose.append(safeProse(r.abstract,r));p.append(prose)}
+function summary(p,r){if(r.infoWarning)p.append(el('p','pp-error',r.infoWarning));if(r.abstract){heading(p,'Abstract');const prose=el('div','pp-prose');prose.append(safeProse(r.abstract,r));accentProse(prose);p.append(prose)}
  const dl=el('dl','pp-fields');for(const [k,v] of Object.entries(r.fields))add(dl,el('dt','',k),el('dd','',v));p.append(dl);if(r.events.length){heading(p,'Timeline');for(const e of r.events)add(p,el('div','pp-entry',e.date+'  '+e.title))}if(r.landscapes.length){heading(p,'Landscapes');p.append(el('p','',r.landscapes.join(' · ')))}}
-function renderProse(p,r,key,onFigure){const n=r[key];if(!n)return empty(p);const wrap=el('div','pp-prose');if(key==='description'){const hs=$$('heading',n);if(hs.length){const jump=el('select','pp-input');jump.setAttribute('aria-label','Jump to description section');const o=el('option','','Jump to section…');o.value='';jump.append(o);hs.forEach((h,i)=>{const x=el('option','',val(h));x.value=String(i);jump.append(x)});jump.onchange=()=>{if(jump.value!=='')$$('h3',wrap)[Number(jump.value)]?.scrollIntoView({block:'start'})};p.append(jump)}}wrap.append(safeProse(n,r,onFigure));p.append(wrap)}
+function renderProse(p,r,key,onFigure){const n=r[key];if(!n)return empty(p);const wrap=el('div','pp-prose');if(key==='description'){const hs=$$('heading',n);if(hs.length){const jump=el('select','pp-input');jump.setAttribute('aria-label','Jump to description section');const o=el('option','','Jump to section…');o.value='';jump.append(o);hs.forEach((h,i)=>{const x=el('option','',val(h));x.value=String(i);jump.append(x)});jump.onchange=()=>{if(jump.value!=='')$$('h3',wrap)[Number(jump.value)]?.scrollIntoView({block:'start'})};p.append(jump)}}wrap.append(safeProse(n,r,onFigure));accentProse(wrap);p.append(wrap)}
 function renderFigures(p,r,chosen,call){
  if(!r.images.length)return empty(p,'No drawings returned.');const grid=el('div','pp-figure-grid'),detail=el('div');p.append(grid,detail);
  function choose(im,sourceCall){detail.replaceChildren();for(const b of grid.children)b.classList.toggle('pp-on',b.dataset.i===String(im.i));const img=el('img','pp-big-image');img.alt='Patent drawing '+(im.i+1);img.src=verifiedUrl(im.full||im.thumb);img.onerror=()=>{if(im.thumb&&img.src!==verifiedUrl(im.thumb))img.src=verifiedUrl(im.thumb)};add(detail,link('Open original drawing',im.full||im.thumb),img);const matching=[];for(const root of [r.description,r.claims])if(root)for(const n of $$('figure-callout',root)){if(matchingImages(r,n).some(x=>x.i===im.i))matching.push(n)}
- const bar=el('div','pp-row');const uniqueCalls=im.calls.filter((c,i,a)=>a.findIndex(x=>x.id===c.id&&x.label===c.label)===i);let chosenId=sourceCall?.getAttribute('id')||'';const excerpts=el('div');function show(id){chosenId=id;excerpts.replaceChildren();for(const b of bar.children)b.classList.toggle('pp-on',b.dataset.call===id);const found=matching.filter(n=>!id||n.getAttribute('id')===id);const paras=uniq(found.map(n=>n.closest('div.description-paragraph, div.claim, p')||n.parentElement));heading(excerpts,'Linked source passages'+(paras.length?' ('+paras.length+')':''));if(!paras.length)empty(excerpts,'No explicit figure-callout linkage in source text.');let shown=0;const appendMore=()=>{for(const n of paras.slice(shown,shown+20)){const x=el('div','pp-entry');x.append(safeProse(n,r));excerpts.insertBefore(x,more)}shown+=20;more.hidden=shown>=paras.length};const more=button('Show more passages',appendMore);excerpts.append(more);appendMore()}
+ const bar=el('div','pp-row');const uniqueCalls=im.calls.filter((c,i,a)=>a.findIndex(x=>x.id===c.id&&x.label===c.label)===i);let chosenId=sourceCall?.getAttribute('id')||'';const excerpts=el('div');function show(id){chosenId=id;excerpts.replaceChildren();for(const b of bar.children)b.classList.toggle('pp-on',b.dataset.call===id);const found=matching.filter(n=>!id||n.getAttribute('id')===id);const paras=uniq(found.map(n=>n.closest('div.description-paragraph, div.claim, p')||n.parentElement));heading(excerpts,'Linked source passages'+(paras.length?' ('+paras.length+')':''));if(!paras.length)empty(excerpts,'No explicit figure-callout linkage in source text.');let shown=0;const appendMore=()=>{for(const n of paras.slice(shown,shown+20)){const x=el('div','pp-entry pp-lex-excerpt');x.append(safeProse(n,r));accentProse(x);excerpts.insertBefore(x,more)}shown+=20;more.hidden=shown>=paras.length};const more=button('Show more passages',appendMore);excerpts.append(more);appendMore()}
  const all=button('All labels',()=>show(''));all.dataset.call='';bar.append(all);for(const c of uniqueCalls){const b=button([c.id,c.label].filter(Boolean).join(' · ')||'Label',()=>show(c.id));b.dataset.call=c.id;bar.append(b)}add(detail,bar,excerpts);show(chosenId)}
  for(const im of r.images){const b=button('',()=>choose(im),'Drawing '+(im.i+1));b.dataset.i=String(im.i);const x=el('img');x.alt='';x.loading='lazy';x.src=verifiedUrl(im.thumb||im.full);add(b,x,el('span','','Drawing '+(im.i+1)));grid.append(b)}choose(chosen||r.images[0],call);
 }
@@ -174,12 +221,12 @@ function relations(p,r,open){const groups=Object.entries(r.relations);if(!groups
  function draw(){list.replaceChildren();const q=input.value.toLowerCase();for(const [name,data] of groups){const visible=data.filter(x=>[x.id,x.title,x.assignee,x.date].join(' ').toLowerCase().includes(q));if(!visible.length)continue;const box=el('details','pp-entry');box.open=!!q||name==='Cited patents';box.append(el('summary','',name+' ('+visible.length+')'));const content=el('div','pp-list');let offset=0;const more=button('Show 40 more',()=>page());function page(){for(const item of visible.slice(offset,offset+40)){const row=el('div','pp-entry');add(row,button(item.id,()=>open(item),'Read related patent '+item.id),document.createTextNode(' '+item.title),el('div','pp-muted',[item.date,item.assignee].filter(Boolean).join(' · ')),link('Original',item.path));content.insertBefore(row,more)}offset+=40;more.hidden=offset>=visible.length}content.append(more);box.append(content);box.addEventListener('toggle',()=>{if(box.open&&!offset)page()});if(box.open)page();list.append(box)}}input.oninput=draw;draw()}
 function panels(r){return ['Summary','Description','Claims','Figures ('+r.images.length+')','Classification','Relationships','Definitions']}
 function renderPanel(p,r,key,figure,related,chosen,call){if(key==='Summary')summary(p,r);else if(key==='Description'||key==='Claims')renderProse(p,r,key.toLowerCase(),figure);else if(key.startsWith('Figures'))renderFigures(p,r,chosen,call);else if(key==='Classification')renderClass(p,r);else if(key==='Relationships')relations(p,r,related);else if(key==='Definitions'){if(!r.definitions.length)empty(p);for(const d of r.definitions){const x=el('div','pp-entry');add(x,el('strong','',d.subject),el('div','',d.definition));p.append(x)}}}
-async function openReader(record,history=[]){const ui=dialog(record.title||record.id);add(ui.tools,link('Original',record.path),actions(record,false));ui.tabs.hidden=true;ui.body.append(el('p','pp-muted','Loading '+record.id+'…'));refreshControls();try{const r=await fetchRecord(record);if(ui.token!==viewToken)return;ui.h.textContent=r.title+' · '+r.id;ui.tools.replaceChildren();if(history.length)ui.tools.append(button('← Back',()=>openReader(history.at(-1),history.slice(0,-1))));add(ui.tools,link('Original',r.path),r.pdf?link('PDF',r.pdf):null,actions(r,false));ui.tabs.hidden=false;const all=panels(r);let chosen=null,call=null;const draw=k=>renderPanel(ui.body,r,k,(im,n)=>{chosen=im;call=n;tabset(ui,all,all[3],draw)},item=>openReader(item,[...history,record]),chosen,call);tabset(ui,all,'Summary',draw);refreshControls()}catch(e){if(ui.token!==viewToken)return;ui.body.replaceChildren(el('p','pp-error',e.message),button('Retry',()=>openReader(record,history)),link(' Open original',record.path));report(e)}}
+async function openReader(record,history=[]){const ui=dialog(record.title||record.id);add(ui.tools,link('Original',record.path),actions(record,false));ui.tabs.hidden=true;ui.body.append(el('p','pp-muted','Loading '+record.id+'…'));refreshControls();try{const r=await fetchRecord(record);if(ui.token!==viewToken)return;ui.h.textContent=r.title+' · '+r.id;ui.tools.replaceChildren();if(history.length)ui.tools.append(button('← Back',()=>openReader(history.at(-1),history.slice(0,-1))));add(ui.tools,link('Original',r.path),r.pdf?link('PDF',r.pdf):null,actions(r,false),lexicalControl());ui.tabs.hidden=false;const all=panels(r);let chosen=null,call=null;const draw=k=>renderPanel(ui.body,r,k,(im,n)=>{chosen=im;call=n;tabset(ui,all,all[3],draw)},item=>openReader(item,[...history,record]),chosen,call);tabset(ui,all,'Summary',draw);refreshControls()}catch(e){if(ui.token!==viewToken)return;ui.body.replaceChildren(el('p','pp-error',e.message),button('Retry',()=>openReader(record,history)),link(' Open original',record.path));report(e)}}
 function openNotes(r,back){const ui=dialog('Notes · '+(r.title||r.id));add(ui.tools,link('Original',r.path),button('Read',()=>openReader(r)),back?button('Back',back):null);ui.tabs.hidden=true;let editing=null;const list=el('div','pp-list'),title=el('input','pp-input pp-note-title'),body=el('textarea','pp-input pp-note');title.placeholder='Note title';body.placeholder='Write a note…';const save=button('Add note',()=>{const t=title.value.trim(),b=body.value.trim();if(!t||!b){msg.textContent='Enter a title and note.';return}updateEntry(r,x=>{const note={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:t,text:b,updated:new Date().toISOString()};const i=x.notes.findIndex(n=>n.id===editing);if(i>=0)x.notes[i]=note;else x.notes.push(note)});reset();draw()});const msg=el('span','pp-status');const reset=()=>{editing=null;title.value='';body.value='';save.textContent='Add note';msg.textContent=''};function draw(){list.replaceChildren();const notes=entry(r).notes;if(!notes.length)empty(list,'No notes yet.');for(const n of notes){const x=el('div','pp-entry');const p=el('p','',n.text);p.style.whiteSpace='pre-wrap';add(x,el('h4','',n.title),p,button('Edit',()=>{editing=n.id;title.value=n.title;body.value=n.text;save.textContent='Save changes';title.focus()}),button('Delete',()=>{if(confirm('Delete note "'+n.title+'"?')){updateEntry(r,x=>x.notes=x.notes.filter(y=>y.id!==n.id));if(editing===n.id)reset();draw()}}),button('Copy',()=>copy(n.title+'\n'+n.text+'\n'+ORIGIN+r.path)));list.append(x)}}add(ui.body,list,headingNode('New / edit note'),title,body,el('div','pp-row'));add(ui.body.lastChild,save,button('Clear',reset),msg);draw()}
 function headingNode(s){return el('h3','',s)}
 function openSaved(){const ui=dialog('Saved patents');ui.tabs.hidden=true;add(ui.tools,button('Export JSON',exportSaved),button('Copy notes',()=>copy(Object.values(state.saved).map(r=>r.title+'\n'+ORIGIN+r.path+'\n'+r.notes.map(n=>'## '+n.title+'\n'+n.text).join('\n\n')).join('\n\n'))));const input=el('input','pp-input');input.placeholder='Filter saved titles and notes';const list=el('div','pp-list');add(ui.body,input,list);function draw(){list.replaceChildren();const q=input.value.toLowerCase();const data=Object.values(state.saved).filter(r=>[r.title,r.id,...r.notes.flatMap(n=>[n.title,n.text])].join(' ').toLowerCase().includes(q));if(!data.length)empty(list,'No matching saved patents.');for(const r of data){const item=el('div','pp-entry');add(item,link(r.title,r.path),el('div','pp-muted',r.id+' · '+r.notes.length+' notes'),actions(r));for(const n of r.notes)item.append(button(n.title,()=>openNotes(r,openSaved),'Open notes: '+n.title));list.append(item)}refreshControls()}input.oninput=draw;draw()}
 async function openCompare(){const selectedRecords=[...state.compare],ui=dialog('Compare patents',true);add(ui.tools,button('Clear selection',()=>{state.compare=[];persist();refreshControls();openCompare()}));if(selectedRecords.length<2){ui.tabs.hidden=true;empty(ui.body,'Select 2–4 patents using ⊞ on any result, reader or saved patent.');for(const r of selectedRecords)add(ui.body,el('div','pp-entry',r.title),button('Remove '+r.id,()=>{toggleCompare(r);openCompare()}));return}
- const views=['Summary','Description','Claims','Figures','Classification','Relationships'];let results=selectedRecords.map(r=>({record:r,loading:true})),active='Summary';function draw(){const columns=el('div','pp-compare');for(const x of results){const col=el('div','pp-column'),head=el('div','pp-head'),content=el('div','pp-content');add(head,el('h3','',x.data?.title||x.record.title),link(x.record.id,x.record.path),button('×',()=>{toggleCompare(x.record);openCompare()},'Remove from comparison'));add(col,head,content);if(x.loading)empty(content,'Loading…');else if(x.error)add(content,el('p','pp-error',x.error),button('Retry',()=>load(x)));else renderPanel(content,x.data,active,im=>{content.replaceChildren();renderFigures(content,x.data,im)},r=>openReader(r));columns.append(col)}ui.body.replaceChildren(columns);ui.body.style.padding='8px';ui.body.style.overflow='hidden'}function select(k){active=k;draw()}tabset(ui,views,active,select);async function load(x){x.loading=true;x.error='';draw();try{x.data=await fetchRecord(x.record)}catch(e){x.error=e.message}finally{x.loading=false;if(ui.token===viewToken)draw()}}for(const x of results)load(x)}
+ ui.tools.append(lexicalControl());const views=['Summary','Description','Claims','Figures','Classification','Relationships'];let results=selectedRecords.map(r=>({record:r,loading:true})),active='Summary';function draw(){const columns=el('div','pp-compare');for(const x of results){const col=el('div','pp-column'),head=el('div','pp-head'),content=el('div','pp-content');add(head,el('h3','',x.data?.title||x.record.title),link(x.record.id,x.record.path),button('×',()=>{toggleCompare(x.record);openCompare()},'Remove from comparison'));add(col,head,content);if(x.loading)empty(content,'Loading…');else if(x.error)add(content,el('p','pp-error',x.error),button('Retry',()=>load(x)));else renderPanel(content,x.data,active,im=>{content.replaceChildren();renderFigures(content,x.data,im)},r=>openReader(r));columns.append(col)}ui.body.replaceChildren(columns);ui.body.style.padding='8px';ui.body.style.overflow='hidden'}function select(k){active=k;draw()}tabset(ui,views,active,select);async function load(x){x.loading=true;x.error='';draw();try{x.data=await fetchRecord(x.record)}catch(e){x.error=e.message}finally{x.loading=false;if(ui.token===viewToken)draw()}}for(const x of results)load(x)}
 function openSettings(){const ui=dialog('Patent Pocket · v'+VERSION);ui.tabs.hidden=true;for(const [key,label] of [['hideChart','Hide native summary chart'],['hideDownload','Hide native export control']]){const line=el('label','pp-row'),c=el('input');c.type='checkbox';c.checked=state[key];c.onchange=()=>{state[key]=c.checked;persist();sync()};add(line,c,document.createTextNode(label));ui.body.append(line)}add(ui.body,headingNode('Diagnostics'),el('p','pp-muted',status||'No reported errors.'),button('Copy diagnostics',()=>copy(JSON.stringify({version:VERSION,mode:state.mode,route:location.pathname,loaded:rows.length,cached:cache.size,pending:pending.size,status},null,2))),headingNode('Data'),button('Export saved patents & notes',exportSaved))}
 let debounce;const isOwn=n=>n.nodeType===1&&!!n.closest?.('.pp-ui,.pp-overlay,.pp-actions');
 const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target)||([...m.addedNodes,...m.removedNodes].length&&[...m.addedNodes,...m.removedNodes].every(isOwn))))return;clearTimeout(debounce);debounce=setTimeout(sync,120)});
