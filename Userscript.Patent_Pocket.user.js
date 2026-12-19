@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.6
+// @version      0.1.7
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -77,7 +77,7 @@ function accentProse(root,allowLinks=false,enabled=true){
  while(walker.nextNode()){const n=walker.currentNode;if(!n.parentElement?.closest(allowLinks?'button,code,pre,sup,sub':'a,button,code,pre,sup,sub,h1,h2,h3,h4,h5,h6'))nodes.push(n)}
  for(const n of nodes){
   const text=n.nodeValue,frag=document.createDocumentFragment();let end=0,changed=false;
-  for(const m of text.matchAll(/\p{L}+(?:['’]\p{L}+)*/gu)){
+  for(const m of text.matchAll(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu)){
    const rank=lexicalRanks.get(m[0].normalize('NFKC').toLowerCase().replace(/’/g,"'"))??Infinity;
    if(rank<=state.lexicalDensity)continue;
    frag.append(document.createTextNode(text.slice(end,m.index)),el('span','pp-lex-word',m[0]));end=m.index+m[0].length;changed=true;
