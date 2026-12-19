@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.1
+// @version      0.1.2
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -12,7 +12,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.1', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.2', KEY='patent-pocket-v1', ORIGIN=location.origin;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const val=n=>n ? (n.getAttribute('content') || n.textContent || '').trim() : '';
 const uniq=a=>[...new Set(a.filter(Boolean))];
@@ -23,7 +23,7 @@ const verifiedUrl=(s)=>{if(!s)return "";try{const u=new URL(s,ORIGIN);return /^h
 const link=(txt,url)=>{const a=el('a','pp-link',txt);const u=url&&verifiedUrl(url);if(u){a.href=u;a.target='_blank';a.rel='noopener noreferrer'}return a;};
 function patent(s){try{const u=new URL(s,ORIGIN);if(u.origin!==ORIGIN)return null;const m=u.pathname.match(/^\/(?:patent\/)([A-Z]{2}[A-Z0-9]+)(?:\/([a-zA-Z-]+))?\/?$/i);if(!m)return null;return {id:m[1].toUpperCase(),path:'/patent/'+m[1].toUpperCase()+'/'+(m[2]||'en')};}catch{return null}}
 function fromResult(s){return patent(s?.startsWith('patent/')?'/'+s:s)}
-let state={lexicalDensity:3000,mode:'gallery',hideDownload:true,hideChart:true,saved:{},compare:[]};
+let state={lexicalDensity:10000,mode:'gallery',hideDownload:true,hideChart:true,saved:{},compare:[]};
 let status='', statusError=false, toolbar, table, section, fingerprint='', rows=[], filter='', sort={key:'',dir:1}, overlay=null, viewToken=0;
 const cache=new Map(), pending=new Map();
 function loadState(raw){try{const d=typeof raw==='string'?JSON.parse(raw):raw;if(d&&typeof d==='object')return {...state,...d,saved:d.saved||{},compare:Array.isArray(d.compare)?d.compare.slice(0,4):[]}}catch{}return state}
@@ -63,12 +63,16 @@ async function loadLexicon(){
  })();
  try{await lexicalPending}finally{lexicalPending=null}
 }
-function accentProse(root){
+const lexicalSeen=new WeakMap();
+function accentProse(root,allowLinks=false,enabled=true){
+ const stamp=String(enabled&&lexicalRanks?state.lexicalDensity:0);
+ if(root.dataset.ppLexStamp===stamp&&lexicalSeen.get(root)===root.textContent)return;
+ root.dataset.ppLexStamp=stamp;lexicalSeen.set(root,root.textContent);
  for(const span of root.querySelectorAll('.pp-lex-word'))span.replaceWith(document.createTextNode(span.textContent));
  root.normalize();
- if(!lexicalRanks||!state.lexicalDensity)return;
+ if(!enabled||!lexicalRanks||!state.lexicalDensity)return;
  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];
- while(walker.nextNode()){const n=walker.currentNode;if(!n.parentElement?.closest('a,button,code,pre,sup,sub,h1,h2,h3,h4,h5,h6'))nodes.push(n)}
+ while(walker.nextNode()){const n=walker.currentNode;if(!n.parentElement?.closest(allowLinks?'button,code,pre,sup,sub':'a,button,code,pre,sup,sub,h1,h2,h3,h4,h5,h6'))nodes.push(n)}
  for(const n of nodes){
   const text=n.nodeValue,frag=document.createDocumentFragment();let end=0,changed=false;
   for(const m of text.matchAll(/\p{L}+(?:['’]\p{L}+)*/gu)){
@@ -79,9 +83,15 @@ function accentProse(root){
   if(changed){frag.append(document.createTextNode(text.slice(end)));n.replaceWith(frag)}
  }
 }
-function refreshLexical(){if(overlay)for(const root of $$('.pp-prose,.pp-lex-excerpt',overlay))accentProse(root)}
+function refreshLexical(){
+ for(const select of $$('[data-pp-lex-select]'))select.value=String(state.lexicalDensity);
+ if(overlay)for(const root of $$('.pp-prose,.pp-lex-excerpt',overlay))accentProse(root);
+ for(const root of $$('.pp-lex-text'))accentProse(root,true);
+ for(const card of $$('search-result-item'))for(const root of $$('h3,div.flex > raw-html',card))accentProse(root,true,state.mode==='gallery');
+}
+function lexicalText(node){node.classList.add('pp-lex-text');accentProse(node,true);return node}
 function lexicalControl(){
- const select=el('select','pp-input');select.title='Accent uncommon words';select.setAttribute('aria-label','Word accent density');
+ const select=el('select','pp-input');select.dataset.ppLexSelect='1';select.title='Accent uncommon words';select.setAttribute('aria-label','Word accent density');
  for(const [v,label] of [[0,'Words: off'],[10000,'Words: sparse'],[3000,'Words: balanced'],[1000,'Words: dense']]){const o=el('option','',label);o.value=String(v);select.append(o)}
  select.value=String(state.lexicalDensity);
  const msg=el('span','pp-muted');const wrap=el('span','pp-row');add(wrap,select,msg);
@@ -146,9 +156,9 @@ function sortedRows(){let data=rows.filter(r=>!filter||[r.id,r.title,r.inventor,
 function renderTable(){if(!table)return;table.replaceChildren();table.hidden=state.mode!=='table';table.style.display=state.mode==='table'?'block':'none';if(state.mode!=='table')return;
  const t=el('table','pp-grid'),cg=el('colgroup');for(const w of ['36%','18%','16%','30%']){const c=el('col');c.style.width=w;cg.append(c)}t.append(cg);
  const head=el('thead'),tr=el('tr');for(const [label,key] of [['Patent','title'],['Inventor / assignee','assignee'],['Dates','published'],['Snippet','snippet']]){const th=el('th');add(th,button(label+(sort.key===key?(sort.dir===1?' ↑':' ↓'):''),()=>{sort={key,dir:sort.key===key?-sort.dir:1};renderTable()}));tr.append(th)}head.append(tr);t.append(head);
- const body=el('tbody');for(const r of sortedRows()){const row=el('tr'),a=el('td'),b=el('td'),c=el('td'),d=el('td');if(r.thumb&&verifiedUrl(r.thumb)){const im=el('img');im.src=verifiedUrl(r.thumb);im.loading='lazy';im.alt='';a.append(im)}add(a,link(r.title,r.path),el('div','pp-muted',r.id),actions(r));add(b,el('div','',r.inventor||'—'),el('div','pp-muted',r.assignee||'—'));add(c,el('div','',r.published||'—'),el('div','pp-muted',r.priority?'Priority '+r.priority:''),el('div','pp-muted',r.filed?'Filed '+r.filed:''));add(d,el('div','pp-clamp',r.snippet||'—'));if(r.snippet)d.title=r.snippet;add(row,a,b,c,d);body.append(row)}t.append(body);table.append(t);if(!body.children.length)table.append(el('p','pp-muted','No matching loaded patents.'));refreshControls();
+ const body=el('tbody');for(const r of sortedRows()){const row=el('tr'),a=el('td'),b=el('td'),c=el('td'),d=el('td');if(r.thumb&&verifiedUrl(r.thumb)){const im=el('img');im.src=verifiedUrl(r.thumb);im.loading='lazy';im.alt='';a.append(im)}add(a,lexicalText(link(r.title,r.path)),el('div','pp-muted',r.id),actions(r));add(b,el('div','',r.inventor||'—'),el('div','pp-muted',r.assignee||'—'));add(c,el('div','',r.published||'—'),el('div','pp-muted',r.priority?'Priority '+r.priority:''),el('div','pp-muted',r.filed?'Filed '+r.filed:''));add(d,lexicalText(el('div','pp-clamp',r.snippet||'—')));if(r.snippet)d.title=r.snippet;add(row,a,b,c,d);body.append(row)}t.append(body);table.append(t);if(!body.children.length)table.append(el('p','pp-muted','No matching loaded patents.'));refreshControls();
 }
-function createToolbar(){toolbar=el('div','pp-ui pp-toolbar');toolbar.id='pp-toolbar';add(toolbar,el('strong','','Patent Pocket'),...['gallery','table','original'].map(m=>{const b=button(m==='table'?'Database':m[0].toUpperCase()+m.slice(1),()=>setMode(m));b.dataset.mode=m;return b}),action({id:''},'saved-count',openSaved,'Saved patents and notes'),action({id:''},'compare-count',openCompare,'Compare selected patents'));const input=el('input','pp-input');input.placeholder='Filter loaded patents';input.value=filter;input.oninput=()=>{filter=input.value;renderTable()};input.id='pp-local-filter';add(toolbar,input,button('Copy rows',()=>copy([['Patent','Title','Inventor','Assignee','Priority','Filed','Published','Snippet'].join('\t'),...sortedRows().map(r=>[r.id,r.title,r.inventor,r.assignee,r.priority,r.filed,r.published,r.snippet].map(x=>String(x||'').replace(/[\t\r\n]+/g,' ')).join('\t'))].join('\n'))),button('⋯',openSettings,'Settings and diagnostics'),el('span','pp-muted',''),el('span','pp-status',status));return toolbar}
+function createToolbar(){toolbar=el('div','pp-ui pp-toolbar');toolbar.id='pp-toolbar';add(toolbar,el('strong','','Patent Pocket'),...['gallery','table','original'].map(m=>{const b=button(m==='table'?'Database':m[0].toUpperCase()+m.slice(1),()=>setMode(m));b.dataset.mode=m;return b}),action({id:''},'saved-count',openSaved,'Saved patents and notes'),action({id:''},'compare-count',openCompare,'Compare selected patents'));const input=el('input','pp-input');input.placeholder='Filter loaded patents';input.value=filter;input.oninput=()=>{filter=input.value;renderTable()};input.id='pp-local-filter';add(toolbar,input,button('Copy rows',()=>copy([['Patent','Title','Inventor','Assignee','Priority','Filed','Published','Snippet'].join('\t'),...sortedRows().map(r=>[r.id,r.title,r.inventor,r.assignee,r.priority,r.filed,r.published,r.snippet].map(x=>String(x||'').replace(/[\t\r\n]+/g,' ')).join('\t'))].join('\n'))),lexicalControl(),button('⋯',openSettings,'Settings and diagnostics'),el('span','pp-muted',''),el('span','pp-status',status));return toolbar}
 function sync(){try{
  const cards=$$('search-result-item').filter(c=>$('article.result',c));
  const nextSection=cards[0]?.parentElement;
@@ -159,7 +169,7 @@ function sync(){try{
  if(section!==nextSection||!toolbar?.isConnected){toolbar?.remove();table?.remove();section=nextSection;table=el('div','pp-ui');table.id='pp-database';section.before(createToolbar(),table);fingerprint=''}
  rows=next;modeClasses(true);
  for(const r of rows){const article=$('article.result',r.card);let bar=$('.pp-actions',article);if(bar?.dataset.id!==r.id){bar?.remove();bar=actions(r);bar.dataset.id=r.id;article.append(bar)}}
- if(sig!==fingerprint){fingerprint=sig;renderTable()}
+ if(sig!==fingerprint){fingerprint=sig;renderTable()}refreshLexical();
  for(const b of $$('[data-mode]',toolbar)){b.classList.toggle('pp-on',b.dataset.mode===state.mode);b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode))}
  $('#pp-local-filter',toolbar).hidden=state.mode!=='table';toolbar.querySelector('.pp-muted').textContent=rows.length+' loaded'+(cards.length!==rows.length?' · '+(cards.length-rows.length)+' unparsed (native)':'');refreshControls();
  }catch(e){modeClasses(false);report(e)}}
@@ -220,11 +230,11 @@ function renderClass(p,r){if(!r.chains.length)return empty(p);const tree=new Map
 function relations(p,r,open){const groups=Object.entries(r.relations);if(!groups.length)return empty(p,'No patent relationships returned.');const input=el('input','pp-input');input.placeholder='Filter relationships';const list=el('div','pp-list');p.append(input,list);
  function draw(){list.replaceChildren();const q=input.value.toLowerCase();for(const [name,data] of groups){const visible=data.filter(x=>[x.id,x.title,x.assignee,x.date].join(' ').toLowerCase().includes(q));if(!visible.length)continue;const box=el('details','pp-entry');box.open=!!q||name==='Cited patents';box.append(el('summary','',name+' ('+visible.length+')'));const content=el('div','pp-list');let offset=0;const more=button('Show 40 more',()=>page());function page(){for(const item of visible.slice(offset,offset+40)){const row=el('div','pp-entry');add(row,button(item.id,()=>open(item),'Read related patent '+item.id),document.createTextNode(' '+item.title),el('div','pp-muted',[item.date,item.assignee].filter(Boolean).join(' · ')),link('Original',item.path));content.insertBefore(row,more)}offset+=40;more.hidden=offset>=visible.length}content.append(more);box.append(content);box.addEventListener('toggle',()=>{if(box.open&&!offset)page()});if(box.open)page();list.append(box)}}input.oninput=draw;draw()}
 function panels(r){return ['Summary','Description','Claims','Figures ('+r.images.length+')','Classification','Relationships','Definitions']}
-function renderPanel(p,r,key,figure,related,chosen,call){if(key==='Summary')summary(p,r);else if(key==='Description'||key==='Claims')renderProse(p,r,key.toLowerCase(),figure);else if(key.startsWith('Figures'))renderFigures(p,r,chosen,call);else if(key==='Classification')renderClass(p,r);else if(key==='Relationships')relations(p,r,related);else if(key==='Definitions'){if(!r.definitions.length)empty(p);for(const d of r.definitions){const x=el('div','pp-entry');add(x,el('strong','',d.subject),el('div','',d.definition));p.append(x)}}}
+function renderPanel(p,r,key,figure,related,chosen,call){if(key==='Summary')summary(p,r);else if(key==='Description'||key==='Claims')renderProse(p,r,key.toLowerCase(),figure);else if(key.startsWith('Figures'))renderFigures(p,r,chosen,call);else if(key==='Classification')renderClass(p,r);else if(key==='Relationships')relations(p,r,related);else if(key==='Definitions'){if(!r.definitions.length)empty(p);for(const d of r.definitions){const x=el('div','pp-entry');add(x,lexicalText(el('strong','',d.subject)),lexicalText(el('div','',d.definition)));p.append(x)}}}
 async function openReader(record,history=[]){const ui=dialog(record.title||record.id);add(ui.tools,link('Original',record.path),actions(record,false));ui.tabs.hidden=true;ui.body.append(el('p','pp-muted','Loading '+record.id+'…'));refreshControls();try{const r=await fetchRecord(record);if(ui.token!==viewToken)return;ui.h.textContent=r.title+' · '+r.id;ui.tools.replaceChildren();if(history.length)ui.tools.append(button('← Back',()=>openReader(history.at(-1),history.slice(0,-1))));add(ui.tools,link('Original',r.path),r.pdf?link('PDF',r.pdf):null,actions(r,false),lexicalControl());ui.tabs.hidden=false;const all=panels(r);let chosen=null,call=null;const draw=k=>renderPanel(ui.body,r,k,(im,n)=>{chosen=im;call=n;tabset(ui,all,all[3],draw)},item=>openReader(item,[...history,record]),chosen,call);tabset(ui,all,'Summary',draw);refreshControls()}catch(e){if(ui.token!==viewToken)return;ui.body.replaceChildren(el('p','pp-error',e.message),button('Retry',()=>openReader(record,history)),link(' Open original',record.path));report(e)}}
 function openNotes(r,back){const ui=dialog('Notes · '+(r.title||r.id));add(ui.tools,link('Original',r.path),button('Read',()=>openReader(r)),back?button('Back',back):null);ui.tabs.hidden=true;let editing=null;const list=el('div','pp-list'),title=el('input','pp-input pp-note-title'),body=el('textarea','pp-input pp-note');title.placeholder='Note title';body.placeholder='Write a note…';const save=button('Add note',()=>{const t=title.value.trim(),b=body.value.trim();if(!t||!b){msg.textContent='Enter a title and note.';return}updateEntry(r,x=>{const note={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7),title:t,text:b,updated:new Date().toISOString()};const i=x.notes.findIndex(n=>n.id===editing);if(i>=0)x.notes[i]=note;else x.notes.push(note)});reset();draw()});const msg=el('span','pp-status');const reset=()=>{editing=null;title.value='';body.value='';save.textContent='Add note';msg.textContent=''};function draw(){list.replaceChildren();const notes=entry(r).notes;if(!notes.length)empty(list,'No notes yet.');for(const n of notes){const x=el('div','pp-entry');const p=el('p','',n.text);p.style.whiteSpace='pre-wrap';add(x,el('h4','',n.title),p,button('Edit',()=>{editing=n.id;title.value=n.title;body.value=n.text;save.textContent='Save changes';title.focus()}),button('Delete',()=>{if(confirm('Delete note "'+n.title+'"?')){updateEntry(r,x=>x.notes=x.notes.filter(y=>y.id!==n.id));if(editing===n.id)reset();draw()}}),button('Copy',()=>copy(n.title+'\n'+n.text+'\n'+ORIGIN+r.path)));list.append(x)}}add(ui.body,list,headingNode('New / edit note'),title,body,el('div','pp-row'));add(ui.body.lastChild,save,button('Clear',reset),msg);draw()}
 function headingNode(s){return el('h3','',s)}
-function openSaved(){const ui=dialog('Saved patents');ui.tabs.hidden=true;add(ui.tools,button('Export JSON',exportSaved),button('Copy notes',()=>copy(Object.values(state.saved).map(r=>r.title+'\n'+ORIGIN+r.path+'\n'+r.notes.map(n=>'## '+n.title+'\n'+n.text).join('\n\n')).join('\n\n'))));const input=el('input','pp-input');input.placeholder='Filter saved titles and notes';const list=el('div','pp-list');add(ui.body,input,list);function draw(){list.replaceChildren();const q=input.value.toLowerCase();const data=Object.values(state.saved).filter(r=>[r.title,r.id,...r.notes.flatMap(n=>[n.title,n.text])].join(' ').toLowerCase().includes(q));if(!data.length)empty(list,'No matching saved patents.');for(const r of data){const item=el('div','pp-entry');add(item,link(r.title,r.path),el('div','pp-muted',r.id+' · '+r.notes.length+' notes'),actions(r));for(const n of r.notes)item.append(button(n.title,()=>openNotes(r,openSaved),'Open notes: '+n.title));list.append(item)}refreshControls()}input.oninput=draw;draw()}
+function openSaved(){const ui=dialog('Saved patents');ui.tabs.hidden=true;add(ui.tools,button('Export JSON',exportSaved),button('Copy notes',()=>copy(Object.values(state.saved).map(r=>r.title+'\n'+ORIGIN+r.path+'\n'+r.notes.map(n=>'## '+n.title+'\n'+n.text).join('\n\n')).join('\n\n'))));const input=el('input','pp-input');input.placeholder='Filter saved titles and notes';const list=el('div','pp-list');add(ui.body,input,list);function draw(){list.replaceChildren();const q=input.value.toLowerCase();const data=Object.values(state.saved).filter(r=>[r.title,r.id,...r.notes.flatMap(n=>[n.title,n.text])].join(' ').toLowerCase().includes(q));if(!data.length)empty(list,'No matching saved patents.');for(const r of data){const item=el('div','pp-entry');add(item,lexicalText(link(r.title,r.path)),el('div','pp-muted',r.id+' · '+r.notes.length+' notes'),actions(r));for(const n of r.notes)item.append(button(n.title,()=>openNotes(r,openSaved),'Open notes: '+n.title));list.append(item)}refreshControls()}input.oninput=draw;draw()}
 async function openCompare(){const selectedRecords=[...state.compare],ui=dialog('Compare patents',true);add(ui.tools,button('Clear selection',()=>{state.compare=[];persist();refreshControls();openCompare()}));if(selectedRecords.length<2){ui.tabs.hidden=true;empty(ui.body,'Select 2–4 patents using ⊞ on any result, reader or saved patent.');for(const r of selectedRecords)add(ui.body,el('div','pp-entry',r.title),button('Remove '+r.id,()=>{toggleCompare(r);openCompare()}));return}
  ui.tools.append(lexicalControl());const views=['Summary','Description','Claims','Figures','Classification','Relationships'];let results=selectedRecords.map(r=>({record:r,loading:true})),active='Summary';function draw(){const columns=el('div','pp-compare');for(const x of results){const col=el('div','pp-column'),head=el('div','pp-head'),content=el('div','pp-content');add(head,el('h3','',x.data?.title||x.record.title),link(x.record.id,x.record.path),button('×',()=>{toggleCompare(x.record);openCompare()},'Remove from comparison'));add(col,head,content);if(x.loading)empty(content,'Loading…');else if(x.error)add(content,el('p','pp-error',x.error),button('Retry',()=>load(x)));else renderPanel(content,x.data,active,im=>{content.replaceChildren();renderFigures(content,x.data,im)},r=>openReader(r));columns.append(col)}ui.body.replaceChildren(columns);ui.body.style.padding='8px';ui.body.style.overflow='hidden'}function select(k){active=k;draw()}tabset(ui,views,active,select);async function load(x){x.loading=true;x.error='';draw();try{x.data=await fetchRecord(x.record)}catch(e){x.error=e.message}finally{x.loading=false;if(ui.token===viewToken)draw()}}for(const x of results)load(x)}
 function openSettings(){const ui=dialog('Patent Pocket · v'+VERSION);ui.tabs.hidden=true;for(const [key,label] of [['hideChart','Hide native summary chart'],['hideDownload','Hide native export control']]){const line=el('label','pp-row'),c=el('input');c.type='checkbox';c.checked=state[key];c.onchange=()=>{state[key]=c.checked;persist();sync()};add(line,c,document.createTextNode(label));ui.body.append(line)}add(ui.body,headingNode('Diagnostics'),el('p','pp-muted',status||'No reported errors.'),button('Copy diagnostics',()=>copy(JSON.stringify({version:VERSION,mode:state.mode,route:location.pathname,loaded:rows.length,cached:cache.size,pending:pending.size,status},null,2))),headingNode('Data'),button('Export saved patents & notes',exportSaved))}
@@ -232,6 +242,6 @@ let debounce;const isOwn=n=>n.nodeType===1&&!!n.closest?.('.pp-ui,.pp-overlay,.p
 const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target)||([...m.addedNodes,...m.removedNodes].length&&[...m.addedNodes,...m.removedNodes].every(isOwn))))return;clearTimeout(debounce);debounce=setTimeout(sync,120)});
 observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-result']});
 window.addEventListener('popstate',()=>{fingerprint='';sync()});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay)closeOverlay()});
-if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){state=loadState(v);fingerprint='';sync();refreshControls()}});
+if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){state=loadState(v);fingerprint='';sync();refreshControls();refreshLexical()}});
 sync();
 })();
