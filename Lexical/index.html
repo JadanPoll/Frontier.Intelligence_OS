@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexical salience</title>
+<style>body{max-width:760px;margin:24px auto;padding:0 16px;font:17px/1.65 system-ui;color:#20252c}textarea{width:100%;box-sizing:border-box;font:inherit;min-height:140px}button,select{font:inherit;padding:6px}#out{white-space:pre-wrap;overflow-wrap:anywhere}mark{background:none;color:#8250b5}small{color:#555}#out.bold mark{color:inherit;font-weight:700}#out.underline mark{color:inherit;text-decoration:underline}</style>
+<h1>Lexical salience</h1><textarea id="source" aria-label="Passage">Virtual memory separates the address space of a process from physical memory. A translation lookaside buffer caches recent page table entries, reducing the overhead of address translation. Cache coherence and synchronization become important when multiple processors access shared memory.</textarea>
+<div><label>Density <select id="density"><option value="0">Off</option><option value="10000">Sparse</option><option value="3000" selected>Balanced</option><option value="1000">Dense</option></select></label> <label>Accent <select id="style"><option value="color">Color</option><option value="bold">Bold</option><option value="underline">Underline</option></select></label></div><small id="status" role="status">Loading frequency data…</small><div id="out"></div>
+<script type="module">
+import {createLexicon} from './lexical.js';
+const source=document.querySelector('#source'),out=document.querySelector('#out'),density=document.querySelector('#density'),style=document.querySelector('#style'),status=document.querySelector('#status');
+let lexicon;
+function render(){out.className=style.value;out.replaceChildren();let n=0,total=0;for(const token of lexicon.tokens(source.value)){if(token.word)total++;if(token.word&&+density.value&&token.rank>+density.value){const m=document.createElement('mark');m.textContent=token.text;out.append(m);n++;}else out.append(document.createTextNode(token.text));}status.textContent=n+' / '+total+' words accented';}
+try{const response=await fetch('./english.frequency.json');if(!response.ok)throw Error('HTTP '+response.status);lexicon=createLexicon(await response.json());for(const el of [source,density,style])el.addEventListener('input',render);render();}catch(e){status.textContent='Frequency data unavailable: '+e.message;out.textContent=source.value;}
+</script></html>
