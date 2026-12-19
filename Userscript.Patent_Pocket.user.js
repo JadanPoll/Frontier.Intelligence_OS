@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.13
+// @version      0.1.14
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -14,7 +14,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.13', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.14', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -176,7 +176,7 @@ function clearCheckpoint(){try{sessionStorage.removeItem(CHECKPOINT)}catch{}}
 function saveCheckpoint(p){try{sessionStorage.setItem(CHECKPOINT,JSON.stringify({
  at:Date.now(),key:p.key,query:p.query,ids:p.ids,url:lastPageUrl,
  rows:[...pageRows.values()],trace:[...pagingTrace],scroll:{x:p.scroll.x,y:p.scroll.y}
- }))}catch(e){console.warn('[Patent Pocket] Paging checkpoint unavailable',e)}}
+ })) ;return true}catch(e){console.warn('[Patent Pocket] Paging checkpoint unavailable',e);return false}}
 function resumeCheckpoint(){
  try{
   const raw=sessionStorage.getItem(CHECKPOINT);if(!raw)return;
@@ -280,16 +280,33 @@ function stopPaging(message,error=false){
  tracePage('stopped',{message,error,snapshot:pagingEvidence()});
  clearCheckpoint();pagingCandidate='';clearTimeout(pageTimer);pagePending=null;pageBlocked=true;pageMessage=message;updatePager();if(error)setStatus(message,true);
 }
+function nextDestination(control){
+ const current=new URL(location.href),raw=current.searchParams.get('page');
+ const page=raw===null?1:Number(raw)+1;
+ if(!Number.isSafeInteger(page)||page<1)return null;
+ const anchor=control.closest('a')||control.querySelector('a');
+ if(anchor?.getAttribute('href')){
+  try{
+   const u=new URL(anchor.getAttribute('href'),current);
+   const key=v=>{const t=new URL(v);for(const k of ['page','oq'])t.searchParams.delete(k);t.searchParams.sort();return t.origin+t.pathname+t.search};
+   if(u.origin===current.origin&&key(u)===key(current)&&Number(u.searchParams.get('page'))===page)return u;
+  }catch{}
+ }
+ current.searchParams.set('page',String(page));current.hash='';return current;
+}
 function loadNext(){
  if(pagePending||state.mode==='original'||overlay||!lastNativeIds)return;
  if(searchText()!==lastSearchText){stopPaging('Finish or clear the edited search before loading more');return}
  try{
   const b=nextButton();tracePage('next-selected',{control:controlEvidence(b),snapshot:pagingEvidence()});if(!b){stopPaging('No enabled native Next found');return}
   setStatus('');pageBlocked=false;pageMessage='';pagePending={ids:lastNativeIds,key:pageKey,query:searchText(),scroll:scrollSnapshot()};
-  pagingCandidate='';saveCheckpoint(pagePending);updatePager();clearTimeout(pageTimer);pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),12000);
-  tracePage('click-requested',{control:controlEvidence(b)});saveCheckpoint(pagePending);
-  b.click();
-  tracePage('click-returned',{snapshot:pagingEvidence()});
+  const destination=nextDestination(b);
+  if(!destination){stopPaging('Unable to determine the next page.',true);return}
+  pagingCandidate='';
+  tracePage('navigate-requested',{from:routeEvidence(),toPage:destination.searchParams.get('page'),control:controlEvidence(b)});
+  if(!saveCheckpoint(pagePending)){stopPaging('Cannot preserve loaded patents in this tab. Check browser storage.',true);return}
+  updatePager();clearTimeout(pageTimer);pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),20000);
+  location.assign(destination.href);
  }catch(e){stopPaging('Pagination failed: '+(e?.message||e),true);console.warn('[Patent Pocket]',e)}
 }
 function updatePager(){
@@ -320,7 +337,7 @@ function sync(){try{
  const nextSection=cards[0]?.parentElement, key=searchKey(), url=location.href;
  if(!nextSection){
   // Google briefly removes its result cards while replacing a page.
-  if(pagePending&&key===pagePending.key&&(!$('#searchInput')||searchText()===pagePending.query))return;
+  if(pagePending&&key===pagePending.key&&(!searchText()||searchText()===pagePending.query))return;
   modeClasses(false);toolbar?.remove();table?.remove();pageFooter?.remove();resetPages();rows=[];toolbar=table=section=pageFooter=null;
   if(location.pathname.startsWith('/patent/'))mountLauncher();else $('#pp-launch')?.remove();return;
  }
@@ -330,7 +347,7 @@ function sync(){try{
   if(pagePending&&key===pagePending.key&&searchText()===pagePending.query)return;
   modeClasses(false);resetPages();rows=[];if(table)renderTable();if(toolbar){$('.pp-loaded',toolbar).textContent='0 loaded';updatePager()}return;
  }
- const ids=next.map(r=>r.id).join('|'), query=$('#searchInput')?searchText():(pagePending?.query??searchText());
+ const ids=next.map(r=>r.id).join('|'), query=searchText()||(pagePending?.query??'');
  // Only a Pocket-initiated page change may extend the current collection.
  // A new native search/navigation (including one that keeps the same URL) starts fresh.
  if(key!==pageKey||(pagePending&&query!==pagePending.query)||(!pagePending&&lastNativeIds&&(url!==lastPageUrl||(ids!==lastNativeIds&&(query!==lastSearchText||!next.some(r=>lastNativeIds.split('|').includes(r.id)))))))resetPages();
