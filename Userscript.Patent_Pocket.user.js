@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.12
+// @version      0.1.13
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -14,7 +14,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.12', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.13', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -352,7 +352,7 @@ function sync(){try{
  if(completed&&pageRows.size===before)stopPaging('No new patent IDs on the next page');
  const sig=state.mode+'\n'+JSON.stringify([...pageRows.values()]);
  if(section!==nextSection||!toolbar?.isConnected||!table?.isConnected||!pageFooter?.isConnected){
-  $$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());section=nextSection;
+  $$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());section=nextSection;
   table=el('div','pp-ui');table.id='pp-database';pageFooter=el('div','pp-ui pp-row');pageFooter.id='pp-pager';pageFooter.style.cssText='justify-content:center;padding:12px';
   add(pageFooter,button('Load more',loadNext),el('span','pp-muted pp-pager-message'));section.before(createToolbar(),table,pageFooter);fingerprint='';
  }
@@ -434,6 +434,6 @@ const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target
 observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-result']});
 window.addEventListener('popstate',()=>{fingerprint='';sync()});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay)closeOverlay()});
 if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){const previous=state.mode;state=loadState(v);if(previous!==state.mode&&(previous==='original'||state.mode==='original'))resetPages();fingerprint='';sync();refreshControls();refreshLexical()}});
-$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
+$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
 resumeCheckpoint();sync();
 })();
