@@ -47,7 +47,7 @@ function copy(text){if(navigator.clipboard?.writeText)return navigator.clipboard
 function copyFallback(text){const t=el('textarea');t.value=text;document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw Error('Clipboard unavailable');setStatus('Copied')}finally{t.remove()}}
 function exportSaved(){const data=Object.values(state.saved).map(r=>({...r,url:ORIGIN+r.path}));const blob=new Blob([JSON.stringify({version:VERSION,patents:data},null,2)],{type:'application/json'});const a=el('a');a.href=URL.createObjectURL(blob);a.download='patent-pocket-saved.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);setStatus('Exported '+data.length+' saved patents')}
 const LEX_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Lexical/english.frequency.json';
-const LEX_KEY='patent-pocket-lexical-wordfreq-v2';
+const LEX_KEY='patent-pocket-lexical-opensubtitles-v3';
 let lexicalRanks=null, lexicalPending=null;
 function acceptLexicon(data){
  if(data?.schema!=='lexical.frequency.v1'||!Array.isArray(data.words)||data.words.length<10000)throw Error('Invalid lexical dataset');
