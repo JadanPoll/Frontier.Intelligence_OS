@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.39
+// @version      0.1.40
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -299,7 +299,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.39',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.40',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -310,7 +310,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  let inlineAnchor=null,inlineHost=null,renderedIds=new Set(),glossaryView='direct',openEvidenceId=null,otherLimit=35;
  const safeGet=async(k,d)=>{try{return await get(k,d)}catch(e){storageError=String(e);return d}};
  const safeSet=async(k,v)=>{try{await set(k,v);return true}catch(e){storageError=String(e);return false}};
- const SITE_PREF='siteActivation.v1',siteDomain=FKENSiteDomain(location.hostname);
+ const SITE_PREF='siteWordAccents.v1',siteDomain=FKENSiteDomain(location.hostname);
  let sitePrefs={defaultOn:true,sites:{}},siteInit=null,siteWrites=Promise.resolve();
  const validSitePrefs=p=>({defaultOn:p?.defaultOn!==false,sites:p?.sites&&typeof p.sites==='object'&&!Array.isArray(p.sites)?{...p.sites}:{}});
  const siteChoice=()=>Object.prototype.hasOwnProperty.call(sitePrefs.sites,siteDomain)&&typeof sitePrefs.sites[siteDomain]==='boolean'?sitePrefs.sites[siteDomain]:null;
@@ -323,8 +323,18 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  }
  function rememberSite(on){changeSitePrefs(p=>{p.sites[siteDomain]=on;});}
  async function initializeSites(){
-  sitePrefs=validSitePrefs(await safeGet(SITE_PREF,null));
-  if(siteEnabled()&&!opened)void toggle(true,false);
+  const saved=await safeGet(SITE_PREF,null);
+  if(saved)sitePrefs=validSitePrefs(saved);
+  else {
+   const legacy=await safeGet('pageWordAccents.v1',null);
+   sitePrefs={defaultOn:legacy!==false,sites:{}};
+  }
+  await setWordAccent(siteEnabled());
+ }
+ async function chooseSiteAccent(on){
+  if(siteInit)await siteInit;
+  rememberSite(on);
+  await setWordAccent(on);
  }
  let auth=null,privateState='Locked',privateCount=0,privateBlobs={},privateShas=new Map(),sourceRevisions=new Map();
  const clearPrivateCache=()=>{privateBlobs={};privateShas.clear();return safeSet('privateBlobCache',null);};
@@ -464,7 +474,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const head=el('div',undefined,'head'),title=el('strong','◈ Neural Coactivation '+V),resizeGrip=el('div',undefined,'resize-grip');resizeGrip.setAttribute('aria-label','Resize sidebar');resizeGrip.title='Drag to resize';
  const menuBtn=button('⋯',()=>{if(!allowLeave())return;draftOpen=false;if(detail?.id==='__report'){detail=null;controls();render();}else report();},'Settings');
  const searchBtn=button('',()=>toggleSearch(),'Search your knowledge');searchBtn.className='icon search-icon';const searchSVG=document.createElementNS('http://www.w3.org/2000/svg','svg');searchSVG.setAttribute('viewBox','0 0 24 24');searchSVG.setAttribute('width','18');searchSVG.setAttribute('height','18');searchSVG.setAttribute('fill','none');searchSVG.setAttribute('stroke','currentColor');searchSVG.setAttribute('stroke-width','2');searchSVG.setAttribute('aria-hidden','true');const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');circle.setAttribute('cx','10');circle.setAttribute('cy','10');circle.setAttribute('r','6');const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d','M14.5 14.5 L21 21');searchSVG.append(circle,line);searchBtn.append(searchSVG);
- const wordBtn=button('Aa',()=>setWordAccent(!wordAccentEnabled),'Accent uncommon page words');
+ const wordBtn=button('Aa',()=>chooseSiteAccent(!wordAccentEnabled),'Accent uncommon page words');
  wordBtn.setAttribute('aria-pressed','false');
  head.append(title,wordBtn,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
  const tabs=el('div',undefined,'tabs'),glossaryNav=el('div',undefined,'glossary-nav'),body=el('div',undefined,'body'),foot=el('div',undefined,'foot'),statusText=el('span','Not loaded');
@@ -563,17 +573,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   }catch(e){console.warn('[FKEN word accents]',e);wordStatus('Word accents unavailable: '+e.message);}
   finally{watchWords();}
  }
- async function setWordAccent(on,persist=true){
+ async function setWordAccent(on){
   const generation=++wordGeneration;wordAccentEnabled=on;wordStatus(on?'Loading word accents…':null);
-  if(persist)await safeSet(WORD_PREF,on);
   if(generation!==wordGeneration)return;
   if(!on){clearTimeout(wordTimer);wordObserver?.disconnect();clearWordAccents();return;}
   try{await loadWords();if(generation!==wordGeneration||!wordAccentEnabled)return;accentPage();wordStatus('Uncommon page words on · top 10,000 unaccented');}
   catch(e){if(generation!==wordGeneration)return;wordAccentEnabled=false;wordStatus('Word accents unavailable. Tap to retry.');console.warn('[FKEN word accents]',e);}
- }
- async function initWordAccent(){
-  const pref=await safeGet(WORD_PREF,null);
-  if(opened)await setWordAccent(pref!==false,false);
  }
  window.addEventListener('popstate',queueWords);window.addEventListener('hashchange',queueWords);
  const labels={Glossary:'Glossary',Equations:'Equations',Questions:'Questions',Resources:'Resources',Favorites:'★',Notes:'▤'},tabButtons=new Map();
@@ -1062,20 +1067,20 @@ SOFTWARE.
   if(validAuth())body.append(el('div','Access retained until '+new Date(auth.expires).toLocaleString(),'meta'));
   const siteSettings=el('div',undefined,'detail'),globalLabel=el('label',undefined,'row'),globalCheck=el('input');
   globalCheck.type='checkbox';globalCheck.checked=sitePrefs.defaultOn;globalCheck.style.width='auto';
-  globalCheck.onchange=()=>{const on=globalCheck.checked;changeSitePrefs(p=>{p.defaultOn=on;});};
-  globalLabel.append(globalCheck,document.createTextNode('On by default across sites'));
+  globalCheck.onchange=()=>{const on=globalCheck.checked;changeSitePrefs(p=>{p.defaultOn=on;});void setWordAccent(siteEnabled());};
+  globalLabel.append(globalCheck,document.createTextNode('Word accents on by default'));
   const siteLabel=el('label',undefined,'row'),siteSelect=el('select');
-  siteSelect.setAttribute('aria-label','Activation for '+siteDomain);
+  siteSelect.setAttribute('aria-label','Word accents for '+siteDomain);
   for(const [v,t] of [['inherit','Use default'],['on','Always on'],['off','Always off']]){
    const option=el('option',t);option.value=v;siteSelect.append(option);
   }
   siteSelect.value=siteChoice()===null?'inherit':siteChoice()?'on':'off';
   siteSelect.onchange=()=>{
    const v=siteSelect.value;changeSitePrefs(p=>{if(v==='inherit')delete p.sites[siteDomain];else p.sites[siteDomain]=v==='on';});
-   if(!siteEnabled())void toggle(false,false);
+   void setWordAccent(siteEnabled());
   };
   siteLabel.append(document.createTextNode(siteDomain),siteSelect);
-  siteSettings.append(globalLabel,siteLabel,el('div','Default changes apply on the next page load.','meta'));body.append(siteSettings);
+  siteSettings.append(globalLabel,siteLabel,el('div','Panel visibility is independent of word accents.','meta'));body.append(siteSettings);
   body.append(button(docked?'Float panel':'Dock sidebar',()=>{docked=!docked;safeSet('dockMode',docked);applyLayout();report();}));
   const policyLinks=el('div',undefined,'row');
   for(const [name,path] of [['Edit word inclusions','inclusion.json'],['Edit word exclusions','exclusion.json']]){
@@ -1091,13 +1096,11 @@ SOFTWARE.
   if(errors.length||storageError)body.append(el('div',(errors.length?errors.length+' source warnings. ':'')+(storageError?'Storage warning.':'')+'Copy diagnostics for details.','warn'));
  }
  function startAmbient(){clearInterval(ambientTimer);ambientTimer=null;if(opened&&mode==='Ambient')ambientTimer=setInterval(()=>{if(expire()){scan(true);render();}if(!detail&&!draftOpen&&document.visibilityState==='visible'){ambientAt++;render();}},6500);}
- async function toggle(next=!opened,remember=true){
-  if(remember&&siteInit)await siteInit;
+ async function toggle(next=!opened){
   if(next===opened)return;
   if(!next&&draftOpen&&!window.confirm('Discard unsaved note?'))return;
-  if(remember)rememberSite(next);
   opened=next;panel.hidden=!opened;launch.hidden=opened;draftOpen=false;raiseHost();applyLayout();
-  if(opened){void initWordAccent();}if(!opened){void setWordAccent(false,false);detail=null;inlineAnchor=null;searchRow.hidden=true;searchBtn.setAttribute('aria-pressed','false');searchInput.value='';manualQuery='';clearTimeout(searchTimer);clearInterval(ambientTimer);clearTimeout(timer);queuedAt=0;articleObserver?.disconnect();observedMain=null;pageSnapshot=null;pageDirty=true;return;}
+  if(!opened){detail=null;inlineAnchor=null;searchRow.hidden=true;searchBtn.setAttribute('aria-pressed','false');searchInput.value='';manualQuery='';clearTimeout(searchTimer);clearInterval(ambientTimer);clearTimeout(timer);queuedAt=0;articleObserver?.disconnect();observedMain=null;pageSnapshot=null;pageDirty=true;return;}
   await refreshPersonal();const before=validAuth()?auth.token:null;await readAuth();observeArticle();controls();render();if(!ready||before!==(validAuth()?auth.token:null)||validAuth()&&!privateCount||!validAuth()&&privateCount)await load();else scan(true);startAmbient();loadQuestions();
  }
  let queuedAt=0;
