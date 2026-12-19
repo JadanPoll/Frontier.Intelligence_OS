@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.11
+// @version      0.1.12
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -14,7 +14,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.11', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.12', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -175,13 +175,15 @@ const CHECKPOINT='patent-pocket-paging.v1';
 function clearCheckpoint(){try{sessionStorage.removeItem(CHECKPOINT)}catch{}}
 function saveCheckpoint(p){try{sessionStorage.setItem(CHECKPOINT,JSON.stringify({
  at:Date.now(),key:p.key,query:p.query,ids:p.ids,url:lastPageUrl,
- rows:[...pageRows.values()],scroll:{x:p.scroll.x,y:p.scroll.y}
+ rows:[...pageRows.values()],trace:[...pagingTrace],scroll:{x:p.scroll.x,y:p.scroll.y}
  }))}catch(e){console.warn('[Patent Pocket] Paging checkpoint unavailable',e)}}
 function resumeCheckpoint(){
  try{
   const raw=sessionStorage.getItem(CHECKPOINT);if(!raw)return;
   const c=JSON.parse(raw);
   if(Date.now()-c.at>60000||c.key!==searchKey()||!Array.isArray(c.rows)||!c.ids){clearCheckpoint();return}
+  if(Array.isArray(c.trace))pagingTrace.push(...c.trace.slice(-60));
+  tracePage('checkpoint-resumed',{route:routeEvidence(),loaded:c.rows.length});
   pageKey=c.key;pageRows=new Map(c.rows.filter(r=>r?.id).map(r=>[r.id,r]));
   lastNativeIds=c.ids;lastPageUrl=c.url;lastSearchText=c.query;
   pagePending={ids:c.ids,key:c.key,query:c.query,scroll:{x:c.scroll?.x||0,y:c.scroll?.y||0,entries:[]}};
@@ -189,6 +191,65 @@ function resumeCheckpoint(){
  }catch{clearCheckpoint()}
 }
 let pagingCandidate='',pagingCandidateAt=0;
+// Bounded, local diagnostics. Avoid copying search terms or arbitrary page text.
+const pagingTrace=[];let lastTraceState='';
+function tracePage(event,detail={}){
+ pagingTrace.push({at:new Date().toISOString(),event,...detail});
+ if(pagingTrace.length>80)pagingTrace.shift();
+}
+function routeEvidence(){
+ const u=new URL(location.href);
+ return {path:u.pathname,page:u.searchParams.get('page'),parameterNames:[...new Set(u.searchParams.keys())].sort()};
+}
+function controlEvidence(n){
+ if(!n)return null;
+ const r=n.getBoundingClientRect(),icon=$('iron-icon',n);
+ return {tag:n.tagName.toLowerCase(),role:n.getAttribute('role'),
+  title:(n.title||n.getAttribute('aria-label')||'').slice(0,100),
+  icon:String(n.getAttribute('icon')||n.icon||icon?.getAttribute('icon')||icon?.icon||'').slice(0,80),
+  disabled:!!n.disabled||n.hasAttribute('disabled')||n.getAttribute('aria-disabled')==='true',
+  visible:!!n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden'&&!n.closest('[hidden]'),
+  rect:[r.x,r.y,r.width,r.height].map(Math.round),
+  wrapper:n.parentElement?.tagName.toLowerCase()||null};
+}
+function pagingEvidence(){
+ const p=$('search-results search-paging')||$('search-paging');
+ return {route:routeEvidence(),ready:document.readyState,visibility:document.visibilityState,
+  searchInputPresent:!!$('#searchInput'),queryMatches:searchText()===lastSearchText,
+  resultsRoot:!!$('search-results'),pagingRoot:!!p,
+  cardCount:$$('search-results search-result-item').length,
+  nativeCount:lastNativeIds.split('|').filter(Boolean).length,loaded:pageRows.size,
+  pending:!!pagePending,blocked:pageBlocked,
+  controls:p?$$('paper-icon-button,a,button,state-modifier',p).slice(0,16).map(controlEvidence):[]};
+}
+function traceState(){
+ const state=pagingEvidence(),signature=JSON.stringify([state,lastNativeIds]);
+ if(signature!==lastTraceState){lastTraceState=signature;tracePage('sync',{...state,ids:lastNativeIds.split('|').filter(Boolean)})}
+}
+function paginationDiagnostics(){
+ return {version:VERSION,mode:state.mode,loaded:rows.length,nativeIds:lastNativeIds.split('|').filter(Boolean),
+  pagination:{pending:!!pagePending,blocked:pageBlocked,message:pageMessage},
+  snapshot:pagingEvidence(),trace:[...pagingTrace],cached:cache.size,pending:pending.size,status};
+}
+document.addEventListener('click',e=>{
+ const p=$('search-paging');if(!p)return;
+ const n=e.composedPath().find(x=>x?.nodeType===1&&p.contains(x)&&x.matches?.('paper-icon-button,a,button,state-modifier'));
+ if(n)tracePage('native-click',{trusted:e.isTrusted,control:controlEvidence(n),route:routeEvidence()});
+},true);
+window.addEventListener('pagehide',()=>{tracePage('pagehide',{route:routeEvidence()});if(pagePending)saveCheckpoint(pagePending);});
+window.addEventListener('pageshow',e=>tracePage('pageshow',{persisted:e.persisted,route:routeEvidence()}));
+try{
+ const resources=new PerformanceObserver(list=>{
+  for(const e of list.getEntries()){
+   let u;try{u=new URL(e.name)}catch{continue}
+   if(u.origin!==location.origin||!u.pathname.startsWith('/xhr/'))continue;
+   tracePage('resource',{path:u.pathname,initiator:e.initiatorType,durationMs:Math.round(e.duration),
+    status:typeof e.responseStatus==='number'?e.responseStatus:null});
+  }
+ });
+ resources.observe({type:'resource',buffered:true});
+}catch{tracePage('resource-observer-unavailable')}
+tracePage('startup',{route:routeEvidence()});
 function nextButton(){
  const p=$('search-results search-paging');if(!p)return null;
  const visible=n=>n&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden'&&!n.closest('[hidden]');
@@ -216,16 +277,19 @@ function restoreScroll(snapshot){
  requestAnimationFrame(()=>{for(const [n,y] of snapshot.entries)if(n.isConnected)n.scrollTop=y;window.scrollTo(snapshot.x,snapshot.y);requestAnimationFrame(()=>{restoringScroll=false})});
 }
 function stopPaging(message,error=false){
+ tracePage('stopped',{message,error,snapshot:pagingEvidence()});
  clearCheckpoint();pagingCandidate='';clearTimeout(pageTimer);pagePending=null;pageBlocked=true;pageMessage=message;updatePager();if(error)setStatus(message,true);
 }
 function loadNext(){
  if(pagePending||state.mode==='original'||overlay||!lastNativeIds)return;
  if(searchText()!==lastSearchText){stopPaging('Finish or clear the edited search before loading more');return}
  try{
-  const b=nextButton();if(!b){stopPaging('No enabled native Next found');return}
+  const b=nextButton();tracePage('next-selected',{control:controlEvidence(b),snapshot:pagingEvidence()});if(!b){stopPaging('No enabled native Next found');return}
   setStatus('');pageBlocked=false;pageMessage='';pagePending={ids:lastNativeIds,key:pageKey,query:searchText(),scroll:scrollSnapshot()};
   pagingCandidate='';saveCheckpoint(pagePending);updatePager();clearTimeout(pageTimer);pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),12000);
+  tracePage('click-requested',{control:controlEvidence(b)});saveCheckpoint(pagePending);
   b.click();
+  tracePage('click-returned',{snapshot:pagingEvidence()});
  }catch(e){stopPaging('Pagination failed: '+(e?.message||e),true);console.warn('[Patent Pocket]',e)}
 }
 function updatePager(){
@@ -251,11 +315,12 @@ function renderTable(){if(!table)return;table.replaceChildren();table.hidden=sta
 }
 function createToolbar(){toolbar=el('div','pp-ui pp-toolbar');toolbar.id='pp-toolbar';add(toolbar,el('strong','','Patent Pocket'),...['gallery','table','original'].map(m=>{const b=button(m==='table'?'Database':m[0].toUpperCase()+m.slice(1),()=>setMode(m));b.dataset.mode=m;return b}),action({id:''},'saved-count',openSaved,'Saved patents and notes'),action({id:''},'compare-count',openCompare,'Compare selected patents'));const input=el('input','pp-input');input.placeholder='Filter loaded patents';input.value=filter;input.oninput=()=>{filter=input.value;renderTable()};input.id='pp-local-filter';add(toolbar,input,button('Copy rows',()=>copy([['Patent','Title','Inventor','Assignee','Priority','Filed','Published','Snippet'].join('\t'),...sortedRows().map(r=>[r.id,r.title,r.inventor,r.assignee,r.priority,r.filed,r.published,r.snippet].map(x=>String(x||'').replace(/[\t\r\n]+/g,' ')).join('\t'))].join('\n'))),lexicalControl(),button('⋯',openSettings,'Settings and diagnostics'),el('span','pp-muted pp-loaded',''),el('span','pp-status',status));return toolbar}
 function sync(){try{
+ traceState();
  const cards=$$('search-results search-result-item').filter(c=>$('article.result',c));
  const nextSection=cards[0]?.parentElement, key=searchKey(), url=location.href;
  if(!nextSection){
   // Google briefly removes its result cards while replacing a page.
-  if(pagePending&&key===pagePending.key&&searchText()===pagePending.query&&$('search-results'))return;
+  if(pagePending&&key===pagePending.key&&(!$('#searchInput')||searchText()===pagePending.query))return;
   modeClasses(false);toolbar?.remove();table?.remove();pageFooter?.remove();resetPages();rows=[];toolbar=table=section=pageFooter=null;
   if(location.pathname.startsWith('/patent/'))mountLauncher();else $('#pp-launch')?.remove();return;
  }
@@ -265,7 +330,7 @@ function sync(){try{
   if(pagePending&&key===pagePending.key&&searchText()===pagePending.query)return;
   modeClasses(false);resetPages();rows=[];if(table)renderTable();if(toolbar){$('.pp-loaded',toolbar).textContent='0 loaded';updatePager()}return;
  }
- const ids=next.map(r=>r.id).join('|'), query=searchText();
+ const ids=next.map(r=>r.id).join('|'), query=$('#searchInput')?searchText():(pagePending?.query??searchText());
  // Only a Pocket-initiated page change may extend the current collection.
  // A new native search/navigation (including one that keeps the same URL) starts fresh.
  if(key!==pageKey||(pagePending&&query!==pagePending.query)||(!pagePending&&lastNativeIds&&(url!==lastPageUrl||(ids!==lastNativeIds&&(query!==lastSearchText||!next.some(r=>lastNativeIds.split('|').includes(r.id)))))))resetPages();
@@ -278,7 +343,7 @@ function sync(){try{
   if(Date.now()-pagingCandidateAt<250){setTimeout(sync,300);return}
  }
  const completed=pagePending&&ids!==pagePending.ids?pagePending:null;
- if(completed){clearCheckpoint();pagingCandidate='';clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage='';setStatus('')}
+ if(completed){tracePage('page-completed',{previousIds:completed.ids.split('|').filter(Boolean),newIds:ids.split('|').filter(Boolean),route:routeEvidence()});clearCheckpoint();pagingCandidate='';clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage='';setStatus('')}
  if(ids!==lastNativeIds||url!==lastPageUrl)lastSearchText=query;
  lastNativeIds=ids;lastPageUrl=url;
  const before=pageRows.size;
@@ -287,7 +352,7 @@ function sync(){try{
  if(completed&&pageRows.size===before)stopPaging('No new patent IDs on the next page');
  const sig=state.mode+'\n'+JSON.stringify([...pageRows.values()]);
  if(section!==nextSection||!toolbar?.isConnected||!table?.isConnected||!pageFooter?.isConnected){
-  $$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());section=nextSection;
+  $$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());section=nextSection;
   table=el('div','pp-ui');table.id='pp-database';pageFooter=el('div','pp-ui pp-row');pageFooter.id='pp-pager';pageFooter.style.cssText='justify-content:center;padding:12px';
   add(pageFooter,button('Load more',loadNext),el('span','pp-muted pp-pager-message'));section.before(createToolbar(),table,pageFooter);fingerprint='';
  }
@@ -363,7 +428,7 @@ function headingNode(s){return el('h3','',s)}
 function openSaved(){const ui=dialog('Saved patents');ui.tabs.hidden=true;add(ui.tools,button('Export JSON',exportSaved),button('Copy notes',()=>copy(Object.values(state.saved).map(r=>r.title+'\n'+ORIGIN+r.path+'\n'+r.notes.map(n=>'## '+n.title+'\n'+n.text).join('\n\n')).join('\n\n'))));const input=el('input','pp-input');input.placeholder='Filter saved titles and notes';const list=el('div','pp-list');add(ui.body,input,list);function draw(){list.replaceChildren();const q=input.value.toLowerCase();const data=Object.values(state.saved).filter(r=>[r.title,r.id,...r.notes.flatMap(n=>[n.title,n.text])].join(' ').toLowerCase().includes(q));if(!data.length)empty(list,'No matching saved patents.');for(const r of data){const item=el('div','pp-entry');add(item,lexicalText(link(r.title,r.path)),el('div','pp-muted',r.id+' · '+r.notes.length+' notes'),actions(r));for(const n of r.notes)item.append(button(n.title,()=>openNotes(r,openSaved),'Open notes: '+n.title));list.append(item)}refreshControls()}input.oninput=draw;draw()}
 async function openCompare(){const selectedRecords=[...state.compare],ui=dialog('Compare patents',true);add(ui.tools,button('Clear selection',()=>{state.compare=[];persist();refreshControls();openCompare()}));if(selectedRecords.length<2){ui.tabs.hidden=true;empty(ui.body,'Select 2–4 patents using ⊞ on any result, reader or saved patent.');for(const r of selectedRecords)add(ui.body,el('div','pp-entry',r.title),button('Remove '+r.id,()=>{toggleCompare(r);openCompare()}));return}
  ui.tools.append(lexicalControl());const views=['Summary','Description','Claims','Figures','Classification','Relationships'];let results=selectedRecords.map(r=>({record:r,loading:true})),active='Summary';function draw(){const columns=el('div','pp-compare');for(const x of results){const col=el('div','pp-column'),head=el('div','pp-head'),content=el('div','pp-content');add(head,el('h3','',x.data?.title||x.record.title),link(x.record.id,x.record.path),button('×',()=>{toggleCompare(x.record);openCompare()},'Remove from comparison'));add(col,head,content);if(x.loading)empty(content,'Loading…');else if(x.error)add(content,el('p','pp-error',x.error),button('Retry',()=>load(x)));else renderPanel(content,x.data,active,im=>{content.replaceChildren();renderFigures(content,x.data,im)},r=>openReader(r));columns.append(col)}ui.body.replaceChildren(columns);ui.body.style.padding='8px';ui.body.style.overflow='hidden'}function select(k){active=k;draw()}tabset(ui,views,active,select);async function load(x){x.loading=true;x.error='';draw();try{x.data=await fetchRecord(x.record)}catch(e){x.error=e.message}finally{x.loading=false;if(ui.token===viewToken)draw()}}for(const x of results)load(x)}
-function openSettings(){const ui=dialog('Patent Pocket · v'+VERSION);ui.tabs.hidden=true;for(const [key,label] of [['hideChart','Hide native summary chart'],['hideDownload','Hide native export control']]){const line=el('label','pp-row'),c=el('input');c.type='checkbox';c.checked=state[key];c.onchange=()=>{state[key]=c.checked;persist();sync()};add(line,c,document.createTextNode(label));ui.body.append(line)}add(ui.body,headingNode('Diagnostics'),el('p','pp-muted',status||'No reported errors.'),button('Copy diagnostics',()=>copy(JSON.stringify({version:VERSION,mode:state.mode,route:location.pathname,loaded:rows.length,nativeIds:lastNativeIds.split('|').filter(Boolean),pagination:{pending:!!pagePending,blocked:pageBlocked,message:pageMessage},cached:cache.size,pending:pending.size,status},null,2))),headingNode('Data'),button('Export saved patents & notes',exportSaved))}
+function openSettings(){const ui=dialog('Patent Pocket · v'+VERSION);ui.tabs.hidden=true;for(const [key,label] of [['hideChart','Hide native summary chart'],['hideDownload','Hide native export control']]){const line=el('label','pp-row'),c=el('input');c.type='checkbox';c.checked=state[key];c.onchange=()=>{state[key]=c.checked;persist();sync()};add(line,c,document.createTextNode(label));ui.body.append(line)}add(ui.body,headingNode('Diagnostics'),el('p','pp-muted',status||'No reported errors.'),button('Copy diagnostics',()=>copy(JSON.stringify(paginationDiagnostics(),null,2))),headingNode('Data'),button('Export saved patents & notes',exportSaved))}
 let debounce;const isOwn=n=>n.nodeType===1&&!!n.closest?.('.pp-ui,.pp-overlay,.pp-actions');
 const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target)||([...m.addedNodes,...m.removedNodes].length&&[...m.addedNodes,...m.removedNodes].every(isOwn))))return;clearTimeout(debounce);debounce=setTimeout(sync,200)});
 observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-result']});
