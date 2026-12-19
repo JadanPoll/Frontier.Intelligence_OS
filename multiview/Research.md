@@ -1,6 +1,6 @@
 # YouTube Multiview — engineering research and maintenance contract
 
-**Read this before modifying [YouTube-Multiview.user.js](../YouTube-Multiview.user.js).** This is the consolidated technical record of the December 14–15, 2026 investigation. It supersedes historical descriptions of earlier versions in the root README when they conflict with current behavior. The purpose is to carry the causal model, failed approaches, and verified implementation across new conversations—not to repeat the investigation.
+**Read this before modifying [Userscript.YouTube_Multiview.user.js](../Userscript.YouTube_Multiview.user.js).** This is the consolidated technical record of the December 14–15, 2026 investigation. It supersedes historical descriptions of earlier versions in the root README when they conflict with current behavior. The purpose is to carry the causal model, failed approaches, and verified implementation across new conversations—not to repeat the investigation.
 
 ## 0. Starting point for a future maintainer or AI
 
@@ -12,9 +12,13 @@
 
 ### Current user flow
 
-On YouTube, collect up to four videos via the movable ▦ launcher, Current, Browse or Link. Watch navigates the **same tab** to example.com with a marked URL fragment containing video IDs. The workspace creates official YouTube embeds; ordinary visits to example.com remain unaffected. Use the external play/pause, seek and speaker controls to access the validated behavior. Native controls are still available but may bypass the script's audio policy. Return to YouTube transfers the edited queue back. Safari Userscripts must be permitted on both origins.
+On YouTube, collect up to eight videos via the movable ▦ launcher, Current, Browse or Link. Open canvas uses a named example.com workspace with a marked URL fragment and an additive transfer; same-tab navigation is a fallback. An existing workspace can receive IDs via BroadcastChannel or the persistent targeted inbox. The workspace creates official YouTube embeds; ordinary visits to example.com remain unaffected. Use external play/pause, seek and speaker controls for guarded transport. Native controls can bypass script admission. Return to YouTube transfers the edited queue back. Safari Userscripts must be permitted on both origins.
 
 Report is always accessible and copies already-collected diagnostic evidence. Self Test in ⋯ is an explicit live integration test on the selected videos; it changes playback positions and leaves them paused. Local media lab is the old full experiment suite, retained for browser research rather than normal use. No extra recording switch, Check streams button, service, API key, or microphone access is needed.
+
+### Current consistency contract — v0.2.51
+
+See [Feature Matrix](Feature_Matrix.md#state-ownership-v0251) for state ownership. The audit retains the verified mute-first, observed-admission sequence; it does not attempt a new media-engine mechanism. Explicit `wantAudio: false` means stay muted; omitted means preserve observed state (internal callers); true admits audible playback only after required mutes. Temporary mute/readback is never persisted as explicit preference. Existing preference records may reflect older observations; no destructive migration guesses which were user choices. Use the speaker control to correct stale preferences. Native iframe controls still affect observed state but changes made solely inside the iframe are not saved as explicit script-control preferences. Script media operations serialize; Pause all can cancel them. Group and recovery results belong to the exact transaction, and recovery excludes already-stalled peers from healthy progress witnesses. No retries, new playback architecture, or claim of fixing Safari/provider buffering.
 
 ## Update: v0.2.13 — real independent-audio success and ambient comparison
 
@@ -303,7 +307,7 @@ A persistent mixer is still a valid architecture for media we own/control, with 
 
 Report is the only export action. Schema ai_pill_os.multiview_report.v1; selfTest schema multiview.media-self-test.v1. Observations are collected during ordinary use without extra human actions. Data includes version/run ID, page origin, UA, visibility/lifecycle, player identity and token, mute/volume/rate/time/state/buffer, request vs dispatched commands, observed result, frame native events/gesture target if available, frame and parent session readbacks, geometry, sample gaps/stalls and recent clock displacement. The journal retains 120 events, 45 recent foreground samples, representative events and two prior same-origin same-tab runs. During active tests stage evidence is collected separately and checkpointed. sessionStorage does not bridge origins or guarantee retention after tab close. Missing frame evidence is unknown, not evidence of absence. No automatic upload. Raw reports include video IDs and browser context; review before sharing.
 
-When diagnosing, match events by slot/token/video identity and timestamp, not only the last command. The v0.2.12 trace object spreads detail after its event name, so detail.kind can overwrite the outer kind for transport events (e.g. self-test); also inspect operation number, method, outcome, and command journal. This is a known diagnostic improvement opportunity, not a playback change.
+When diagnosing, match events by slot/token/video identity and timestamp, not only the last command. Reports through v0.2.50 can have event kinds overwritten by detail.kind (e.g. self-test transport). Inspect operation number, method, outcome and journal counts on those versions. Since v0.2.51, the trace envelope is authoritative; detailKind retains the operation's original kind.
 
 | Symptom | First evidence to inspect | Next action if necessary |
 |---|---|---|
@@ -315,7 +319,7 @@ When diagnosing, match events by slot/token/video identity and timestamp, not on
 | AudioSession discrepancies | Parent readback and frame configuration result | Read permission semantics; do not infer OS category from a masked getter. |
 | Tests blocked | Per-case preconditions, promise errors, activation, readiness, current identity | Fix experimental design or isolate a real scenario, not repeat identical test. |
 
-Use [Self Test](../YouTube-Multiview.user.js) only when it provides information needed for a change. With at least two ready embeds, it runs the nine-stage workflow above using actual production transactions; dependent stages stop when prerequisites fail. It temporarily uses single-focus, changes playback positions, requests pause at cleanup, restores initial mute preferences if pause confirmed, and restores the prior policy. It neither automatically resumes nor retries. Live test does not test physical pointer dragging, actual speaker samples, background behavior, or mixed audio; it uses the API path. Local media lab (16 cases, two embedded authored H.264/AAC fixtures, generated WAVs) remains available when a browser-level hypothesis really requires isolation. Do not run both by default.
+Use [Self Test](../Userscript.YouTube_Multiview.user.js) only when it provides information needed for a change. With at least two ready embeds, it runs the nine-stage workflow above using actual production transactions; dependent stages stop when prerequisites fail. It temporarily uses single-focus, changes playback positions, requests pause at cleanup, restores initial mute preferences if pause confirmed, and restores the prior policy. It neither automatically resumes nor retries. Live test does not test physical pointer dragging, actual speaker samples, background behavior, or mixed audio; it uses the API path. Local media lab (16 cases, two embedded authored H.264/AAC fixtures, generated WAVs) remains available when a browser-level hypothesis really requires isolation. Do not run both by default.
 
 ### Acceptance and stopping conditions for changes
 

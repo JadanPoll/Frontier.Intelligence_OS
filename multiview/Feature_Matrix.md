@@ -1,7 +1,19 @@
-# Multiview — feature and interaction matrix (v0.2.50)
+# Multiview — feature and interaction matrix (v0.2.51)
 
 ## Product rule
 Use established editor/player interactions before inventing new ones. This is an attention canvas, not a general drawing editor. The normal interface should be understandable in a live demo without narration, remain useful after a month, and be recoverable after a year away. Direct manipulation for spatial changes; recognizable icons and state accents for frequent actions; contextual menus for infrequent properties. No duplicate controls without a distinct benefit.
+
+## State ownership (v0.2.51)
+
+| State | Owner / invariant |
+|---|---|
+| Slot identity | Unique video ID, stable slot index, generation token changes on destroy. Asynchronous outcomes belong to that generation. |
+| Audio intent | Per-video preference changes only on explicit, acknowledged controls. Provider mute readback, admission mutes and policy reconciliation are observations or interventions, not preference edits. |
+| Playback | One admitted script mutation at a time across streams; a group/recovery batch owns its next transaction. Pause all cancels pending work, then observes stop; native player interaction is outside this contract. |
+| Transport result | Each operation owns its outcome, including synchronous acknowledgement. A batch never derives success from another operation's last result. |
+| Geometry | Lane order and lane rows include all eight slot indices even when empty. Clearing invalidates both current and saved Custom geometry for that slot. |
+| Storage | Render current in-memory state even if persistence fails. Transfer acceptance requires a successful video-list save; conflicts leave queued transfers unacknowledged. |
+| Evidence | Trace envelope owns event kind, sequence and classification; operation kind is separately retained as detailKind. Recovery peer-pause checks use per-generation evidence rather than a bounded journal slice. |
 
 ## Reference implementations actually consulted
 
@@ -56,6 +68,7 @@ I = inspected/implemented, H = actual handler exercised at mocked API boundary, 
 | Recovery | Escape, object selector, layout picker | Recover overlapped or near-transparent objects; clear selection | I,U |
 
 ## Boundary checks performed
+- v0.2.51 — consistency audit, no new controls. Fixed temporary mute persisting as user intent, overlapping script media mutations, explicit muted starts, group pause/resume ownership, stale operation outcomes, recovery witness selection, trace identity, missing transcript order on slot reuse, stale Custom geometry, duplicate IDs, end-of-video resume, failed storage preventing render/false transfer acceptance, and hidden transcript acquisition. Targeted extracted production-handler checks at a mocked player boundary passed; syntax passed. Browser executable unavailable; no actual Safari run and no claim that the provider stall is resolved.
 - v0.2.50 — sustained-stall detection and explicit targeted recovery. Device v0.2.49 report: slots 1/2/3/6 concurrently entered buffering at 08:15:33, loaded fractions fell to zero; native waiting events reported readyState 0, while slot 5 later advanced/looped. Root cause unknown. Watch actual clock progress in PLAYING or BUFFERING across contiguous visible samples; 12s threshold, cluster within 2.5s, exclude recent transport, pending operations and seeks. More → Recover stalled performs one seek-to-current-position/play attempt per still-stalled target, sequentially, using mute-first protected admission for originally audible targets and requiring advancing clocks and peer continuity before audio restoration. Stops on failure; no automatic retry, iframe rebuild or healthy-player restart. Failed audio recovery may leave target muted. Capture native buffered/seekable ranges, networkState, error code, media/source generation, loading events and preceding low-frequency samples without storing source URLs; bounded incident retention. Replay of 15 real report samples detected exactly slots 1/2/3/6 at 12077ms; advancing music slot 5 and cued slot 4 excluded. Syntax passed; actual Safari recovery unverified. No causal fix claimed.
 - v0.2.49 — denser Auto paragraphs and compact transcript transport. Auto capacity reserve reduced from 15% to 5%, keeping 50-character buckets, stable reflow and source cue boundaries. Each numbered transcript rail includes a 13px play/pause indicator with a 24px control, distinct buffering and unknown states, and the existing guarded transport on tap. Number tapping and dragging remain separate. Extracted sizing/state checks and syntax passed; actual iPad text fit, rail spacing and gesture behavior remain unverified. Representative usable panes 350×210 and 600×180 CSS px increase from 400 to 500 and 600 to 700 chars respectively; 200×180 remains 200 due to bucketing.
 - v0.2.48: distinguish natural forward paragraph arrival from intra-paragraph cursor movement using a single 850ms colored numbered-edge pulse, with no additional scroll animation, geometry change or playback command. Persistent More menu toggle defaults on. Suppressed for reflow, first observation, hidden/manual-review panes, drag, self-test, pending/recent seek, reverse or discontinuous clock and suspension gaps. Continuous playback across short caption gaps retains last paragraph identity. Extracted event classifier verified against same-row ticks, one forward transition, caption gap, seek jump, disabled eligibility and suspended observation. Syntax passed; Safari visibility and peripheral detectability remain unverified. Small native seeks indistinguishable from normal progress may still produce a pulse.
