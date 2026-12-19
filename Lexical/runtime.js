@@ -38,7 +38,7 @@ globalThis.FKENLexical = (() => {
     function* matches(text, threshold) {
       if(!threshold) return;
       for(const m of text.matchAll(words)) if(shouldAccent(m[0],threshold))
-        yield {text:m[0],start:m.index,end:m.index+m[0].length};
+        yield {text:m[0],start:m.index,end:m.index+m[0].length,override:include.has(normalize(m[0]))};
     }
     return {rank,shouldAccent,tokens,matches,size:ranks.size};
   }
