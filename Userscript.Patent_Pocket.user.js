@@ -1,20 +1,20 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.9
+// @version      0.1.10
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
 // @grant        GM_addStyle
-// @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/84f9ae8165799c6e6f9f628c6ac3f7d4d6e3e6c6/Lexical/runtime.js
+// @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/21b2597d21841cf4e0eac0a7a25abf4ff0130218/Lexical/runtime.js
 // @connect      raw.githubusercontent.com
 // @run-at       document-idle
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.9', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.10', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -91,7 +91,7 @@ function accentProse(root,allowLinks=false,enabled=true){
  for(const n of nodes){
   const text=n.nodeValue,frag=document.createDocumentFragment();let end=0,changed=false;
   for(const m of lexicalRanks.matches(text,state.lexicalDensity)){
-   frag.append(document.createTextNode(text.slice(end,m.start)),el('span','pp-lex-word',m.text));end=m.end;changed=true;
+   frag.append(document.createTextNode(text.slice(end,m.start)),el('span','pp-lex-word'+(m.override?' pp-lex-included':''),m.text));end=m.end;changed=true;
   }
   if(changed){frag.append(document.createTextNode(text.slice(end)));n.replaceWith(frag)}
  }
@@ -113,7 +113,7 @@ function lexicalControl(){
  apply();return wrap;
 }
 const CSS=`
-.pp-lex-word{color:#8250b5}
+.pp-lex-word{color:#8250b5}.pp-lex-word.pp-lex-included{color:#b85b0a}
 
 .pp-ui,.pp-overlay,.pp-actions{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#26333c;box-sizing:border-box}
 .pp-ui *,.pp-overlay *,.pp-actions *{box-sizing:border-box}.pp-ui [hidden],.pp-overlay [hidden]{display:none!important}
