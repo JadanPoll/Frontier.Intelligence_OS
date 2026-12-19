@@ -476,10 +476,9 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
     try{
      const base=RAW+HOME+'/main/Lexical/',stamp='?v='+Math.floor(Date.now()/300000);
      const [include,exclude]=await Promise.all([request(base+'inclusion.json'+stamp),request(base+'exclusion.json'+stamp)]);
-     policy={include,exclude};
-     // Validate before caching user edits.
-     FKENLexical.createLexicon({schema:'lexical.frequency.v1',words:[]},policy);
-     await safeSet(policyKey,{at:Date.now(),policy});
+     const candidate={include,exclude};
+     FKENLexical.createLexicon({schema:'lexical.frequency.v1',words:[]},candidate);
+     policy=candidate;await safeSet(policyKey,{at:Date.now(),policy});
     }catch(e){if(!policy)throw e;console.warn('[FKEN lexical policy] Using cached lists',e);}
    }
    if(cached){try{acceptWords(cached,policy);return;}catch{}}
