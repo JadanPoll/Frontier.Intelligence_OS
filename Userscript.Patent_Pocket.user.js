@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.10
+// @version      0.1.11
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -14,7 +14,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.10', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.11', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -166,9 +166,29 @@ function rowFromCard(card){
   return {...p,title:val($('h3',titleNode||card))||p.id, inventor:labels[0]||'',assignee:labels[1]||'',priority:date('Priority'),filed:date('Filed'),published:date('Published')||date('Granted'),snippet:val($('div.flex > raw-html',card)),thumb:$('img.thumbnail',card)?.getAttribute('src')||'',card};
 }
 let pageKey='', pageRows=new Map(), pagePending=null, pageFooter=null, pageBlocked=false, lastNativeIds='', lastPageUrl='', lastSearchText='', pageTimer, pageMessage='', restoringScroll=false;
-function searchKey(){const u=new URL(location.href);u.searchParams.delete('page');u.searchParams.sort();return u.pathname+u.search}
+function searchKey(){const u=new URL(location.href);for(const k of ['page','oq'])u.searchParams.delete(k);u.searchParams.sort();return u.pathname+u.search}
 function searchText(){return ($('#searchInput')?.value||'').trim()}
-function resetPages(){pageRows.clear();clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage='';lastNativeIds='';lastPageUrl='';lastSearchText='';pageKey='';fingerprint=''}
+function resetPages(){clearCheckpoint();pageRows.clear();clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage='';lastNativeIds='';lastPageUrl='';lastSearchText='';pageKey='';fingerprint=''}
+// Native paging can replace the document on some browsers. Keep the accumulated
+// rows only for a pending Pocket-initiated navigation in this tab.
+const CHECKPOINT='patent-pocket-paging.v1';
+function clearCheckpoint(){try{sessionStorage.removeItem(CHECKPOINT)}catch{}}
+function saveCheckpoint(p){try{sessionStorage.setItem(CHECKPOINT,JSON.stringify({
+ at:Date.now(),key:p.key,query:p.query,ids:p.ids,url:lastPageUrl,
+ rows:[...pageRows.values()],scroll:{x:p.scroll.x,y:p.scroll.y}
+ }))}catch(e){console.warn('[Patent Pocket] Paging checkpoint unavailable',e)}}
+function resumeCheckpoint(){
+ try{
+  const raw=sessionStorage.getItem(CHECKPOINT);if(!raw)return;
+  const c=JSON.parse(raw);
+  if(Date.now()-c.at>60000||c.key!==searchKey()||!Array.isArray(c.rows)||!c.ids){clearCheckpoint();return}
+  pageKey=c.key;pageRows=new Map(c.rows.filter(r=>r?.id).map(r=>[r.id,r]));
+  lastNativeIds=c.ids;lastPageUrl=c.url;lastSearchText=c.query;
+  pagePending={ids:c.ids,key:c.key,query:c.query,scroll:{x:c.scroll?.x||0,y:c.scroll?.y||0,entries:[]}};
+  pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),12000);
+ }catch{clearCheckpoint()}
+}
+let pagingCandidate='',pagingCandidateAt=0;
 function nextButton(){
  const p=$('search-results search-paging');if(!p)return null;
  const visible=n=>n&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden'&&!n.closest('[hidden]');
@@ -196,7 +216,7 @@ function restoreScroll(snapshot){
  requestAnimationFrame(()=>{for(const [n,y] of snapshot.entries)if(n.isConnected)n.scrollTop=y;window.scrollTo(snapshot.x,snapshot.y);requestAnimationFrame(()=>{restoringScroll=false})});
 }
 function stopPaging(message,error=false){
- clearTimeout(pageTimer);pagePending=null;pageBlocked=true;pageMessage=message;updatePager();if(error)setStatus(message,true);
+ clearCheckpoint();pagingCandidate='';clearTimeout(pageTimer);pagePending=null;pageBlocked=true;pageMessage=message;updatePager();if(error)setStatus(message,true);
 }
 function loadNext(){
  if(pagePending||state.mode==='original'||overlay||!lastNativeIds)return;
@@ -204,7 +224,7 @@ function loadNext(){
  try{
   const b=nextButton();if(!b){stopPaging('No enabled native Next found');return}
   setStatus('');pageBlocked=false;pageMessage='';pagePending={ids:lastNativeIds,key:pageKey,query:searchText(),scroll:scrollSnapshot()};
-  updatePager();clearTimeout(pageTimer);pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),12000);
+  pagingCandidate='';saveCheckpoint(pagePending);updatePager();clearTimeout(pageTimer);pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),12000);
   b.click();
  }catch(e){stopPaging('Pagination failed: '+(e?.message||e),true);console.warn('[Patent Pocket]',e)}
 }
@@ -251,8 +271,14 @@ function sync(){try{
  if(key!==pageKey||(pagePending&&query!==pagePending.query)||(!pagePending&&lastNativeIds&&(url!==lastPageUrl||(ids!==lastNativeIds&&(query!==lastSearchText||!next.some(r=>lastNativeIds.split('|').includes(r.id)))))))resetPages();
  pageKey=key;
  if(pagePending&&ids!==pagePending.ids&&!next.some(r=>!pagePending.ids.split('|').includes(r.id)))return;
+ // Google may update result cards in several DOM batches. Wait for the IDs
+ // to settle before committing the next page to the accumulated table.
+ if(pagePending&&ids!==pagePending.ids){
+  if(pagingCandidate!==ids){pagingCandidate=ids;pagingCandidateAt=Date.now();setTimeout(sync,300);return}
+  if(Date.now()-pagingCandidateAt<250){setTimeout(sync,300);return}
+ }
  const completed=pagePending&&ids!==pagePending.ids?pagePending:null;
- if(completed){clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage=''}
+ if(completed){clearCheckpoint();pagingCandidate='';clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage='';setStatus('')}
  if(ids!==lastNativeIds||url!==lastPageUrl)lastSearchText=query;
  lastNativeIds=ids;lastPageUrl=url;
  const before=pageRows.size;
@@ -343,6 +369,6 @@ const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target
 observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-result']});
 window.addEventListener('popstate',()=>{fingerprint='';sync()});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay)closeOverlay()});
 if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){const previous=state.mode;state=loadState(v);if(previous!==state.mode&&(previous==='original'||state.mode==='original'))resetPages();fingerprint='';sync();refreshControls();refreshLexical()}});
-$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
-sync();
+$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
+resumeCheckpoint();sync();
 })();
