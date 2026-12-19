@@ -1,13 +1,17 @@
-# Lexical salience
+# FKEN lexical accents
 
-A reusable English frequency-rank layer for rapid visual navigation. Accent words outside the top N rather than maintaining an exhaustive uncommon-word list.
+FKEN owns the shared word-accent rules. Neural Coactivation and Patent Pocket use the same engine and editable lists.
 
-- `english.frequency.json`: 20,000 ranked word forms; array index + 1 is rank.
-- `lexical.js`: dependency-free ES module, `createLexicon(data)` returns `rank(word)`, `tokens(text)`, and `size`. Unknown Latin-script words have rank Infinity; non-Latin and mixed-script tokens are unranked (rank 0, `word: false`). Tokens preserve all original characters.
-- `index.html`: paste a passage and compare accent density and style. Serve over HTTP (not file://).
+- [inclusion.json](inclusion.json) — words to always accent while accents are enabled, including common words. Add a word as a JSON string.
+- [exclusion.json](exclusion.json) — words to never accent. Exclusion wins if a word appears in both lists.
+- [english.frequency.json](english.frequency.json) — the original 20,000 ranked OpenSubtitles word forms. Array index + 1 is rank. Keep this corpus unchanged.
+- [runtime.js](runtime.js) — shared normalization, tokenization, ranking and accent decisions. [lexical.js](lexical.js) exposes it as a browser module.
+- [index.html](index.html) — preview the accent settings over a passage. Serve over HTTP.
 
-Source: [Hermit Dave / FrequencyWords 2018](https://github.com/hermitdave/FrequencyWords), English 50k list, derived from [OPUS OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles.php). Data is CC BY-SA 4.0; attribution, source blob and modifications are embedded in JSON. The original proposed word_lists dataset has noncommercial restrictions; this source avoids those restrictions. Subtitle frequency is a conversational baseline, not a technical vocabulary or word prevalence measure.
+For example, `["quantum", "photolithography"]` in inclusion accents both words even when the frequency threshold would suppress them. Lists are case-insensitive and accept single Latin-script words with optional internal apostrophes. Non-Latin and mixed-script tokens are left alone. Turning accents off also disables inclusions.
 
-Reproduce: read the first 30,000 lines of content/2018/en/en_50k.txt at the recorded blob, take the first space-separated field, lowercase, keep ASCII letters with optional internal apostrophe, deduplicate preserving order, take the first 20,000. Preserve metadata and license.
+The userscripts pin the engine revision through `@require` and read the lists from `main`. Lists are cached for five minutes and applied when the script next initializes its lexical layer. Reload an open page to pick up changes. If the network fails, the last cached lists are used when available. Invalid edits surface as a loading error.
 
-Defaults: balanced top 3,000 unaccented; sparse 10,000; dense 1,000. Color is default to avoid changing line wrapping. Rarity is not importance; names, inflections and other Latin-script languages may be overaccented. Patent Pocket pins the original 20,000-word corpus revision; no synthetic technical vocabulary is added. Future integrations can combine ranks with glossary activation and document-local salience without changing the dataset.
+Source: [Hermit Dave / FrequencyWords 2018](https://github.com/hermitdave/FrequencyWords), derived from [OPUS OpenSubtitles](https://opus.nlpl.eu/OpenSubtitles.php). Data is CC BY-SA 4.0. Attribution, source blob and modifications are embedded in the JSON. The corpus is a conversational baseline. No custom words are inserted into it.
+
+Defaults are sparse top 10,000 unaccented, balanced top 3,000, and dense top 1,000. Rarity does not establish conceptual importance. Glossary activation and word accents remain independent.
