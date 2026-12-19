@@ -1,18 +1,20 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.8
+// @version      0.1.9
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
 // @grant        GM_addStyle
+// @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/84f9ae8165799c6e6f9f628c6ac3f7d4d6e3e6c6/Lexical/runtime.js
+// @connect      raw.githubusercontent.com
 // @run-at       document-idle
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.8', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.9', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -49,18 +51,29 @@ function exportSaved(){const data=Object.values(state.saved).map(r=>({...r,url:O
 const LEX_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c378ae633a411fb2de48cf59fed9cbc5d0a9a6ee/Lexical/english.frequency.json';
 const LEX_KEY='patent-pocket-lexical-opensubtitles-v3';
 let lexicalRanks=null, lexicalPending=null;
-function acceptLexicon(data){
+function acceptLexicon(data,policy){
  if(data?.schema!=='lexical.frequency.v1'||!Array.isArray(data.words)||data.words.length!==20000||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d')throw Error('Invalid lexical dataset');
- lexicalRanks=new Map(data.words.map((w,i)=>[w,i+1]));
+ lexicalRanks=FKENLexical.createLexicon(data,policy);
 }
 async function loadLexicon(){
  if(lexicalRanks)return;
  if(lexicalPending)return lexicalPending;
  lexicalPending=(async()=>{
-  try{const cached=typeof GM_getValue==='function'?GM_getValue(LEX_KEY,''):'';if(cached){acceptLexicon(JSON.parse(cached));return}}catch{}
-  const response=await fetch(LEX_URL,{credentials:'omit'});
-  if(!response.ok)throw Error('Lexical data HTTP '+response.status);
-  const data=await response.json();acceptLexicon(data);
+  const policyKey='patent-pocket-lexical-policy-v1';
+  let old=null,cached=null;
+  try{if(typeof GM_getValue==='function'){old=GM_getValue(policyKey,null);cached=GM_getValue(LEX_KEY,'');}}catch{}
+  let policy=old?.policy;
+  const read=async url=>{const r=await fetch(url,{credentials:'omit',cache:'no-cache'});if(!r.ok)throw Error('Lexical data HTTP '+r.status);return r.json()};
+  if(!policy||Date.now()-old.at>300000){
+   try{
+    const base='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Lexical/',stamp='?v='+Math.floor(Date.now()/300000);
+    const [include,exclude]=await Promise.all([read(base+'inclusion.json'+stamp),read(base+'exclusion.json'+stamp)]);
+    policy={include,exclude};FKENLexical.createLexicon({schema:'lexical.frequency.v1',words:[]},policy);
+    try{if(typeof GM_setValue==='function')GM_setValue(policyKey,{at:Date.now(),policy});}catch{}
+   }catch(e){if(!old?.policy)throw e;policy=old.policy;console.warn('[Patent Pocket lexical] Using cached lists',e);}
+  }
+  if(cached){try{acceptLexicon(JSON.parse(cached),policy);return;}catch{}}
+  const data=await read(LEX_URL);acceptLexicon(data,policy);
   try{if(typeof GM_setValue==='function')GM_setValue(LEX_KEY,JSON.stringify(data))}catch{}
  })();
  try{await lexicalPending}finally{lexicalPending=null}
@@ -77,11 +90,8 @@ function accentProse(root,allowLinks=false,enabled=true){
  while(walker.nextNode()){const n=walker.currentNode;if(!n.parentElement?.closest(allowLinks?'button,code,pre,sup,sub':'a,button,code,pre,sup,sub,h1,h2,h3,h4,h5,h6'))nodes.push(n)}
  for(const n of nodes){
   const text=n.nodeValue,frag=document.createDocumentFragment();let end=0,changed=false;
-  for(const m of text.matchAll(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu)){
-   if(!/^(?:\p{Script=Latin}\p{M}*)+(?:['’](?:\p{Script=Latin}\p{M}*)+)*$/u.test(m[0].normalize('NFKC')))continue;
-   const rank=lexicalRanks.get(m[0].normalize('NFKC').toLowerCase().replace(/’/g,"'"))??Infinity;
-   if(rank<=state.lexicalDensity)continue;
-   frag.append(document.createTextNode(text.slice(end,m.index)),el('span','pp-lex-word',m[0]));end=m.index+m[0].length;changed=true;
+  for(const m of lexicalRanks.matches(text,state.lexicalDensity)){
+   frag.append(document.createTextNode(text.slice(end,m.start)),el('span','pp-lex-word',m.text));end=m.end;changed=true;
   }
   if(changed){frag.append(document.createTextNode(text.slice(end)));n.replaceWith(frag)}
  }
