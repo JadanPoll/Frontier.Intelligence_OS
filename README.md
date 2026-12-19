@@ -9,6 +9,31 @@ An evolving attempt to reduce the distance between human intention and useful co
 - **YouTube Multiview** — multiple synchronized viewing and reading panes. [Overview and implementation notes](docs/Product.YouTube_Multiview.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js)
 - **FKEN Neural Coactivation** — activate relevant vocabulary, equations, questions, and resources while reading. [Overview and implementation notes](docs/Product.Neural_Coactivation.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Neural_Coactivation.user.js)
 
+
+## In use
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>GitHub Pocket</strong><br>
+      <a href="Image.GithubView_2.jpeg"><img src="Image.GithubView_2.jpeg" alt="GitHub Pocket exploring a repository with semantic source regions and structured code context" width="100%"></a>
+      <sub>Navigate large repositories through semantic regions, symbol context, and structured source views.</sub>
+    </td>
+    <td width="50%">
+      <strong>Neural Coactivation</strong><br>
+      <a href="Image.NeuralView.png"><img src="Image.NeuralView.png" alt="Neural Coactivation sidebar showing contextual glossary collections and related concepts" width="100%"></a>
+      <sub>Bring relevant vocabulary, equations, questions, and nearby concepts into the reading context.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <strong>YouTube Multiview</strong><br>
+      <a href="Image.Youtube_Multiview_2.jpeg"><img src="Image.Youtube_Multiview_2.jpeg" alt="YouTube Multiview arranging multiple videos and synchronized transcript panes around a central reading workspace" width="100%"></a>
+      <sub>Arrange multiple videos and transcript panes into a shared viewing and comparison workspace.</sub>
+    </td>
+  </tr>
+</table>
+
 ## Repository map
 
 | Location | Purpose |
