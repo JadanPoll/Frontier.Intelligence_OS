@@ -66,7 +66,7 @@ Tool-side syntax and parser checks passed. Live v0.4.29 recognized 1,423 files a
 
 ## Try the current implementation (v0.4.1)
 
-[Install / view raw AI_Pill.user.js](https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/AI_Pill.user.js) · [Source](AI_Pill.user.js).
+[Install / view raw AI_Pill.user.js](https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/AI_Pill.user.js) · [Source](../Userscript.AI_Pill.user.js).
 
 Install using your Safari userscript manager (on iPad, import or save the .user.js into the manager's scripts folder if the raw link does not trigger installation). Grant access to a public test site, such as Wikipedia or GitHub, and reload. The script matches all HTTP(S) websites; limit site permissions to what you actually use. The manager must support the pinned Eruda @require dependency. It is third-party code; review before allowing on sensitive sites. No new backend or iSH setup.
 

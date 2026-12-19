@@ -2,7 +2,7 @@
 
 ### GitHub Pocket — repository atlas (v0.2.5)
 
-[Install GitHub Pocket](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/GitHub-Pocket.user.js) · [Source](GitHub-Pocket.user.js) · [Update Pocket for direct Ask](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Pocket.user.js).
+[Install GitHub Pocket](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.GitHub_Pocket.user.js) · [Source](../Userscript.GitHub_Pocket.user.js) · [Update Pocket for direct Ask](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Pocket.user.js).
 
 Open any public repository on GitHub and tap **Repo**. Search the recursive file inventory and open files in place. Indexed files show compact lexical signatures and heat strips. Explore opens the repository landscape. Recent repositories reopen from local revision snapshots; ↻ explicitly checks the selected ref for updates. Cached snapshots are visibly marked; truncated trees are marked incomplete. Enter `owner/repo@ref` for a non-default branch or commit.
 

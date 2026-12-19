@@ -2,7 +2,7 @@
 
 ## FKEN Neural Coactivation (v0.1.20)
 
-[Install / update userscript](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Neural_Coactivation.user.js) · [Source](Neural_Coactivation.user.js) · [Design and validation](research/Neural_Coactivation.md)
+[Install / update userscript](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Neural_Coactivation.user.js) · [Source](../Userscript.Neural_Coactivation.user.js) · [Design and validation](research/Neural_Coactivation.md)
 
 A docked, resizable right-hand reading sidebar activates existing FKEN vocabularies, equations, questions and resources from the viewport. Drag the left edge to resize, pull the title left to float, drag near the right edge to re-dock, or use ⋯ → Dock sidebar / Float panel. Close to restore the page. Narrow screens use an overlay rather than squeezing the article excessively.
 

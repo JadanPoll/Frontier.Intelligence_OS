@@ -2,7 +2,7 @@
 
 ### Pocket — Notes and Ask (v0.7.6)
 
-[Install / update Pocket.user.js](https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js) · [Source](Pocket.user.js) · [Goal: operate at the speed of thought](Can_I_Operate_At_The_Speed_Of_Thought.md).
+[Install / update Pocket.user.js](https://raw.githubusercontent.com/JadanPoll/AI_Pill_OS/main/Pocket.user.js) · [Source](../Userscript.Pocket.user.js) · [Goal: operate at the speed of thought](Can_I_Operate_At_The_Speed_Of_Thought.md).
 
 Notes preserves discoveries; Ask brings intelligence to the page where a thought arises. The ordinary path is: select context (optional) → Ask → continue reading → answer arrives in Pocket. One installed script owns cross-site GM storage. No additional server, API account or app. The working tray and durable notes retain their existing keys. SnapDOM v3.8.3 with a manager preamble worked on a real GitHub page in Safari; image reconstruction and composite clipboard paste remain separate capabilities.
 

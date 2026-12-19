@@ -53,7 +53,7 @@ jobs:
           git diff --check
       - name: Commit generated outputs only if changed
         run: |
-          git add -- GitHub-Pocket.user.js research/Adaptive.Program.Projections/Sketch.Inventory.json
+          git add -- Userscript.GitHub_Pocket.user.js research/Adaptive.Program.Projections/Sketch.Inventory.json
           if git diff --cached --quiet; then
             echo 'Generated artifacts already synchronized.'
             exit 0

@@ -4,10 +4,10 @@ An evolving attempt to reduce the distance between human intention and useful co
 
 ## Working interfaces
 
-- **Pocket** — Notes and contextual Ask, with answers returned to the page. [Overview and implementation notes](docs/Product.Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Pocket.user.js)
-- **GitHub Pocket** — repository exploration, source navigation, and revision-pinned context. [Overview and implementation notes](docs/Product.GitHub_Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/GitHub-Pocket.user.js)
-- **YouTube Multiview** — multiple synchronized viewing and reading panes. [Overview and implementation notes](docs/Product.YouTube_Multiview.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/YouTube-Multiview.user.js)
-- **FKEN Neural Coactivation** — activate relevant vocabulary, equations, questions, and resources while reading. [Overview and implementation notes](docs/Product.Neural_Coactivation.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Neural_Coactivation.user.js)
+- **Pocket** — Notes and contextual Ask, with answers returned to the page. [Overview and implementation notes](docs/Product.Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Pocket.user.js)
+- **GitHub Pocket** — repository exploration, source navigation, and revision-pinned context. [Overview and implementation notes](docs/Product.GitHub_Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.GitHub_Pocket.user.js)
+- **YouTube Multiview** — multiple synchronized viewing and reading panes. [Overview and implementation notes](docs/Product.YouTube_Multiview.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.YouTube_Multiview.user.js)
+- **FKEN Neural Coactivation** — activate relevant vocabulary, equations, questions, and resources while reading. [Overview and implementation notes](docs/Product.Neural_Coactivation.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Neural_Coactivation.user.js)
 
 
 ## In use
@@ -38,7 +38,7 @@ An evolving attempt to reduce the distance between human intention and useful co
 
 | Location | Purpose |
 |---|---|
-| Root userscripts | Installable userscripts; kept at stable URLs |
+| `Userscript.*.user.js` | Installable userscripts, named by type then product |
 | `GitHub-Pocket/` | Modular source files and build for GitHub Pocket |
 | `multiview/` | YouTube Multiview interface, evidence, and feature research |
 | `research/` | Experiments, source investigations, datasets, and prototypes |
@@ -62,4 +62,4 @@ The central objective is to make intelligence and computational capabilities ava
 
 ## Development
 
-GitHub Pocket is assembled from the ordered modules in `GitHub-Pocket/` using its build script. The published userscript remains at the repository root for a stable installation URL. Other userscripts are maintained as standalone installable artifacts.
+GitHub Pocket is assembled from the ordered modules in `GitHub-Pocket/` using its build script. The published artifact is `Userscript.GitHub_Pocket.user.js`; the `Userscript.*.user.js` prefix distinguishes installable scripts from other JavaScript files. Other userscripts are maintained as standalone installable artifacts.
