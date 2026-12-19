@@ -2,9 +2,9 @@
 export function createLexicon(data) {
   if(data.schema !== 'lexical.frequency.v1' || !Array.isArray(data.words)) throw Error('Invalid frequency lexicon');
   const ranks = new Map(data.words.map((word,i)=>[word,i+1]));
-  const rank = word => ranks.get(word.normalize('NFKC').toLowerCase().replace(/’/g,"'")) ?? Infinity;
+  const rank = word => !/^\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*$/u.test(word.normalize('NFKC')) ? 0 : ranks.get(word.normalize('NFKC').toLowerCase().replace(/’/g,"'")) ?? Infinity;
   function* tokens(text) {
-    const re=/\p{L}+(?:['’]\p{L}+)*/gu;
+    const re=/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu;
     let end=0;
     for(const match of text.matchAll(re)){
       if(match.index>end)yield {text:text.slice(end,match.index),word:false};
