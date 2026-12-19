@@ -156,7 +156,7 @@ let pageKey='', pageRows=new Map(), pagePending=null, pageFooter=null, pageBlock
 function searchKey(){const u=new URL(location.href);u.searchParams.delete('page');u.searchParams.sort();return u.pathname+u.search}
 function nextButton(){
  const p=$('search-results search-paging');if(!p)return null;
- const bs=$('paper-icon-button',p).filter(b=>b.getClientRects().length&&!b.disabled&&!b.hasAttribute('disabled')&&b.getAttribute('aria-disabled')!=='true');
+ const bs=$$('paper-icon-button',p).filter(b=>b.getClientRects().length&&!b.disabled&&!b.hasAttribute('disabled')&&b.getAttribute('aria-disabled')!=='true');
  const icon=b=>String(b.icon||b.getAttribute('icon')||$('iron-icon',b)?.icon||'').split(':').pop();
  return bs.find(b=>/^(chevron-right|navigate-next|keyboard-arrow-right|arrow-forward)$/.test(icon(b)))||bs.find(b=>/^next$/i.test(b.title||b.getAttribute('aria-label')||''))||(bs.length===2?bs[0]:bs.length===4?bs[2]:null);
 }
@@ -197,7 +197,7 @@ function sync(){try{
  lastNativeIds=ids;lastPageUrl=url;
  if(state.mode==='original'){pageRows.clear();for(const r of next)pageRows.set(r.id,r)}else for(const r of next){const {card,...data}=r;pageRows.set(r.id,data)}
  const sig=[...pageRows.values()].map(r=>[r.id,r.title,r.assignee,r.inventor,r.snippet,r.priority,r.filed,r.published].join('|')).join('\n');
- if(section!==nextSection||!toolbar?.isConnected){$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());toolbar?.remove();table?.remove();section=nextSection;table=el('div','pp-ui');table.id='pp-database';pageFooter?.remove();pageFooter=el('div','pp-ui pp-row');pageFooter.id='pp-pager';pageFooter.style.cssText='justify-content:center;padding:12px';pageFooter.append(button('Load more',loadNext));section.before(createToolbar(),table,pageFooter);fingerprint=''}
+ if(section!==nextSection||!toolbar?.isConnected){$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());toolbar?.remove();table?.remove();section=nextSection;table=el('div','pp-ui');table.id='pp-database';pageFooter?.remove();pageFooter=el('div','pp-ui pp-row');pageFooter.id='pp-pager';pageFooter.style.cssText='justify-content:center;padding:12px';pageFooter.append(button('Load more',loadNext));section.before(createToolbar(),table,pageFooter);fingerprint=''}
  rows=[...pageRows.values()];modeClasses(true);
  for(const r of next){const article=$('article.result',r.card);let bar=$('.pp-actions',article);if(bar?.dataset.id!==r.id){bar?.remove();bar=actions(r);bar.dataset.id=r.id;article.append(bar)}}
  if(sig!==fingerprint){fingerprint=sig;renderTable()}refreshLexical();
@@ -274,6 +274,6 @@ const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target
 observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-result']});
 window.addEventListener('popstate',()=>{fingerprint='';sync()});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay)closeOverlay()});
 if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){state=loadState(v);fingerprint='';sync();refreshControls();refreshLexical()}});
-$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
+$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
 sync();
 })();
