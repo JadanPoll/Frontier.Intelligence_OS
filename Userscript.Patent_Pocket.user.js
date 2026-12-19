@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.7
+// @version      0.1.8
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -12,8 +12,8 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.6', KEY='patent-pocket-v1', ORIGIN=location.origin;
-if (document.documentElement.dataset.ppActive === VERSION) return;
+const VERSION='0.1.8', KEY='patent-pocket-v1', ORIGIN=location.origin;
+if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const val=n=>n ? (n.getAttribute('content') || n.textContent || '').trim() : '';
@@ -46,11 +46,11 @@ function actions(r,read=true){const bar=el('div','pp-actions');if(read)add(bar,b
 function copy(text){if(navigator.clipboard?.writeText)return navigator.clipboard.writeText(text).then(()=>setStatus('Copied')).catch(()=>copyFallback(text));return copyFallback(text)}
 function copyFallback(text){const t=el('textarea');t.value=text;document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw Error('Clipboard unavailable');setStatus('Copied')}finally{t.remove()}}
 function exportSaved(){const data=Object.values(state.saved).map(r=>({...r,url:ORIGIN+r.path}));const blob=new Blob([JSON.stringify({version:VERSION,patents:data},null,2)],{type:'application/json'});const a=el('a');a.href=URL.createObjectURL(blob);a.download='patent-pocket-saved.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);setStatus('Exported '+data.length+' saved patents')}
-const LEX_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Lexical/english.frequency.json';
+const LEX_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c378ae633a411fb2de48cf59fed9cbc5d0a9a6ee/Lexical/english.frequency.json';
 const LEX_KEY='patent-pocket-lexical-opensubtitles-v3';
 let lexicalRanks=null, lexicalPending=null;
 function acceptLexicon(data){
- if(data?.schema!=='lexical.frequency.v1'||!Array.isArray(data.words)||data.words.length<10000)throw Error('Invalid lexical dataset');
+ if(data?.schema!=='lexical.frequency.v1'||!Array.isArray(data.words)||data.words.length!==20000||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d')throw Error('Invalid lexical dataset');
  lexicalRanks=new Map(data.words.map((w,i)=>[w,i+1]));
 }
 async function loadLexicon(){
@@ -77,7 +77,8 @@ function accentProse(root,allowLinks=false,enabled=true){
  while(walker.nextNode()){const n=walker.currentNode;if(!n.parentElement?.closest(allowLinks?'button,code,pre,sup,sub':'a,button,code,pre,sup,sub,h1,h2,h3,h4,h5,h6'))nodes.push(n)}
  for(const n of nodes){
   const text=n.nodeValue,frag=document.createDocumentFragment();let end=0,changed=false;
-  for(const m of text.matchAll(/\p{Script=Latin}+(?:['’]\p{Script=Latin}+)*/gu)){
+  for(const m of text.matchAll(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu)){
+   if(!/^(?:\p{Script=Latin}\p{M}*)+(?:['’](?:\p{Script=Latin}\p{M}*)+)*$/u.test(m[0].normalize('NFKC')))continue;
    const rank=lexicalRanks.get(m[0].normalize('NFKC').toLowerCase().replace(/’/g,"'"))??Infinity;
    if(rank<=state.lexicalDensity)continue;
    frag.append(document.createTextNode(text.slice(end,m.index)),el('span','pp-lex-word',m[0]));end=m.index+m[0].length;changed=true;
@@ -89,7 +90,7 @@ function refreshLexical(){
  for(const select of $$('[data-pp-lex-select]'))select.value=String(state.lexicalDensity);
  if(overlay)for(const root of $$('.pp-prose,.pp-lex-excerpt',overlay))accentProse(root);
  for(const root of $$('.pp-lex-text'))accentProse(root,true);
- for(const card of $$('search-result-item'))for(const root of $$('h3,div.flex > raw-html',card))accentProse(root,true,state.mode==='gallery');
+ // Only decorate Pocket-owned content; native results remain untouched.
 }
 function lexicalText(node){node.classList.add('pp-lex-text');accentProse(node,true);return node}
 function lexicalControl(){
@@ -117,8 +118,8 @@ html.pp-gallery #resultsLayout,html.pp-table #resultsLayout{width:100%!important
 html.pp-gallery #resultsContainer,html.pp-table #resultsContainer{max-width:1800px!important;margin:0 auto!important;flex:1 1 auto!important;width:auto!important;min-width:0!important}
 html.pp-hide-chart #rightResult{display:none!important;flex:0 0 0!important;width:0!important}
 html.pp-hide-download #count.search-results .headerButton{display:none!important}
-html.pp-gallery section.style-scope.search-results{display:block!important;max-width:none!important;column-width:340px!important;column-gap:16px!important}
-html.pp-gallery section.style-scope.search-results>div.padding,html.pp-gallery section.style-scope.search-results>header{display:none!important}
+html.pp-gallery section.style-scope.search-results{max-width:none!important}
+
 html.pp-gallery search-result-item{display:block!important;padding:0!important;margin:0 0 16px!important;break-inside:avoid!important;-webkit-column-break-inside:avoid!important}
 html.pp-gallery search-result-item article.result{height:auto!important;margin:0!important;background:#fff!important;border:1px solid #dce3e6!important;border-radius:8px!important;padding:14px!important}
 html.pp-gallery search-result-item h3{font-size:16px!important;line-height:1.35!important}
@@ -132,7 +133,7 @@ html:not(.pp-gallery) search-result-item .pp-actions{display:none!important}
 .pp-grid th,.pp-grid td{border-bottom:1px solid #dce3e6;text-align:left;vertical-align:top;padding:8px;overflow-wrap:break-word;word-break:normal}
 .pp-grid th{background:#f2f5f6;color:#54616a;font-weight:600;position:sticky;top:0;z-index:1}.pp-grid th button{border:0;background:transparent;padding:0;cursor:pointer;font:inherit;color:inherit}
 .pp-grid tr:nth-child(even){background:#f8fafb}.pp-grid td img{width:66px;height:66px;object-fit:contain;border:1px solid #e0e6e8;background:#fff;float:left;margin:0 8px 4px 0}
-.pp-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.pp-muted{color:#687680;font-size:12px}
+.pp-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}.pp-gallery-grid>.pp-entry{border:1px solid #dce3e6;border-radius:8px;padding:12px;min-width:0}.pp-gallery-grid>.pp-entry>.pp-link{font-size:16px;line-height:1.35;font-weight:500}.pp-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.pp-muted{color:#687680;font-size:12px}
 .pp-overlay{position:fixed;inset:0;z-index:2147483100;background:#17293255;display:flex;align-items:center;justify-content:center;padding:clamp(4px,2vw,24px)}
 .pp-dialog{background:#fff;border:1px solid #bcc9cf;box-shadow:0 10px 50px #17293233;border-radius:9px;display:flex;flex-direction:column;width:min(1200px,100%);height:min(88dvh,960px);min-height:0;overflow:hidden}
 .pp-dialog.pp-wide{width:100%;height:95dvh}.pp-head{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid #dce3e6;align-items:center}.pp-head h2{font-size:16px;line-height:1.3;margin:0;flex:1;min-width:150px;color:#1c2b34}.pp-tabs{display:flex;overflow-x:auto;gap:5px;padding:7px 12px;border-bottom:1px solid #dce3e6;flex-shrink:0}
@@ -145,7 +146,7 @@ html:not(.pp-gallery) search-result-item .pp-actions{display:none!important}
 @media(max-width:600px){.pp-dialog{height:94dvh}.pp-head{padding:7px}.pp-content{padding:10px}.pp-fields{grid-template-columns:100px minmax(0,1fr)}.pp-column{flex-basis:85vw}.pp-toolbar{padding:6px}.pp-btn{min-height:36px}}
 `;
 if(typeof GM_addStyle==='function')GM_addStyle(CSS);else add(document.head, Object.assign(el('style'),{textContent:CSS}));
-function setMode(mode){if(mode==='original'||state.mode==='original'){pageRows.clear();clearTimeout(pageTimer);pagePending=null;pageBlocked=false;}state.mode=mode;persist();fingerprint='';sync();}
+function setMode(mode){if(mode===state.mode)return;if(mode==='original'||state.mode==='original')resetPages();state.mode=mode;persist();fingerprint='';sync();}
 function modeClasses(ready){const h=document.documentElement;h.classList.toggle('pp-gallery',state.mode==='gallery'&&ready);h.classList.toggle('pp-table',state.mode==='table'&&ready);h.classList.toggle('pp-ready',!!ready);h.classList.toggle('pp-hide-download',ready&&state.mode!=='original'&&state.hideDownload);h.classList.toggle('pp-hide-chart',ready&&state.mode!=='original'&&state.hideChart)}
 function rowFromCard(card){
   const titleNode=$('.result-title',card), p=fromResult(titleNode?.getAttribute('data-result')||$('a[href^="/patent/"]',card)?.getAttribute('href'));
@@ -154,35 +155,65 @@ function rowFromCard(card){
   const dates=val($('h4.dates',card)), date=k=>dates.match(new RegExp(k+'\\s+(\\d{4}-\\d{2}-\\d{2})','i'))?.[1]||'';
   return {...p,title:val($('h3',titleNode||card))||p.id, inventor:labels[0]||'',assignee:labels[1]||'',priority:date('Priority'),filed:date('Filed'),published:date('Published')||date('Granted'),snippet:val($('div.flex > raw-html',card)),thumb:$('img.thumbnail',card)?.getAttribute('src')||'',card};
 }
-let pageKey='', pageRows=new Map(), pagePending=null, pageFooter=null, pageBlocked=false, lastNativeIds='', lastPageUrl='', pageTimer;
+let pageKey='', pageRows=new Map(), pagePending=null, pageFooter=null, pageBlocked=false, lastNativeIds='', lastPageUrl='', lastSearchText='', pageTimer, pageMessage='', restoringScroll=false;
 function searchKey(){const u=new URL(location.href);u.searchParams.delete('page');u.searchParams.sort();return u.pathname+u.search}
+function searchText(){return ($('#searchInput')?.value||'').trim()}
+function resetPages(){pageRows.clear();clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage='';lastNativeIds='';lastPageUrl='';lastSearchText='';pageKey='';fingerprint=''}
 function nextButton(){
  const p=$('search-results search-paging');if(!p)return null;
- const visible=n=>n&&n.getClientRects().length&&!n.disabled&&!n.hasAttribute('disabled')&&n.getAttribute('aria-disabled')!=='true'&&!n.closest('[hidden]');
+ const visible=n=>n&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden'&&!n.closest('[hidden]');
+ const enabled=n=>visible(n)&&!n.disabled&&!n.hasAttribute('disabled')&&n.getAttribute('aria-disabled')!=='true'&&!n.closest('[disabled],[aria-disabled="true"]');
  const bs=$$('paper-icon-button',p).filter(visible);
  const icon=b=>String(b.getAttribute('icon')||b.icon||$('iron-icon',b)?.getAttribute('icon')||$('iron-icon',b)?.icon||'').split(':').pop();
- const btn=bs.find(b=>/^(chevron-right|navigate-next|keyboard-arrow-right|arrow-forward)$/.test(icon(b)))||bs.find(b=>/^next$/i.test(b.title||b.getAttribute('aria-label')||''))||(bs.length===2?bs[0]:bs.length===4?bs[2]:null);
- if(btn)return btn.closest('a')||btn;
- return $$('a,button,state-modifier',p).filter(visible).find(n=>/^next$/i.test((n.textContent||'').trim())||/^next$/i.test(n.title||n.getAttribute('aria-label')||''))||null;
+ const explicit=bs.find(b=>/^(chevron-right|navigate-next|keyboard-arrow-right|arrow-forward)$/.test(icon(b))||/^next(?: page)?$/i.test(b.title||b.getAttribute('aria-label')||''));
+ if(explicit)return enabled(explicit)?explicit:null;
+ const named=$$('a,button,state-modifier',p).filter(visible).find(n=>/^next(?: page)?$/i.test((n.textContent||'').trim())||/^next(?: page)?$/i.test(n.title||n.getAttribute('aria-label')||''));
+ if(named)return enabled(named)?named:null;
+ // The AI Pill capture shows two visible paging arrows, with Next on the right.
+ // Inspect both before filtering disabled controls; never mistake Previous for Next.
+ if(bs.length===2){
+  const right=[...bs].sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left)[1];
+  return enabled(right)?right:null;
+ }
+ return null;
+}
+function scrollSnapshot(){
+ const entries=[];for(let n=pageFooter?.parentElement;n;n=n.parentElement)if(n!==document.scrollingElement&&n.scrollHeight>n.clientHeight&&/auto|scroll/.test(getComputedStyle(n).overflowY))entries.push([n,n.scrollTop]);
+ return {x:window.scrollX,y:window.scrollY,entries};
+}
+function restoreScroll(snapshot){
+ restoringScroll=true;
+ requestAnimationFrame(()=>{for(const [n,y] of snapshot.entries)if(n.isConnected)n.scrollTop=y;window.scrollTo(snapshot.x,snapshot.y);requestAnimationFrame(()=>{restoringScroll=false})});
+}
+function stopPaging(message,error=false){
+ clearTimeout(pageTimer);pagePending=null;pageBlocked=true;pageMessage=message;updatePager();if(error)setStatus(message,true);
 }
 function loadNext(){
- if(pagePending||state.mode==='original'||overlay)return;
- const b=nextButton();if(!b){pageBlocked=true;updatePager();return}
- setStatus('');pageBlocked=false;pagePending={ids:lastNativeIds,y:window.scrollY};updatePager();
- clearTimeout(pageTimer);pageTimer=setTimeout(()=>{pagePending=null;pageBlocked=true;updatePager()},12000);
- b.click();
+ if(pagePending||state.mode==='original'||overlay||!lastNativeIds)return;
+ if(searchText()!==lastSearchText){stopPaging('Finish or clear the edited search before loading more');return}
+ try{
+  const b=nextButton();if(!b){stopPaging('No enabled native Next found');return}
+  setStatus('');pageBlocked=false;pageMessage='';pagePending={ids:lastNativeIds,key:pageKey,query:searchText(),scroll:scrollSnapshot()};
+  updatePager();clearTimeout(pageTimer);pageTimer=setTimeout(()=>stopPaging('Next did not produce results. Retry manually.',true),12000);
+  b.click();
+ }catch(e){stopPaging('Pagination failed: '+(e?.message||e),true);console.warn('[Patent Pocket]',e)}
 }
 function updatePager(){
  if(!pageFooter?.isConnected)return;
- const b=$('button',pageFooter);pageFooter.hidden=state.mode==='original';
- b.disabled=!!pagePending;b.textContent=pagePending?'Loading more…':pageBlocked?'Retry / check native Next':'Load more';
+ const b=$('button',pageFooter),msg=$('.pp-pager-message',pageFooter);pageFooter.hidden=state.mode==='original';
+ b.disabled=!!pagePending||!lastNativeIds;b.textContent=pagePending?'Loading more…':pageBlocked?'Retry Next':'Load more';
+ msg.textContent=pageMessage;
 }
-function maybeNext(){if(state.mode==='original'||pageBlocked||pagePending||overlay||!pageFooter?.isConnected)return;const rect=pageFooter.getBoundingClientRect();if(rect.top<innerHeight+250&&rect.bottom>=0)loadNext()}
-window.addEventListener('scroll',maybeNext,{passive:true});
+function maybeNext(event){
+ if(event?.target!==document&&event?.target!==window&&event?.target?.nodeType===1&&pageFooter&&!event.target.contains(pageFooter))return;
+ if(state.mode==='original'||pageBlocked||pagePending||overlay||filter||restoringScroll||!pageFooter?.isConnected)return;
+ const rect=pageFooter.getBoundingClientRect();if(rect.top<innerHeight+250&&rect.bottom>=0)loadNext();
+}
+window.addEventListener('scroll',maybeNext,{passive:true,capture:true});
 function sortedRows(){let data=rows.filter(r=>!filter||[r.id,r.title,r.inventor,r.assignee,r.snippet,r.priority,r.filed,r.published].join(' ').toLowerCase().includes(filter.toLowerCase()));if(sort.key)data=[...data].sort((a,b)=>String(a[sort.key]||'').localeCompare(String(b[sort.key]||''))*sort.dir);return data}
 function renderTable(){if(!table)return;table.replaceChildren();table.hidden=state.mode==='original';table.style.display=state.mode==='original'?'none':'block';if(state.mode==='gallery'){
- const grid=el('div','pp-gallery-grid');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px';
- for(const r of sortedRows()){const card=el('div','pp-entry');if(r.thumb&&verifiedUrl(r.thumb)){const im=el('img');im.src=verifiedUrl(r.thumb);im.loading='lazy';im.style.cssText='width:76px;height:76px;object-fit:contain;float:left;margin:0 10px 6px 0';card.append(im)}add(card,lexicalText(link(r.title,r.path)),el('div','pp-muted',r.id),el('div','pp-muted',[r.assignee,r.inventor,r.published].filter(Boolean).join(' · ')),lexicalText(el('div','pp-clamp',r.snippet)),actions(r));grid.append(card)}table.append(grid);refreshControls();return}
+ const grid=el('div','pp-gallery-grid');
+ for(const r of sortedRows()){const card=el('div','pp-entry');if(r.thumb&&verifiedUrl(r.thumb)){const im=el('img');im.src=verifiedUrl(r.thumb);im.loading='lazy';im.style.cssText='width:76px;height:76px;object-fit:contain;float:left;margin:0 10px 6px 0';card.append(im)}add(card,lexicalText(link(r.title,r.path)),el('div','pp-muted',r.id),el('div','pp-muted',[r.assignee,r.inventor,r.published].filter(Boolean).join(' · ')),lexicalText(el('div','pp-clamp',r.snippet)),actions(r));grid.append(card)}table.append(grid);if(!grid.children.length)table.append(el('p','pp-muted','No matching loaded patents.'));refreshControls();return}
  if(state.mode!=='table')return;
  const t=el('table','pp-grid'),cg=el('colgroup');for(const w of ['36%','18%','16%','30%']){const c=el('col');c.style.width=w;cg.append(c)}t.append(cg);
  const head=el('thead'),tr=el('tr');for(const [label,key] of [['Patent','title'],['Inventor / assignee','assignee'],['Dates','published'],['Snippet','snippet']]){const th=el('th');add(th,button(label+(sort.key===key?(sort.dir===1?' ↑':' ↓'):''),()=>{sort={key,dir:sort.key===key?-sort.dir:1};renderTable()}));tr.append(th)}head.append(tr);t.append(head);
@@ -190,25 +221,48 @@ function renderTable(){if(!table)return;table.replaceChildren();table.hidden=sta
 }
 function createToolbar(){toolbar=el('div','pp-ui pp-toolbar');toolbar.id='pp-toolbar';add(toolbar,el('strong','','Patent Pocket'),...['gallery','table','original'].map(m=>{const b=button(m==='table'?'Database':m[0].toUpperCase()+m.slice(1),()=>setMode(m));b.dataset.mode=m;return b}),action({id:''},'saved-count',openSaved,'Saved patents and notes'),action({id:''},'compare-count',openCompare,'Compare selected patents'));const input=el('input','pp-input');input.placeholder='Filter loaded patents';input.value=filter;input.oninput=()=>{filter=input.value;renderTable()};input.id='pp-local-filter';add(toolbar,input,button('Copy rows',()=>copy([['Patent','Title','Inventor','Assignee','Priority','Filed','Published','Snippet'].join('\t'),...sortedRows().map(r=>[r.id,r.title,r.inventor,r.assignee,r.priority,r.filed,r.published,r.snippet].map(x=>String(x||'').replace(/[\t\r\n]+/g,' ')).join('\t'))].join('\n'))),lexicalControl(),button('⋯',openSettings,'Settings and diagnostics'),el('span','pp-muted pp-loaded',''),el('span','pp-status',status));return toolbar}
 function sync(){try{
- const cards=$$('search-result-item').filter(c=>$('article.result',c));
- const nextSection=cards[0]?.parentElement;
- if(!nextSection){modeClasses(false);toolbar?.remove();table?.remove();pageFooter?.remove();pageRows.clear();clearTimeout(pageTimer);pagePending=null;pageKey='';toolbar=table=section=null;fingerprint='';if(location.pathname.startsWith('/patent/'))mountLauncher();return}
- $('#pp-launch')?.remove();const next=cards.map(c=>{const r=rowFromCard(c);if(r)c.dataset.ppValid="1";else {delete c.dataset.ppValid;$(".pp-actions",c)?.remove()}return r}).filter(Boolean);
- if(!next.length){modeClasses(false);return}
- const key=searchKey(), ids=next.map(r=>r.id).join('|'), url=location.href;
- if(key!==pageKey||(!pagePending&&lastPageUrl&&url!==lastPageUrl)){pageRows.clear();pageBlocked=false;pageKey=key;clearTimeout(pageTimer);pagePending=null}
+ const cards=$$('search-results search-result-item').filter(c=>$('article.result',c));
+ const nextSection=cards[0]?.parentElement, key=searchKey(), url=location.href;
+ if(!nextSection){
+  // Google briefly removes its result cards while replacing a page.
+  if(pagePending&&key===pagePending.key&&searchText()===pagePending.query&&$('search-results'))return;
+  modeClasses(false);toolbar?.remove();table?.remove();pageFooter?.remove();resetPages();rows=[];toolbar=table=section=pageFooter=null;
+  if(location.pathname.startsWith('/patent/'))mountLauncher();else $('#pp-launch')?.remove();return;
+ }
+ $('#pp-launch')?.remove();
+ const next=cards.map(c=>{const r=rowFromCard(c);if(r)c.dataset.ppValid="1";else delete c.dataset.ppValid;return r}).filter(Boolean);
+ if(!next.length){
+  if(pagePending&&key===pagePending.key&&searchText()===pagePending.query)return;
+  modeClasses(false);resetPages();rows=[];if(table)renderTable();if(toolbar){$('.pp-loaded',toolbar).textContent='0 loaded';updatePager()}return;
+ }
+ const ids=next.map(r=>r.id).join('|'), query=searchText();
+ // Only a Pocket-initiated page change may extend the current collection.
+ // A new native search/navigation (including one that keeps the same URL) starts fresh.
+ if(key!==pageKey||(pagePending&&query!==pagePending.query)||(!pagePending&&lastNativeIds&&(url!==lastPageUrl||(ids!==lastNativeIds&&(query!==lastSearchText||!next.some(r=>lastNativeIds.split('|').includes(r.id)))))))resetPages();
+ pageKey=key;
+ if(pagePending&&ids!==pagePending.ids&&!next.some(r=>!pagePending.ids.split('|').includes(r.id)))return;
  const completed=pagePending&&ids!==pagePending.ids?pagePending:null;
- if(completed){clearTimeout(pageTimer);pagePending=null;pageBlocked=false}
+ if(completed){clearTimeout(pageTimer);pagePending=null;pageBlocked=false;pageMessage=''}
+ if(ids!==lastNativeIds||url!==lastPageUrl)lastSearchText=query;
  lastNativeIds=ids;lastPageUrl=url;
- if(state.mode==='original'){pageRows.clear();for(const r of next)pageRows.set(r.id,r)}else for(const r of next){const {card,...data}=r;pageRows.set(r.id,data)}
- const sig=[...pageRows.values()].map(r=>[r.id,r.title,r.assignee,r.inventor,r.snippet,r.priority,r.filed,r.published].join('|')).join('\n');
- if(section!==nextSection||!toolbar?.isConnected){$$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());toolbar?.remove();table?.remove();section=nextSection;table=el('div','pp-ui');table.id='pp-database';pageFooter?.remove();pageFooter=el('div','pp-ui pp-row');pageFooter.id='pp-pager';pageFooter.style.cssText='justify-content:center;padding:12px';pageFooter.append(button('Load more',loadNext));section.before(createToolbar(),table,pageFooter);fingerprint=''}
- rows=[...pageRows.values()];modeClasses(true);
- for(const r of next){const article=$('article.result',r.card);let bar=$('.pp-actions',article);if(bar?.dataset.id!==r.id){bar?.remove();bar=actions(r);bar.dataset.id=r.id;article.append(bar)}}
- if(sig!==fingerprint){fingerprint=sig;renderTable()}refreshLexical();
+ const before=pageRows.size;
+ if(state.mode==='original')pageRows.clear();
+ for(const r of next){const {card,...data}=r;pageRows.set(r.id,data)}
+ if(completed&&pageRows.size===before)stopPaging('No new patent IDs on the next page');
+ const sig=state.mode+'\n'+JSON.stringify([...pageRows.values()]);
+ if(section!==nextSection||!toolbar?.isConnected||!table?.isConnected||!pageFooter?.isConnected){
+  $$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());section=nextSection;
+  table=el('div','pp-ui');table.id='pp-database';pageFooter=el('div','pp-ui pp-row');pageFooter.id='pp-pager';pageFooter.style.cssText='justify-content:center;padding:12px';
+  add(pageFooter,button('Load more',loadNext),el('span','pp-muted pp-pager-message'));section.before(createToolbar(),table,pageFooter);fingerprint='';
+ }
+ rows=[...pageRows.values()];
+ // Render successfully before hiding any native result.
+ if(sig!==fingerprint){renderTable();fingerprint=sig}
+ modeClasses(true);refreshLexical();
  for(const b of $$('[data-mode]',toolbar)){b.classList.toggle('pp-on',b.dataset.mode===state.mode);b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode))}
- $('#pp-local-filter',toolbar).hidden=state.mode==='original';toolbar.querySelector('.pp-loaded').textContent=rows.length+' loaded';refreshControls();updatePager();if(completed)requestAnimationFrame(()=>window.scrollTo(0,completed.y));
- }catch(e){modeClasses(false);report(e)}}
+ $('#pp-local-filter',toolbar).hidden=state.mode==='original';$('.pp-loaded',toolbar).textContent=rows.length+' loaded'+(cards.length!==next.length?' · '+(cards.length-next.length)+' unparsed (native)':'');refreshControls();updatePager();
+ if(completed)restoreScroll(completed.scroll);
+ }catch(e){modeClasses(false);if(table){table.hidden=true;table.style.display='none'}fingerprint='';pageBlocked=true;clearTimeout(pageTimer);pagePending=null;pageMessage='Result synchronization failed';updatePager();report(e)}}
 function mountLauncher(){if($('#pp-launch'))return;const p=patent(location.pathname);if(!p)return;const b=button('Patent Pocket',()=>{const title=val($('h1'))||document.title.replace(/\s*-\s*Google Patents$/,'')||p.id;openReader({...p,title})});b.id='pp-launch';b.classList.add('pp-launch','pp-ui');document.body.append(b)}
 const prop=(p,r)=>$('[itemprop="'+p+'"]',r);
 const props=(p,r)=>$$('[itemprop="'+p+'"]',r);
@@ -273,12 +327,12 @@ function headingNode(s){return el('h3','',s)}
 function openSaved(){const ui=dialog('Saved patents');ui.tabs.hidden=true;add(ui.tools,button('Export JSON',exportSaved),button('Copy notes',()=>copy(Object.values(state.saved).map(r=>r.title+'\n'+ORIGIN+r.path+'\n'+r.notes.map(n=>'## '+n.title+'\n'+n.text).join('\n\n')).join('\n\n'))));const input=el('input','pp-input');input.placeholder='Filter saved titles and notes';const list=el('div','pp-list');add(ui.body,input,list);function draw(){list.replaceChildren();const q=input.value.toLowerCase();const data=Object.values(state.saved).filter(r=>[r.title,r.id,...r.notes.flatMap(n=>[n.title,n.text])].join(' ').toLowerCase().includes(q));if(!data.length)empty(list,'No matching saved patents.');for(const r of data){const item=el('div','pp-entry');add(item,lexicalText(link(r.title,r.path)),el('div','pp-muted',r.id+' · '+r.notes.length+' notes'),actions(r));for(const n of r.notes)item.append(button(n.title,()=>openNotes(r,openSaved),'Open notes: '+n.title));list.append(item)}refreshControls()}input.oninput=draw;draw()}
 async function openCompare(){const selectedRecords=[...state.compare],ui=dialog('Compare patents',true);add(ui.tools,button('Clear selection',()=>{state.compare=[];persist();refreshControls();openCompare()}));if(selectedRecords.length<2){ui.tabs.hidden=true;empty(ui.body,'Select 2–4 patents using ⊞ on any result, reader or saved patent.');for(const r of selectedRecords)add(ui.body,el('div','pp-entry',r.title),button('Remove '+r.id,()=>{toggleCompare(r);openCompare()}));return}
  ui.tools.append(lexicalControl());const views=['Summary','Description','Claims','Figures','Classification','Relationships'];let results=selectedRecords.map(r=>({record:r,loading:true})),active='Summary';function draw(){const columns=el('div','pp-compare');for(const x of results){const col=el('div','pp-column'),head=el('div','pp-head'),content=el('div','pp-content');add(head,el('h3','',x.data?.title||x.record.title),link(x.record.id,x.record.path),button('×',()=>{toggleCompare(x.record);openCompare()},'Remove from comparison'));add(col,head,content);if(x.loading)empty(content,'Loading…');else if(x.error)add(content,el('p','pp-error',x.error),button('Retry',()=>load(x)));else renderPanel(content,x.data,active,im=>{content.replaceChildren();renderFigures(content,x.data,im)},r=>openReader(r));columns.append(col)}ui.body.replaceChildren(columns);ui.body.style.padding='8px';ui.body.style.overflow='hidden'}function select(k){active=k;draw()}tabset(ui,views,active,select);async function load(x){x.loading=true;x.error='';draw();try{x.data=await fetchRecord(x.record)}catch(e){x.error=e.message}finally{x.loading=false;if(ui.token===viewToken)draw()}}for(const x of results)load(x)}
-function openSettings(){const ui=dialog('Patent Pocket · v'+VERSION);ui.tabs.hidden=true;for(const [key,label] of [['hideChart','Hide native summary chart'],['hideDownload','Hide native export control']]){const line=el('label','pp-row'),c=el('input');c.type='checkbox';c.checked=state[key];c.onchange=()=>{state[key]=c.checked;persist();sync()};add(line,c,document.createTextNode(label));ui.body.append(line)}add(ui.body,headingNode('Diagnostics'),el('p','pp-muted',status||'No reported errors.'),button('Copy diagnostics',()=>copy(JSON.stringify({version:VERSION,mode:state.mode,route:location.pathname,loaded:rows.length,cached:cache.size,pending:pending.size,status},null,2))),headingNode('Data'),button('Export saved patents & notes',exportSaved))}
+function openSettings(){const ui=dialog('Patent Pocket · v'+VERSION);ui.tabs.hidden=true;for(const [key,label] of [['hideChart','Hide native summary chart'],['hideDownload','Hide native export control']]){const line=el('label','pp-row'),c=el('input');c.type='checkbox';c.checked=state[key];c.onchange=()=>{state[key]=c.checked;persist();sync()};add(line,c,document.createTextNode(label));ui.body.append(line)}add(ui.body,headingNode('Diagnostics'),el('p','pp-muted',status||'No reported errors.'),button('Copy diagnostics',()=>copy(JSON.stringify({version:VERSION,mode:state.mode,route:location.pathname,loaded:rows.length,nativeIds:lastNativeIds.split('|').filter(Boolean),pagination:{pending:!!pagePending,blocked:pageBlocked,message:pageMessage},cached:cache.size,pending:pending.size,status},null,2))),headingNode('Data'),button('Export saved patents & notes',exportSaved))}
 let debounce;const isOwn=n=>n.nodeType===1&&!!n.closest?.('.pp-ui,.pp-overlay,.pp-actions');
-const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target)||([...m.addedNodes,...m.removedNodes].length&&[...m.addedNodes,...m.removedNodes].every(isOwn))))return;clearTimeout(debounce);debounce=setTimeout(sync,120)});
+const observer=new MutationObserver(changes=>{if(changes.every(m=>isOwn(m.target)||([...m.addedNodes,...m.removedNodes].length&&[...m.addedNodes,...m.removedNodes].every(isOwn))))return;clearTimeout(debounce);debounce=setTimeout(sync,200)});
 observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-result']});
 window.addEventListener('popstate',()=>{fingerprint='';sync()});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&overlay)closeOverlay()});
-if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){state=loadState(v);fingerprint='';sync();refreshControls();refreshLexical()}});
+if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(_k,_old,v,remote)=>{if(remote){const previous=state.mode;state=loadState(v);if(previous!==state.mode&&(previous==='original'||state.mode==='original'))resetPages();fingerprint='';sync();refreshControls();refreshLexical()}});
 $$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
 sync();
 })();
