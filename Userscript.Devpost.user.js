@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Devpost — Database View
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.0
-// @description  Dense, text-first Devpost discovery, event, participant and project records.
+// @version      0.3.1
+// @description  Dense, text-first Devpost discovery, event, participant, profile and project records.
 // @match        https://devpost.com/*
 // @match        https://*.devpost.com/*
 // @run-at       document-idle
@@ -19,7 +19,8 @@
   const ID = 'devpost-database-view';
   const ready = () => document.querySelector('#challenge-navigation') && document.querySelector('#challenge-information,#submission-gallery,#participants') ||
     document.querySelector('#hackathon-search .search-bar-container, #hackathon-search .hackathon-tile') ||
-    document.querySelector('#app-title') && document.querySelector('#app-details-left');
+    document.querySelector('#app-title') && document.querySelector('#app-details-left') ||
+    document.querySelector('#portfolio-user-name') && document.querySelector('#portfolio-navigation');
   if (!ready()) {
     const observer = new MutationObserver(() => {
       if (ready()) { observer.disconnect(); init(); }
@@ -41,11 +42,24 @@
   const participants = () => $('#participants');
   const discovery = () => $('#hackathon-search');
   const project = () => $('#app-details-left');
+  const profileRoot = (doc=document) => $('#software-entries',doc) ||
+    $$('.portfolio-section',doc).find(n=>$('.gallery-item a[href*="/software/"]',n));
+  const profileName = () => {
+    const n=$('#portfolio-user-name');if(!n)return '';
+    const copy=n.cloneNode(true);$('small',copy)?.remove();return tx(copy)||tx(n);
+  };
+  const profileHref = () => $('#portfolio-navigation a[href]')?.href;
+  const profileIcon = () => $('#portfolio-user-photo > img')?.getAttribute('src');
+  const portfolio = $('#portfolio-user-name') && $('#portfolio-navigation');
+  const profileProjectTab = portfolio && location.hostname==='devpost.com' &&
+    /^\/[^/]+(?:\/likes)?$/.test(path) &&
+    (profileRoot() || /^(0)\s*(Projects|Likes)$/i.test(read('#portfolio-navigation li.active')));
   const mode = navigation && overview && path === '/' ? 'overview'
     : navigation && gallery() ? 'gallery'
     : navigation && participants() && path === '/participants' ? 'participants'
     : path === '/hackathons' && discovery() ? 'discovery'
     : /^\/software\/[^/]+$/.test(path) && $('#app-title') && project() ? 'project'
+    : profileProjectTab ? 'profile'
     : null;
   if (!mode) return; // Never replace an unrecognized page, account screen or challenge wall.
 
@@ -136,6 +150,14 @@
     button[aria-pressed=true]:not(.icon-btn){font-weight:650;background:#eef3fa}
     .paging-status{min-height:4px}
     .records{min-width:650px}.records td:first-child{font-weight:600;width:24%}
+    .records.participants{min-width:970px}
+    .records.participants th:first-child,.records.participants td:first-child{width:19%;min-width:175px}
+    .records.participants th:nth-child(2),.records.participants td:nth-child(2){min-width:125px;width:135px;overflow-wrap:normal;word-break:normal}
+    .records.participants td:nth-child(3),.records.participants td:nth-child(4){width:23%;min-width:150px}
+    .records.participants th:nth-child(5),.records.participants td:nth-child(5){min-width:90px;overflow-wrap:normal}
+    .tag-more{display:inline-block;margin-left:4px;color:#686e75}.tag-more[open]{display:block;margin-left:0}
+    .profile-heading{display:flex;align-items:center;gap:8px;min-width:0}.profile-heading .row-icon{width:34px;height:34px;flex-basis:34px}
+    .profile-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;padding:4px 8px;border-top:1px solid #e1e4e7}
     .records td.numeric{text-align:right;white-space:nowrap}.filter-group{min-width:0}
     .filter-group strong{display:block;margin-bottom:2px}.filter-group label{margin:2px 0}
     .filter-group button{margin:2px 4px 2px 0}.filter-group select{width:100%}
@@ -168,9 +190,23 @@
     }
     draw();
   }
-  const title = () => mode === 'discovery' ? 'Hackathons' : read('#app-title') || read('#introduction h1') || read('#challenge-header h1') ||
+  const title = () => mode === 'profile' ? profileName() : mode === 'discovery' ? 'Hackathons' : read('#app-title') || read('#introduction h1') || read('#challenge-header h1') ||
     $('#challenge-header h1 img')?.alt || document.title;
   function nav() {
+    if(mode==='profile'){
+      const items=$$('#portfolio-navigation li > a[href]').map(a=>{
+        const clone=a.cloneNode(true), count=read('.totals',clone);
+        $('.totals',clone)?.remove();
+        return h('a',{href:a.href,'aria-current':a.closest('li.active')?'page':null},tx(clone)+(count?' ('+count+')':''));
+      });
+      const handle=read('#portfolio-user-name small');
+      const owner={name:profileName(),href:profileHref(),icon:profileIcon()};
+      return h('div',{class:'bar'},
+        h('div',{class:'profile-heading'},imageIcon(owner.icon),h('strong',{},owner.name),handle?h('span',{class:'muted'},handle):null,saveControls(targetFor(owner,'participant'))),
+        h('nav',{class:'nav','aria-label':'Portfolio'},items),
+        h('button',{type:'button','data-saved-global':'',onclick:showSaved},'Saved'+(saved.length?' '+saved.length:'')),
+        h('button',{class:'native',onclick:()=>setActive(false)},'Original'));
+    }
     const links = $$('.top-bar-section a[href]', navigation).filter(a => url(a.getAttribute('href')));
     const items = links.map(a => {
       const name = tx(a).replace(/^Project gallery$/i, 'Projects');
@@ -259,19 +295,21 @@
     }
   }
   function records(doc=document) {
-    return $$('.gallery-item',$('#submission-gallery',doc)).map(card => {
+    const root=mode==='profile'?profileRoot(doc):$('#submission-gallery',doc);
+    if(!root)return [];
+    return $$('.gallery-item',root).map(card => {
       const a = $('a.link-to-software,a[href*="/software/"]',card);
       const name = read('.software-entry-name h5,h5',card);
       if (!a || !name || !url(a.getAttribute('href'))) return null;
-      const awards = [];
+      const awards = [],events=[];
       for(const node of $$('script[type="application/ld+json"]',card)) {
-        try { const parsed=JSON.parse(node.textContent); const award=parsed.award; if(award) awards.push(...(Array.isArray(award)?award:[award]).filter(x=>typeof x==='string')); }catch{}
+        try { const parsed=JSON.parse(node.textContent); const award=parsed.award; if(award) awards.push(...(Array.isArray(award)?award:[award]).filter(x=>typeof x==='string')); for(const event of [].concat(parsed.subjectOf||[])){if(event?.name&&url(event.url))events.push({name:event.name,href:url(event.url)});} }catch{}
       }
       const people=$$('.members [data-url],.members a[href]',card).map(n=>{
         const img=$('img',n); const name=img?.alt||tx(n)||img?.title;
         return {name:clean(name),url:n.getAttribute('data-url')||n.getAttribute('href')};
       }).filter(x=>x.name);
-      return {name,href:url(a.getAttribute('href')),icon:url($('figure img',card)?.getAttribute('src')),description:read('.tagline',card),people,awards:[...new Set(awards)],badge:read('.entry-badge',card),likes:read('.like-count',card).replace(/[^0-9,]/g,''),comments:read('.comment-count',card).replace(/[^0-9,]/g,'')};
+      return {name,href:url(a.getAttribute('href')),icon:url($('figure img',card)?.getAttribute('src')),description:read('.tagline',card),people,events,awards:[...new Set(awards)],badge:read('.entry-badge',card),likes:read('.like-count',card).replace(/[^0-9,]/g,''),comments:read('.comment-count',card).replace(/[^0-9,]/g,'')};
     }).filter(Boolean);
   }
   function nativeChange(source,value) {
@@ -321,7 +359,8 @@
   }
   function galleryView(main,top) {
     const items=loadedRows();
-    const tools=searchControls(top);
+    const tools=mode==='profile'?h('div',{class:'tools'}):searchControls(top);
+    if(mode==='profile')top.append(tools);
     const count=h('span',{class:'muted','aria-live':'polite'});
     const local=h('input',{type:'search',placeholder:'Filter loaded rows','aria-label':'Filter loaded rows','data-key':'local',oninput:e=>{localQuery=e.target.value;update();pagingHint();}});
     local.value=localQuery;tools.append(local,count);
@@ -338,7 +377,7 @@
       copyRows(['Project','URL','Description','Team','Awards','Likes','Comments'],visible.map(r=>[r.name,r.href,r.description,r.people.map(p=>p.name).join(', '),r.awards.join('; ')||r.badge,r.likes,r.comments]));
     }},'⧉'));
     function update(){
-      let results=items.filter(r=>(!winnerOnly||r.awards.some(a=>/^Winner\b/i.test(a))||/Winner/i.test(r.badge))&&[r.name,r.description,r.badge,...r.awards,...r.people.map(p=>p.name)].join(' ').toLowerCase().includes(localQuery.trim().toLowerCase()));
+      let results=items.filter(r=>(!winnerOnly||r.awards.some(a=>/^Winner\b/i.test(a))||/Winner/i.test(r.badge))&&[r.name,r.description,r.badge,...r.awards,...r.events.map(e=>e.name),...r.people.map(p=>p.name)].join(' ').toLowerCase().includes(localQuery.trim().toLowerCase()));
       if(sortSpec){const {field,dir}=sortSpec;results.sort((a,b)=>{const x=sortValue(a,field),y=sortValue(b,field);return dir*(['likes','comments'].includes(field)?Number(x.replace(/,/g,''))-Number(y.replace(/,/g,'')):String(x).localeCompare(String(y),undefined,{numeric:true}));});}
       headers.forEach((b,i)=>{b.textContent=labels[i]+(sortSpec?.field===fields[i]?(sortSpec.dir===1?' ↑':' ↓'):'');});
       count.textContent=localQuery||winnerOnly?results.length+' / '+items.length+' loaded':items.length+' loaded';
@@ -346,7 +385,11 @@
       const rows=results.map(r=>[
         entityCell(r,'project'),r.description,
         h('span',{class:'people'},join(r.people.map(p=>link(p.name,p.url)),', ')),
-        h('div',{class:'awards award'},r.awards.length?r.awards.map(a=>h('div',{},(a.endsWith(' — '+title())?a.slice(0,-(' — '+title()).length):a).replace(/^Winner,\s*/,''))):r.badge),
+        h('div',{class:'awards award'},r.awards.length?r.awards.map(a=>{
+          const event=mode==='profile'&&r.events.find(e=>a.endsWith(' — '+e.name));
+          const label=(a.endsWith(' — '+title())?a.slice(0,-(' — '+title()).length):a).replace(/^Winner,\s*/,'');
+          return h('div',{},event?[label.slice(0,-event.name.length),link(event.name,event.href)]:label);
+        }):r.badge),
         r.likes,r.comments
       ]);
       const t=table(headers,rows,'gallery');
@@ -355,6 +398,22 @@
     }
     update();
     main.append(grid);
+  }
+  function profileView(main,top){
+    const seen=new Map();
+    for(const a of $$('#portfolio-user-links a[href]')){
+      const href=url(a.getAttribute('href'));if(!href)continue;
+      const label=tx(a)||new URL(href).hostname;
+      if(!seen.has(href)||seen.get(href)==='Website')seen.set(href,label);
+    }
+    const bio=read('#portfolio-user-bio');
+    const follow=$('#portfolio-user-photo .follow-btn');
+    const meta=h('div',{class:'profile-meta'},
+      bio?h('span',{},bio):null,
+      [...seen].map(([href,label])=>{const a=h('a',{href,target:'_blank',rel:'noopener noreferrer'},label);return a;}),
+      follow?h('button',{type:'button',title:'Open native profile to manage following',onclick:()=>nativeAt('#portfolio-user')},(tx(follow)||'Follow')+' ↗'):null);
+    if(meta.childNodes.length)top.append(meta);
+    galleryView(main,top);
   }
   function nativeAt(selector) {
     setActive(false);
@@ -412,12 +471,15 @@
     render();main.append(grid);
   }
   function participantRecords(doc=document) {
-    return $$('[data-registrations="registrant"]',$('#participants',doc)).map(card=>{
+    const root=$('#participants',doc);if(!root)return [];
+    return $$('[data-registrations="registrant"]',root).map(card=>{
       const a=$('.user-name h5 a',card);if(!a)return null;
       const detail=label=>{
         const heading=$$('.main-content h6',card).find(x=>tx(x).toLowerCase()===label.toLowerCase());
-        const list=heading?.parentElement;
-        return $$('.cp-tag',list).map(x=>({name:tx(x),href:url($('a',x)?.getAttribute('href'))})).filter(x=>x.name);
+        const list=heading?.nextElementSibling;
+        if(!list || !card.contains(list) || !list.matches('ul,ol'))return [];
+        const tags=$$('.cp-tag',list).map(x=>({name:tx(x),href:url($('a',x)?.getAttribute('href'))})).filter(x=>x.name);
+        return [...new Map(tags.map(t=>[t.name.toLowerCase(),t])).values()];
       };
       return {name:tx(a),href:url(a.getAttribute('href')),icon:url($('.avatar-column img',card)?.getAttribute('src')),id:card.dataset.participantId,role:read('.user-name .role',card),
         team:read('.request-actions',card),skills:detail('Skills'),interests:detail('Interests'),
@@ -443,13 +505,22 @@
     const groups=$$('#facets h6').map(header=>h('div',{class:'filter-group'},h('strong',{},tx(header)),
       h('div',{},$$('a[href]',header.nextElementSibling).map(a=>h('div',{},originalLink(a))))));
     if(groups.length)compactFilter(top,bar,'Filters',groups);else top.append(bar);
-    const tags=field=>r=>join(r[field].map(x=>link(x.name,x.href)),', ');
+    const tags=field=>r=>{
+      const entries=r[field], shown=entries.slice(0,8),rest=entries.slice(8);
+      const render=items=>join(items.map(x=>link(x.name,x.href)),', ');
+      return [render(shown),rest.length?h('details',{class:'tag-more'},h('summary',{},'+'+rest.length),h('div',{},render(rest))):null];
+    };
+    const stat=(field,suffix)=>r=>{
+      if(!r[field]||!r.href)return r[field]||'';
+      const u=new URL(r.href);u.search='';u.hash='';u.pathname=u.pathname.replace(/\/$/,'')+suffix;
+      return link(r[field],u.href);
+    };
     denseRecords(main,bar,loadedRows(),[
       {key:'name',label:'Participant',render:r=>entityCell(r,'participant')},
       {key:'role',label:'Role'},{key:'skills',label:'Skills',render:tags('skills')},
       {key:'interests',label:'Interests',render:tags('interests')},
-      {key:'team',label:'Team status'},{key:'projects',label:'Projects',number:true},
-      {key:'followers',label:'Followers',number:true},{key:'achievements',label:'Achievements',number:true}
+      {key:'team',label:'Team status'},{key:'projects',label:'Projects',number:true,render:stat('projects','')},
+      {key:'followers',label:'Followers',number:true,render:stat('followers','/followers')},{key:'achievements',label:'Achievements',number:true,render:stat('achievements','/achievements')}
     ],'participants');
   }
   function discoveryRecords(doc=document) {
@@ -564,7 +635,7 @@
   let pagerState=null, pagingObserver=null, queryHold=0, queryTimer;
   const rowKey=r=>{try{const u=new URL(r.href,location.href);return u.origin+u.pathname.replace(/\/$/,'');}catch{return r.id||r.name;}};
   function sourceRows(doc=document){
-    return mode==='gallery'?records(doc):mode==='participants'?participantRecords(doc):discoveryRecords(doc);
+    return ['gallery','profile'].includes(mode)?records(doc):mode==='participants'?participantRecords(doc):discoveryRecords(doc);
   }
   function nextHref(doc=document,base=location.href){
     const a=$('.pagination a[rel=next],.pagination li.next:not(.unavailable) a',doc);
@@ -574,7 +645,7 @@
     if(mode==='discovery')return JSON.stringify([location.search,read('#hackathon-search .sorting-options-row .selected'),
       $('.search-bar-container input',discovery())?.value,
       $$('.filters-wrapper input[type=checkbox]',discovery()).filter(n=>n.checked).map(n=>[n.name,n.value]),read('#hackathon-search .current-selection')]);
-    if(mode==='gallery')return JSON.stringify([location.search,$('#terms')?.value,$('#sort')?.value,$$('form input[name^=prize_filter][type=checkbox]').filter(n=>n.checked).map(n=>n.value)]);
+    if(mode==='gallery'||mode==='profile')return JSON.stringify([location.search,$('#terms')?.value,$('#sort')?.value,$$('form input[name^=prize_filter][type=checkbox]').filter(n=>n.checked).map(n=>n.value)]);
     return JSON.stringify([location.search,$('#search_query')?.value,$('#search_order_by')?.value]);
   }
   function serverChange(){
@@ -695,7 +766,7 @@
         }else await nativeMore(p);
       }else{
         const href=p.next,doc=await readPage(p,href,false);if(p!==pagerState||p!==cursor())return;
-        const root=mode==='gallery'?$('#submission-gallery',doc):$('#participants',doc);
+        const root=mode==='profile'?profileRoot(doc):mode==='gallery'?$('#submission-gallery',doc):$('#participants',doc);
         if(!root)throw Error('Native page structure unavailable');
         const rows=sourceRows(doc),old=new Set(loadedRows().map(rowKey));
         const added=rows.filter(r=>!old.has(rowKey(r)));
@@ -738,8 +809,8 @@
     const main=h('main');
     surface=h('div',{class:'surface'},top,main);
     shadow.append(surface);
-    if(mode==='overview')overviewView(main);else if(mode==='gallery')galleryView(main,top);else if(mode==='participants')participantView(main,top);else if(mode==='discovery')discoveryView(main,top);else projectView(main);
-    if(['gallery','participants','discovery'].includes(mode))armPaging(main);
+    if(mode==='overview')overviewView(main);else if(mode==='gallery')galleryView(main,top);else if(mode==='participants')participantView(main,top);else if(mode==='discovery')discoveryView(main,top);else if(mode==='profile')profileView(main,top);else projectView(main);
+    if(['gallery','participants','discovery','profile'].includes(mode))armPaging(main);
   }
   // GitHub Pocket convention: ☆/★ + ✎ count, independent titled notes, global Saved.
   // GM storage is shared by this userscript on devpost.com and its event subdomains.
@@ -811,7 +882,7 @@
     box.append(header,body);shadow.append(box);return {box,header,body};
   }
   function closeSaved(box){box.remove();if(!shadow.querySelector('.saved-dialog'))pagingHintIfList();}
-  function pagingHintIfList(){if(['gallery','participants','discovery'].includes(mode)&&active)pagingHint();}
+  function pagingHintIfList(){if(['gallery','participants','discovery','profile'].includes(mode)&&active)pagingHint();}
   async function openNotes(t){
     try{saved=await savedRead();paintSaved();}catch(e){savedError(e);return;}
     const dialog=savedDialog('Notes · '+t.name,()=>closeSaved(dialog.box));
@@ -878,9 +949,9 @@
   savedRead().then(value=>{saved=value;paintSaved();}).catch(e=>console.warn('Devpost storage unavailable',e));
   if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(SAVED_KEY,(_k,_o,value)=>{if(Array.isArray(value)){saved=value;paintSaved();}});
   setActive(pref());
-  if(['gallery','participants','discovery'].includes(mode)){
+  if(['gallery','participants','discovery','profile'].includes(mode)){
     // Vue/native search may update in place. Watch only relevant source data.
-    const fingerprint=()=> JSON.stringify(mode==='gallery'?[querySignature(),records(),$('.pagination')?.textContent,$('#terms')?.value,$('#sort')?.value]:
+    const fingerprint=()=> JSON.stringify((mode==='gallery'||mode==='profile')?[querySignature(),records(),$('.pagination')?.textContent,$('#terms')?.value,$('#sort')?.value]:
       mode==='participants'?[participantRecords(),$('.pagination')?.textContent,$('#facets')?.textContent]:
       [querySignature(),discoveryRecords(),read('#hackathon-search .result-count'),$$('#hackathon-search .filters-wrapper input[type=checkbox]').map(n=>[n.id,n.checked]),$$('#hackathon-search .filters-wrapper .option').map(tx),read('#hackathon-search .current-selection'),read('#hackathon-search .sorting-options-row .selected')]);
     let previous=fingerprint(), timer;
