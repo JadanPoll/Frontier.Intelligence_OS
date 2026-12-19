@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.2
+// @version      0.1.3
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -12,7 +12,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.2', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.3', KEY='patent-pocket-v1', ORIGIN=location.origin;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const val=n=>n ? (n.getAttribute('content') || n.textContent || '').trim() : '';
 const uniq=a=>[...new Set(a.filter(Boolean))];
@@ -45,7 +45,7 @@ function copy(text){if(navigator.clipboard?.writeText)return navigator.clipboard
 function copyFallback(text){const t=el('textarea');t.value=text;document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw Error('Clipboard unavailable');setStatus('Copied')}finally{t.remove()}}
 function exportSaved(){const data=Object.values(state.saved).map(r=>({...r,url:ORIGIN+r.path}));const blob=new Blob([JSON.stringify({version:VERSION,patents:data},null,2)],{type:'application/json'});const a=el('a');a.href=URL.createObjectURL(blob);a.download='patent-pocket-saved.json';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);setStatus('Exported '+data.length+' saved patents')}
 const LEX_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Lexical/english.frequency.json';
-const LEX_KEY='patent-pocket-lexical-v1';
+const LEX_KEY='patent-pocket-lexical-wordfreq-v2';
 let lexicalRanks=null, lexicalPending=null;
 function acceptLexicon(data){
  if(data?.schema!=='lexical.frequency.v1'||!Array.isArray(data.words)||data.words.length<10000)throw Error('Invalid lexical dataset');
