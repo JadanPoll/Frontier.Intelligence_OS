@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.36
+// @version      0.1.37
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -297,7 +297,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.36',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.37',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -458,7 +458,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  // Use the original OpenSubtitles frequency ranks shared with Patent Pocket.
  const WORD_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c378ae633a411fb2de48cf59fed9cbc5d0a9a6ee/Lexical/english.frequency.json';
  const WORD_CACHE='lexical.opensubtitles.v3',WORD_PREF='pageWordAccents.v1';
- let wordRanks=null,wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordRanges=[],wordMarks=[],wordGeneration=0;
+ let wordRanks=null,wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],wordMarks=[],wordGeneration=0;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
  const latinToken=/^(?:\p{Script=Latin}\p{M}*)+(?:['’](?:\p{Script=Latin}\p{M}*)+)*$/u;
  const wordNormalize=s=>s.normalize('NFKC').toLowerCase().replace(/’/g,"'");
@@ -481,6 +481,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   wordBtn.title=label||'Accent uncommon page words';wordBtn.setAttribute('aria-label',wordBtn.title);
  }
  function clearWordAccents(){
+  wordShadowStyle?.remove();wordShadowStyle=null;
   if(nativeHighlights)CSS.highlights.delete('fken-uncommon-words');
   wordRanges=[];
   for(const mark of wordMarks)if(mark.isConnected)mark.replaceWith(document.createTextNode(mark.textContent));
@@ -492,7 +493,9 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   if(!wordObserver)wordObserver=new MutationObserver(ms=>{
    if(ms.some(m=>m.target.nodeType===1?!m.target.closest(wordExcluded):!m.target.parentElement?.closest(wordExcluded)))queueWords();
   });
-  wordObserver.observe(document.body,{subtree:true,childList:true,characterData:true});
+  const options={subtree:true,childList:true,characterData:true};
+  wordObserver.observe(document.body,options);
+  const surface=devpostSurface();if(surface)wordObserver.observe(surface,options);
  }
  function queueWords(){if(!wordAccentEnabled)return;clearTimeout(wordTimer);wordTimer=setTimeout(accentPage,350);}
  function accentPage(){
@@ -501,7 +504,14 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   try{
    clearWordAccents();
    if(!wordStyle){wordStyle=document.createElement('style');wordStyle.textContent='::highlight(fken-uncommon-words){color:#8250b5} span[data-fken-word]{color:#8250b5!important}';(document.head||document.documentElement).append(wordStyle);}
-   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+   const surface=devpostSurface();
+   if(surface){
+    wordShadowStyle=document.createElement('style');
+    wordShadowStyle.textContent='::highlight(fken-uncommon-words){color:#8250b5} span[data-fken-word]{color:#8250b5!important}';
+    surface.getRootNode().append(wordShadowStyle);
+   }
+   // When the database is active its shadow surface replaces the native page.
+   const walker=document.createTreeWalker(surface||document.body,NodeFilter.SHOW_TEXT);
    const nodes=[];let n,chars=0;
    while((n=walker.nextNode())&&chars<180000&&nodes.length<12000){
     const p=n.parentElement;if(!p||p.closest(wordExcluded)||!n.nodeValue.trim())continue;
@@ -561,7 +571,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   tabs.replaceChildren();tabButtons.clear();for(const t of Object.keys(labels)){let b=button(labels[t],()=>{if(!allowLeave())return;tab=t;otherLimit=35;detail=null;inlineAnchor=null;draftOpen=false;ambientAt=0;controls();body.scrollTop=0;scan(true);render();if(t==='Questions')loadQuestions();},t);b.setAttribute('aria-pressed',String(tab===t&&detail?.id!=='__report'));if(t==='Favorites'||t==='Notes')b.classList.add('personal-tab');b.append(el('sup','','tab-count'));tabButtons.set(t,b);tabs.append(b);}updateTabCounts();
   panel.classList.toggle('ambient',mode==='Ambient');glossaryControls();
  }
- function main(){return document.querySelector('#mw-content-text .mw-parser-output')||(location.hostname.endsWith('youtube.com')?document.querySelector('ytd-watch-flexy #primary'):null)||document.querySelector('article')||document.querySelector('main,[role=main]')||document.body;}
+ function devpostSurface(){
+  if(location.hostname!=='devpost.com'&&!location.hostname.endsWith('.devpost.com'))return null;
+  const h=document.getElementById('devpost-database-view');
+  return h?.hasAttribute('data-fken-active')?h.shadowRoot?.querySelector('.surface')||null:null;
+ }
+ function main(){return devpostSurface()||document.querySelector('#mw-content-text .mw-parser-output')||(location.hostname.endsWith('youtube.com')?document.querySelector('ytd-watch-flexy #primary'):null)||document.querySelector('article')||document.querySelector('main,[role=main]')||document.body;}
  let pageSnapshot=null,pageDirty=true;
  function pageText(base,excluded){const now=Date.now();if(pageSnapshot&&pageSnapshot.base===base&&pageSnapshot.route===location.href&&(!pageDirty||now-pageSnapshot.at<1500))return pageSnapshot.text;
   const parts=[],add=x=>{const t=String(x||'').trim();if(t)parts.push(t);};add(document.title);for(const m of document.querySelectorAll('meta[name=description],meta[property="og:description"],meta[property="og:title"]'))add(m.content);
@@ -599,12 +614,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  }
  function reading(){
   const pocket=pocketReading();if(pocket)return pocket;
-  const base=main(),blocks=base.querySelectorAll('p,h1,h2,h3,h4,li,blockquote,pre,figcaption'),visible=[],near=[],anchors=[];
+  const base=main(),isDevpost=base===devpostSurface(),blocks=base.querySelectorAll(isDevpost?'tr,p,h1,h2,h3,h4,li,blockquote,figcaption':'p,h1,h2,h3,h4,li,blockquote,pre,figcaption'),visible=[],near=[],anchors=[];
   const excluded='nav,header,footer,aside,form,[contenteditable=true],[role=navigation],[role=dialog],.navbox,.reflist,.toc,.mw-editsection,.cn-banner,.centralNotice,.mw-references-wrap,#fken-coactivation';
   let extraction='semantic blocks',fallbackNodes=0;const intro=[];let introSize=0;
   let heading='',best=-Infinity;
   for(const x of blocks){
-   if(x.closest('nav,header,footer,aside,form,[contenteditable=true],[role=navigation],[role=dialog],.navbox,.reflist,.toc,.mw-editsection,.cn-banner,.centralNotice,.mw-references-wrap')||x.closest('li')&&x.tagName!=='LI')continue;
+   if(x.closest('nav,header,footer,aside,form,[contenteditable=true],[role=navigation],[role=dialog],.navbox,.reflist,.toc,.mw-editsection,.cn-banner,.centralNotice,.mw-references-wrap')||x.closest('li')&&x.tagName!=='LI'||isDevpost&&x.tagName!=='TR'&&x.closest('tr'))continue;
    const r=x.getBoundingClientRect();if(!r.width||!r.height)continue;const isHeading=/^H[1-4]$/.test(x.tagName),isIntro=introSize<3500&&x.tagName==='P';if(!isIntro&&!isHeading&&(r.bottom< -innerHeight*.6||r.top>innerHeight*1.6))continue;
    const text=(x.tagName==='LI'&&x.querySelector('li')?[...x.childNodes].filter(n=>n.nodeType===3||n.nodeType===1&&!n.matches('ul,ol')&&!n.querySelector('li')).map(n=>n.nodeType===3?n.nodeValue:n.innerText||n.textContent||'').join(' '):x.innerText||x.textContent||'').trim();if(text.length<12)continue;
    if(isIntro){intro.push(text.slice(0,1800));introSize+=text.length;}
@@ -1038,6 +1053,12 @@ SOFTWARE.
  }
  let queuedAt=0;
  function schedule(reason='viewport'){if(!opened||draftOpen||resizing)return;const now=Date.now();if(!queuedAt)queuedAt=now;clearTimeout(timer);timer=setTimeout(()=>{queuedAt=0;scan(false,typeof reason==='string'?reason:'viewport');},Math.min(220,Math.max(0,650-(now-queuedAt))));}
+ document.addEventListener('fken:devpost-reading',e=>{
+  if(e.target?.id!=='devpost-database-view')return;
+  pageDirty=true;pageSnapshot=null;
+  if(opened&&!manualQuery){observeArticle();schedule('Devpost database view');}
+  queueWords();
+ });
  document.addEventListener('fken:pocket-reading',e=>{if(e.target?.id==='github-pocket-atlas'&&!manualQuery)schedule('GitHub Pocket reading context');});
  window.addEventListener('scroll',e=>{if(e.target===host||e.composedPath?.().includes(host))return;schedule('scroll');},{capture:true,passive:true});window.addEventListener('resize',()=>schedule('resize'),{passive:true});document.addEventListener('selectionchange',()=>schedule('selection'));
  // Detect SPA navigation and late-rendered article content even without scroll events.
