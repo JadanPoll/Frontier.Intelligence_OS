@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.5
+// @version      0.1.6
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -12,7 +12,9 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.5', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.6', KEY='patent-pocket-v1', ORIGIN=location.origin;
+if (document.documentElement.dataset.ppActive === VERSION) return;
+document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const val=n=>n ? (n.getAttribute('content') || n.textContent || '').trim() : '';
 const uniq=a=>[...new Set(a.filter(Boolean))];
@@ -156,9 +158,12 @@ let pageKey='', pageRows=new Map(), pagePending=null, pageFooter=null, pageBlock
 function searchKey(){const u=new URL(location.href);u.searchParams.delete('page');u.searchParams.sort();return u.pathname+u.search}
 function nextButton(){
  const p=$('search-results search-paging');if(!p)return null;
- const bs=$$('paper-icon-button',p).filter(b=>b.getClientRects().length&&!b.disabled&&!b.hasAttribute('disabled')&&b.getAttribute('aria-disabled')!=='true');
- const icon=b=>String(b.icon||b.getAttribute('icon')||$('iron-icon',b)?.icon||'').split(':').pop();
- return bs.find(b=>/^(chevron-right|navigate-next|keyboard-arrow-right|arrow-forward)$/.test(icon(b)))||bs.find(b=>/^next$/i.test(b.title||b.getAttribute('aria-label')||''))||(bs.length===2?bs[0]:bs.length===4?bs[2]:null);
+ const visible=n=>n&&n.getClientRects().length&&!n.disabled&&!n.hasAttribute('disabled')&&n.getAttribute('aria-disabled')!=='true'&&!n.closest('[hidden]');
+ const bs=$$('paper-icon-button',p).filter(visible);
+ const icon=b=>String(b.getAttribute('icon')||b.icon||$('iron-icon',b)?.getAttribute('icon')||$('iron-icon',b)?.icon||'').split(':').pop();
+ const btn=bs.find(b=>/^(chevron-right|navigate-next|keyboard-arrow-right|arrow-forward)$/.test(icon(b)))||bs.find(b=>/^next$/i.test(b.title||b.getAttribute('aria-label')||''))||(bs.length===2?bs[0]:bs.length===4?bs[2]:null);
+ if(btn)return btn.closest('a')||btn;
+ return $$('a,button,state-modifier',p).filter(visible).find(n=>/^next$/i.test((n.textContent||'').trim())||/^next$/i.test(n.title||n.getAttribute('aria-label')||''))||null;
 }
 function loadNext(){
  if(pagePending||state.mode==='original'||overlay)return;
