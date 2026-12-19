@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.37
+// @version      0.1.38
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -12,6 +12,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/84f9ae8165799c6e6f9f628c6ac3f7d4d6e3e6c6/Lexical/runtime.js
 // @connect      raw.githubusercontent.com
 // @connect      api.github.com
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Neural_Coactivation.user.js
@@ -297,7 +298,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.37',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.38',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -460,19 +461,29 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const WORD_CACHE='lexical.opensubtitles.v3',WORD_PREF='pageWordAccents.v1';
  let wordRanks=null,wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],wordMarks=[],wordGeneration=0;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
- const latinToken=/^(?:\p{Script=Latin}\p{M}*)+(?:['’](?:\p{Script=Latin}\p{M}*)+)*$/u;
- const wordNormalize=s=>s.normalize('NFKC').toLowerCase().replace(/’/g,"'");
- function acceptWords(data){
+ function acceptWords(data,policy){
   if(data?.schema!=='lexical.frequency.v1'||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d'||!Array.isArray(data.words)||data.words.length!==20000||!data.words.every(w=>typeof w==='string'))throw Error('Invalid word frequency data');
-  wordRanks=new Map(data.words.map((w,i)=>[w,i+1]));
+  wordRanks=FKENLexical.createLexicon(data,policy);
  }
  async function loadWords(){
   if(wordRanks)return;
   if(wordLoading)return wordLoading;
   wordLoading=(async()=>{
    const cached=await safeGet(WORD_CACHE,null);
-   if(cached){try{acceptWords(cached);return;}catch{}}
-   const data=await request(WORD_URL);acceptWords(data);await safeSet(WORD_CACHE,data);
+   const policyKey='lexical.policy.v1',old=await safeGet(policyKey,null);
+   let policy=old?.policy;
+   if(!policy||Date.now()-old.at>300000){
+    try{
+     const base=RAW+HOME+'/main/Lexical/',stamp='?v='+Math.floor(Date.now()/300000);
+     const [include,exclude]=await Promise.all([request(base+'inclusion.json'+stamp),request(base+'exclusion.json'+stamp)]);
+     policy={include,exclude};
+     // Validate before caching user edits.
+     FKENLexical.createLexicon({schema:'lexical.frequency.v1',words:[]},policy);
+     await safeSet(policyKey,{at:Date.now(),policy});
+    }catch(e){if(!policy)throw e;console.warn('[FKEN lexical policy] Using cached lists',e);}
+   }
+   if(cached){try{acceptWords(cached,policy);return;}catch{}}
+   const data=await request(WORD_URL);acceptWords(data,policy);await safeSet(WORD_CACHE,data);
   })();
   try{await wordLoading;}finally{wordLoading=null;}
  }
@@ -520,11 +531,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    }
    for(const node of nodes){
     const text=node.nodeValue,hits=[];
-    for(const m of text.matchAll(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu)){
-     if(!latinToken.test(m[0].normalize('NFKC')))continue;
-     if((wordRanks.get(wordNormalize(m[0]))??Infinity)<=10000)continue;
-     hits.push([m.index,m.index+m[0].length]);
-    }
+    for(const m of wordRanks.matches(text,10000))hits.push([m.start,m.end]);
     if(!hits.length)continue;
     if(nativeHighlights){
      for(const [a,b] of hits){const r=new Range();r.setStart(node,a);r.setEnd(node,b);wordRanges.push(r);}
@@ -1036,6 +1043,11 @@ SOFTWARE.
   accessRow.append(button('Refresh',()=>{if(loading||questionBusy||authBusy)return;detail=null;controls();load(true);},'Refresh sources'));body.append(accessRow);
   if(validAuth())body.append(el('div','Access retained until '+new Date(auth.expires).toLocaleString(),'meta'));
   body.append(button(docked?'Float panel':'Dock sidebar',()=>{docked=!docked;safeSet('dockMode',docked);applyLayout();report();}));
+  const policyLinks=el('div',undefined,'row');
+  for(const [name,path] of [['Edit word inclusions','inclusion.json'],['Edit word exclusions','exclusion.json']]){
+   const a=el('a',name);a.href='https://github.com/'+OWNER+'/'+HOME+'/edit/main/Lexical/'+path;a.target='_blank';a.rel='noopener noreferrer';policyLinks.append(a);
+  }
+  body.append(policyLinks);
   const playback=button(mode==='Ambient'?'Stop autoplay':'Autoplay',()=>{mode=mode==='Ambient'?'Contextual':'Ambient';ambientAt=0;detail=null;controls();scan(true);render();startAmbient();},'Automatically cycle through relevant items');
   playback.setAttribute('aria-pressed',String(mode==='Ambient'));body.append(playback);
   const legend=el('div',undefined,'content-legend');legend.append(contentMark('code'),el('span','Code example'),contentMark('explanation'),el('span','Explanation'),el('span','· No mark: term only'));body.append(legend);
