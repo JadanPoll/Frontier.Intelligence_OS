@@ -12,9 +12,13 @@
 
 ### Current user flow
 
-On YouTube, collect up to eight videos via the movable ▦ launcher, Current, Browse or Link. Open canvas uses a named example.com workspace with a marked URL fragment and an additive transfer; same-tab navigation is a fallback. An existing workspace can receive IDs via BroadcastChannel or the persistent targeted inbox. The workspace creates official YouTube embeds; ordinary visits to example.com remain unaffected. Use external play/pause, seek and speaker controls for guarded transport. Native controls can bypass script admission. Return to YouTube transfers the edited queue back. Safari Userscripts must be permitted on both origins.
+On YouTube, collect up to sixteen videos via the movable ▦ launcher, Current, Browse or Link. Open canvas uses a named example.com workspace with a marked URL fragment and an additive transfer; same-tab navigation is a fallback. The receiving tab stages IDs in a persistent incoming queue, fills free slots and displays remaining videos in the History panel. Named-window reuse is best effort; a fresh destination loads the saved canvas. The prior stale-owner relay has been retired. The workspace creates official YouTube embeds; ordinary visits to example.com remain unaffected. Use external play/pause, seek and speaker controls for guarded transport. Native controls can bypass script admission. Return to YouTube reopens the collector without copying the active canvas into its selection. Safari Userscripts must be permitted on both origins.
 
 Report is always accessible and copies already-collected diagnostic evidence. Self Test in ⋯ is an explicit live integration test on the selected videos; it changes playback positions and leaves them paused. Local media lab is the old full experiment suite, retained for browser research rather than normal use. No extra recording switch, Check streams button, service, API key, or microphone access is needed.
+
+### v0.2.52 — transparent capacity and transfer boundary
+
+A v0.2.51 collector report shows two submissions of the same four IDs; the canvas screenshot shows eight occupied slots, one of four already present. The previous full-slot branch counted and discarded the remaining three. The destination now displays occupancy and persists overflow as incoming videos (History panel), with explicit replacement or dismissal. Sixteen is an allocation limit, not a verified sustainable Safari concurrency level. The URL request is consumed only after durable queue staging; a new tab opens the saved canvas directly rather than relaying to an unverified stale owner. The legacy inbox is imported on startup. Existing canvas videos are never automatically replaced. This also separates the collector selection from the live canvas. No tests run per user request; named-window reuse and 16-stream device behavior await feedback.
 
 ### Current consistency contract — v0.2.51
 
