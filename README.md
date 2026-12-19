@@ -6,6 +6,7 @@ An evolving attempt to reduce the distance between human intention and useful co
 
 - **Pocket** — Notes and contextual Ask, with answers returned to the page. [Overview and implementation notes](docs/Product.Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Pocket.user.js)
 - **GitHub Pocket** — repository exploration, source navigation, and revision-pinned context. [Overview and implementation notes](docs/Product.GitHub_Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.GitHub_Pocket.user.js)
+- **Patent Pocket** — patent search projections, source-linked drawings, citation exploration, notes and comparison. [Overview and implementation notes](docs/Product.Patent_Pocket.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Patent_Pocket.user.js)
 - **YouTube Multiview** — multiple synchronized viewing and reading panes. [Overview and implementation notes](docs/Product.YouTube_Multiview.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.YouTube_Multiview.user.js)
 - **FKEN Neural Coactivation** — activate relevant vocabulary, equations, questions, and resources while reading. [Overview and implementation notes](docs/Product.Neural_Coactivation.md) · [Install](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Neural_Coactivation.user.js)
 
