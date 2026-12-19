@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Devpost — Database View
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.1
+// @version      0.3.2
 // @description  Dense, text-first Devpost discovery, event, participant, profile and project records.
 // @match        https://devpost.com/*
 // @match        https://*.devpost.com/*
@@ -804,13 +804,16 @@
     pagingObserver?.disconnect();
     surface?.remove();
     shadow.querySelector('.restore')?.remove();
-    if(!active){shadow.append(h('button',{class:'restore',onclick:()=>setActive(true)},'Database'));return;}
+    // FKEN can read the visible database surface through this explicit bridge.
+    host.toggleAttribute('data-fken-active',!!active);
+    if(!active){shadow.append(h('button',{class:'restore',onclick:()=>setActive(true)},'Database'));host.dispatchEvent(new Event('fken:devpost-reading',{bubbles:true,composed:true}));return;}
     const top=h('header',{class:'top'},nav());
     const main=h('main');
     surface=h('div',{class:'surface'},top,main);
     shadow.append(surface);
     if(mode==='overview')overviewView(main);else if(mode==='gallery')galleryView(main,top);else if(mode==='participants')participantView(main,top);else if(mode==='discovery')discoveryView(main,top);else if(mode==='profile')profileView(main,top);else projectView(main);
     if(['gallery','participants','discovery','profile'].includes(mode))armPaging(main);
+    host.dispatchEvent(new Event('fken:devpost-reading',{bubbles:true,composed:true}));
   }
   // GitHub Pocket convention: ☆/★ + ✎ count, independent titled notes, global Saved.
   // GM storage is shared by this userscript on devpost.com and its event subdomains.
