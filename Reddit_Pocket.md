@@ -1,17 +1,17 @@
 # Reddit Pocket
 
-[Install the userscript](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Reddit_Pocket.user.js)
+[Install Reddit Pocket](https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Reddit_Pocket.user.js)
 
 ## Reading
 
-The default Database view turns feed posts into compact rows with title, community, author, score, comment count and age. Tap a heading to sort, filter loaded posts, expand text inline, or save a local bookmark. Open a title for the thread. Threads retain Reddit's comments and show a compact post header and text. **Native post** reveals Reddit's original post, including media and voting controls.
+The feed is a compact table. Select a thumbnail or disclosure arrow to preview text, images, galleries and available video. Gallery arrows move between images. Titles open the thread. Sort by column, filter loaded posts, or use the star for local bookmarks.
 
-**Original** restores Reddit's layout. Use **⋯** on the database toolbar or **◈ Reddit** in Original view to change settings and return to Database. Settings control sidebars, extras, suggested posts, and hidden communities and title keywords. Bookmarks are stored locally. **Alt+Shift+J/K** moves between table rows.
+Threads show a compact post and comment list with superscript counts. The minus beside a comment collapses its replies. The original-post and comment-control icons restore Reddit's native interactions. The **Reddit 0.3.0** pill switches between Database and Original; the adjacent sidebar icon toggles sidebars. There is no settings dialog.
 
-## Loading
+## Data and limits
 
-**Load more** requests the next page through Reddit's JSON endpoint. Reddit may reject or rate-limit these requests. Original view retains native pagination. The table uses the modern `shreddit-post` markup; unrecognized posts remain visible in the original layout. Live Safari behavior remains unverified.
+Media is read from Reddit's page markup where available. Opening a missing preview and opening a thread can request Reddit's same-origin JSON endpoint. Reddit may block or rate-limit it. If thread data is unavailable, native comments remain visible. Load more also uses Reddit JSON; switch to Original for native pagination. Live Safari behavior has not been verified.
 
-## Design references
+## Design
 
-The compact database and Original toggle follow Patent Pocket and the Devpost userscript. The supplied Reddit HTML exposed post titles, permalinks, scores, comment counts and timestamps on `shreddit-post` elements. Suggested and promoted posts are identified when Reddit exposes matching attributes.
+The table and reversible original view follow Patent Pocket and Devpost. Compact rows prioritize titles and media, with metadata and controls kept small. Existing local bookmarks and filter preferences are retained.
