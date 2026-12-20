@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Patent Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.15
+// @version      0.1.16
 // @description  Search, read, annotate, compare and explore Google Patents without losing your place.
 // @match        https://patents.google.com/*
 // @grant        GM_getValue
@@ -14,7 +14,7 @@
 // ==/UserScript==
 (function () {
 'use strict';
-const VERSION='0.1.15', KEY='patent-pocket-v1', ORIGIN=location.origin;
+const VERSION='0.1.16', KEY='patent-pocket-v1', ORIGIN=location.origin;
 if (document.documentElement.dataset.ppActive) return;
 document.documentElement.dataset.ppActive = VERSION;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -147,7 +147,7 @@ html:not(.pp-gallery) search-result-item .pp-actions{display:none!important}
 .pp-overlay{position:fixed;inset:0;z-index:2147483100;background:#17293255;display:flex;align-items:center;justify-content:center;padding:clamp(4px,2vw,24px)}
 .pp-dialog{background:#fff;border:1px solid #bcc9cf;box-shadow:0 10px 50px #17293233;border-radius:9px;display:flex;flex-direction:column;width:min(1200px,100%);height:min(88dvh,960px);min-height:0;overflow:hidden}
 .pp-dialog.pp-wide{width:100%;height:95dvh}.pp-head{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid #dce3e6;align-items:center}.pp-head h2{font-size:16px;line-height:1.3;margin:0;flex:1;min-width:150px;color:#1c2b34}.pp-tabs{display:flex;overflow-x:auto;gap:5px;padding:7px 12px;border-bottom:1px solid #dce3e6;flex-shrink:0}
-.pp-content{flex:1;min-height:0;overflow:auto;padding:14px;overscroll-behavior:contain}.pp-content h3{font-size:16px;margin:16px 0 8px;color:#21353d}.pp-content h3:first-child{margin-top:0}.pp-content p{margin:0 0 10px;line-height:1.6}.pp-prose{max-width:86ch;margin:auto;line-height:1.65}.pp-prose div{margin-bottom:8px}.pp-prose .claim-dependent{margin-left:15px}.pp-prose a{color:#1265a5}
+.pp-content{flex:1;min-height:0;overflow:auto;padding:14px;overscroll-behavior:contain}.pp-content h3{font-size:16px;margin:16px 0 8px;color:#21353d}.pp-content h3:first-child{margin-top:0}.pp-content p{margin:0 0 10px;line-height:1.6}.pp-prose{max-width:100ch;margin:0;line-height:1.6}.pp-prose .description-paragraph,.pp-prose p{margin:0 0 10px}.pp-prose .pp-reference{font-size:.72em;vertical-align:super;line-height:0;color:inherit;font-weight:600;white-space:nowrap}.pp-prose span{display:inline}.pp-prose .claim-dependent{margin-left:15px}.pp-prose a{color:#1265a5}
 .pp-fields{display:grid;grid-template-columns:minmax(110px,180px) minmax(0,1fr);gap:8px 14px;margin:12px 0}.pp-fields dt{color:#60717a}.pp-fields dd{margin:0;overflow-wrap:anywhere}
 .pp-figure-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:7px;margin-bottom:12px}.pp-figure-grid button{white-space:normal}.pp-figure-grid img{display:block;width:100%;height:80px;object-fit:contain;background:#fff}.pp-big-image{display:block;max-width:100%;max-height:62vh;object-fit:contain;margin:12px auto;background:#fff}
 .pp-callout{color:#13755b;text-decoration:underline dotted;cursor:pointer;background:none;border:0;padding:0;font:inherit}.pp-list{display:flex;flex-direction:column;gap:5px}.pp-entry{padding:9px 5px;border-bottom:1px solid #dce3e6;overflow-wrap:anywhere}.pp-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.pp-entry h4{font-size:14px;margin:0 0 4px}
@@ -421,14 +421,56 @@ function matchingImages(r,n){const id=n.getAttribute('id')||'',label=n.getAttrib
  const fileMatches=files.length?r.images.filter(im=>files.includes(imageName(im.full))||files.includes(imageName(im.thumb))):[];
  if(fileMatches.length)return fileMatches;return r.images.filter(im=>im.calls.some(c=>id&&c.id===id&&(!label||!c.label||c.label===label)))}
 const safeTags=new Set(['DIV','P','SPAN','B','STRONG','I','EM','UL','OL','LI','TABLE','THEAD','TBODY','TR','TD','TH','SUP','SUB','BR','PRE','CODE','H1','H2','H3','H4','H5','H6','DL','DT','DD']);
-function safeProse(node,r,onFigure){const frag=document.createDocumentFragment();if(!node)return frag;function clone(n){if(n.nodeType===3)return document.createTextNode(n.nodeValue);if(n.nodeType!==1)return null;
- if(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','NOSCRIPT','SVG','IMG','VIDEO','AUDIO','INPUT','BUTTON','FORM','META','LINK'].includes(n.tagName))return null;
- if(n.tagName==='FIGURE-CALLOUT'){const matches=matchingImages(r,n);if(matches.length&&onFigure){const b=el('button','pp-callout',val(n));b.type='button';b.title='See matching drawing';b.onclick=()=>onFigure(matches[0],n);return b}return document.createTextNode(val(n))}
- if(n.tagName==='A'){const h=n.getAttribute('href');if(h&&verifiedUrl(h))return link(val(n),h)}
- const next=n.tagName==='HEADING'?el('h3'):el(safeTags.has(n.tagName)?n.tagName.toLowerCase():'div');
- if(n.classList.contains('claim-dependent'))next.classList.add('claim-dependent');
- for(const c of n.childNodes){const q=clone(c);if(q)next.append(q)}return next}
- for(const c of node.childNodes){const q=clone(c);if(q)frag.append(q)}return frag}
+// Keep unknown patent markup inline. Only structural elements create blocks.
+function safeProse(node,r,onFigure){
+ const frag=document.createDocumentFragment();if(!node)return frag;
+ const referenceMode=node===r.description;
+ function ordinaryWord(w){return /^(?:figs?|figures?|claims?|sections?|versions?|about|at|of|to|from|by|in|for|is|are|or|and|the|a|an|with|between|over|under|up|least|than|number|approximately)$/i.test(w)}
+ function proseText(text){
+  if(!referenceMode)return document.createTextNode(text);
+  const out=document.createDocumentFragment();let end=0;
+  const pattern=/\b([A-Za-z][A-Za-z0-9'’-]*)([ \t\u00a0]+)(\d{2,3}[A-Za-z]?)(?![\w]|\.\d)(?=$|[\s,.;:)])/g;
+  const ordinary=/^(?:figs?|figures?|claims?|sections?|versions?|about|at|of|to|from|by|in|for|is|are|or|and|the|a|an|with|between|over|under|up|least|than|number|approximately)$/i;
+  for(const m of text.matchAll(pattern)){
+   if(ordinary.test(m[1]))continue;
+   out.append(document.createTextNode(text.slice(end,m.index)+m[1]+m[2]));
+   const sup=el('sup','pp-reference',m[3]);sup.title='Reference numeral '+m[3];out.append(sup);
+   end=m.index+m[0].length;
+  }
+  out.append(document.createTextNode(text.slice(end)));return out;
+ }
+ function clone(n,inCode=false){
+  if(n.nodeType===3)return inCode?document.createTextNode(n.nodeValue):proseText(n.nodeValue);
+  if(n.nodeType!==1)return null;
+  if(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','NOSCRIPT','SVG','IMG','VIDEO','AUDIO','INPUT','BUTTON','FORM','META','LINK'].includes(n.tagName))return null;
+  if(n.tagName==='FIGURE-CALLOUT'){const matches=matchingImages(r,n);if(matches.length&&onFigure){const b=el('button','pp-callout',val(n));b.type='button';b.title='See matching drawing';b.onclick=()=>onFigure(matches[0],n);return b}return document.createTextNode(val(n))}
+  if(n.tagName==='A'){const h=n.getAttribute('href');if(h&&verifiedUrl(h))return link(val(n),h)}
+  const tag=n.tagName==='HEADING'?'h3':safeTags.has(n.tagName)?n.tagName.toLowerCase():
+    ['DESCRIPTION-PARAGRAPH','CLAIM'].includes(n.tagName)?'div':'span';
+  const next=el(tag);
+  if(n.classList.contains('claim-dependent'))next.classList.add('claim-dependent');
+  if(n.classList.contains('description-paragraph'))next.classList.add('description-paragraph');
+  const literal=inCode||['SUP','SUB','CODE','PRE','H1','H2','H3','H4','H5','H6'].includes(n.tagName);
+  for(const c of n.childNodes){const q=clone(c,literal);if(q)next.append(q)}return next;
+ }
+ for(const c of node.childNodes){const q=clone(c);if(q)frag.append(q)}
+ // References often follow an inline element in a separate text node.
+ if(referenceMode){
+  const walker=document.createTreeWalker(frag,NodeFilter.SHOW_TEXT), texts=[];
+  while(walker.nextNode())texts.push(walker.currentNode);
+  let previous='';
+  for(const t of texts){
+   const value=t.nodeValue, m=value.match(/^([ \t\u00a0]+)(\d{2,3}[A-Za-z]?)(?![\w]|\.\d)(?=$|[\s,.;:)])/);
+   const word=previous.match(/([A-Za-z][A-Za-z0-9'’-]*)$/)?.[1];
+   if(m&&word&&!ordinaryWord(word)&&!t.parentElement?.closest('sup,sub,code,pre,button,h1,h2,h3,h4,h5,h6')){
+    const part=document.createDocumentFragment(),sup=el('sup','pp-reference',m[2]);
+    sup.title='Reference numeral '+m[2];part.append(document.createTextNode(m[1]),sup,document.createTextNode(value.slice(m[0].length)));t.replaceWith(part);
+   }
+   if(value)previous=value;
+  }
+ }
+ return frag;
+}
 function heading(p,t){p.append(el('h3','',t))}
 function summary(p,r){if(r.infoWarning)p.append(el('p','pp-error',r.infoWarning));if(r.abstract){heading(p,'Abstract');const prose=el('div','pp-prose');prose.append(safeProse(r.abstract,r));accentProse(prose);p.append(prose)}
  const dl=el('dl','pp-fields');for(const [k,v] of Object.entries(r.fields))add(dl,el('dt','',k),el('dd','',v));p.append(dl);if(r.events.length){heading(p,'Timeline');for(const e of r.events)add(p,el('div','pp-entry',e.date+'  '+e.title))}if(r.landscapes.length){heading(p,'Landscapes');p.append(el('p','',r.landscapes.join(' · ')))}}
@@ -461,3 +503,4 @@ if(typeof GM_addValueChangeListener==='function')GM_addValueChangeListener(KEY,(
 $$('#pp-toolbar,#pp-database,#pp-pager').forEach(n=>n.remove());
 clearCheckpoint();sync();
 })();
+
