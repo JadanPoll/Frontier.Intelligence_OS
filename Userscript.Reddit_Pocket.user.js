@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Reddit Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.0
+// @version      0.3.1
 // @description  Compact Reddit rows, media previews and conversation reading.
 // @match        https://www.reddit.com/*
 // @match        https://reddit.com/*
@@ -15,14 +15,14 @@
 (function () {
   'use strict';
   if (top !== self || document.getElementById('rp3-version')) return;
-  const VERSION = '0.3.0', KEY = 'ios.redditPocket.v2';
+  const VERSION = '0.3.1', KEY = 'ios.redditPocket.v2';
   function read() {
     try {
       const x = typeof GM_getValue === 'function' ? GM_getValue(KEY, null) : localStorage.getItem(KEY);
       return typeof x === 'string' ? JSON.parse(x) : x || {};
     } catch { return {}; }
   }
-  const old = read(), prefs = { mode:old.mode || 'database', rails:old.rails !== false,
+  const old = read(), prefs = { mode:old.mode || 'database', rails:old.rails !== false, leftHidden:old.leftHidden ?? (old.rails !== false),
     suggestions:old.suggestions !== false, communities:old.communities || '', keywords:old.keywords || '',
     saved:old.saved && typeof old.saved === 'object' ? old.saved : {} };
   function save() {
@@ -67,8 +67,12 @@
   const uniq = a => [...new Set(a.filter(Boolean))];
   const style = el('style');
   style.textContent = [
-    'html.rp3-active.rp3-rails #right-rail-experience-root,html.rp3-active.rp3-rails #right-sidebar-container,html.rp3-active.rp3-rails pdp-right-rail{display:none!important}',
-    '@media(min-width:768px){html.rp3-active.rp3-rails #left-sidebar-container,html.rp3-active.rp3-rails flex-left-nav-container{display:none!important}}',
+    'html.rp3-active.rp3-rails #right-rail-entity-panel-root,html.rp3-active.rp3-rails #right-rail-experience-root,html.rp3-active.rp3-rails #right-sidebar-container,html.rp3-active.rp3-rails pdp-right-rail{display:none!important}',
+    'html.rp3-active.rp3-rails .main-container{grid-template-columns:minmax(0,1fr)!important;column-gap:0!important;justify-content:stretch!important}',
+    'html.rp3-active.rp3-rails #subgrid-container{width:100%!important;max-width:1440px!important;margin-inline:auto!important;min-width:0!important}',
+    'html.rp3-active.rp3-rails #main-content{width:100%!important;max-width:none!important;min-width:0!important}',
+    '@media(min-width:768px){html.rp3-active.rp3-left-hidden #left-sidebar-container,html.rp3-active.rp3-left-hidden flex-left-nav-container{display:none!important}}',
+    '@media(min-width:768px){html.rp3-active.rp3-left-hidden .grid-container{grid-template-columns:minmax(0,1fr)!important}html.rp3-active.rp3-left-hidden #subgrid-container{grid-column:1!important}}',
     'html.rp3-active shreddit-ad-post,html.rp3-active shreddit-comments-page-ad,html.rp3-active shreddit-sidebar-ad,html.rp3-active shreddit-app-install-banner,html.rp3-active shreddit-app-prompt,html.rp3-active xpromo-banner{display:none!important}',
     'html.rp3-active [data-rp3-source]:not([data-rp3-native]){display:none!important}',
     'html.rp3-active.rp3-comments shreddit-comment-tree,html.rp3-active.rp3-comments shreddit-comment{display:none!important}',
@@ -99,12 +103,12 @@
     '#rp3-root .rp3-gallery-nav{display:flex;gap:10px;align-items:center;color:var(--muted)}',
     '#rp3-root .rp3-detail{padding:7px 8px;border-bottom:1px solid var(--line)}',
     '#rp3-root .rp3-detail h1{font-size:18px;line-height:1.3;margin:2px 0;font-weight:650}',
-    '#rp3-root .rp3-comment{display:flex;gap:6px;align-items:baseline;padding:4px 7px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}',
-    '#rp3-root .rp3-comment .rp3-main{border-left:1px solid var(--line);padding-left:5px}',
-    '#rp3-root .rp3-comment-body{white-space:pre-wrap;line-height:1.4;margin:1px 0}',
+    '#rp3-root .rp3-comment{display:block!important;height:auto!important;min-height:0!important;padding:3px 7px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}',
+    '#rp3-root .rp3-comment .rp3-main{display:block!important;height:auto!important;min-height:0!important;margin:0!important;border-left:1px solid var(--line);padding:0 0 0 5px!important}',
+    '#rp3-root .rp3-comment-body{white-space:normal!important;line-height:1.35!important;margin:1px 0 0!important;padding:0!important;height:auto!important;min-height:0!important}#rp3-root .rp3-comment-body.rp3-plain{white-space:pre-wrap!important}',
     '#rp3-root .rp3-comment-meta{font-size:12px;color:var(--muted)}',
     '#rp3-root .rp3-comment-meta button{font-size:12px;padding:0 4px;color:var(--muted)}',
-    '#rp3-root .rp3-comment-body p,#rp3-root .rp3-comment-body div{margin:2px 0}#rp3-root .rp3-comment-body blockquote{border-left:2px solid var(--line);margin:4px 0;padding-left:7px}#rp3-root .rp3-comment-body pre{overflow:auto;white-space:pre}',
+    '#rp3-root .rp3-comment-body p,#rp3-root .rp3-comment-body div{margin:0!important;padding:0!important;min-height:0!important;line-height:inherit!important}#rp3-root .rp3-comment-body p+p{margin-top:4px!important}#rp3-root .rp3-comment-body blockquote{border-left:2px solid var(--line);margin:4px 0;padding-left:7px}#rp3-root .rp3-comment-body pre{overflow:auto;white-space:pre}',
     '#rp3-root sup{font-size:.72em;line-height:0;vertical-align:super;color:var(--muted);margin-left:2px}',
     '#rp3-root .rp3-footer{display:flex;gap:8px;align-items:center;padding:5px 7px;color:var(--muted);font-size:12px}',
     '#rp3-version{position:fixed;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:2147483600;display:flex;align-items:center;gap:1px;background:#263242;color:white;border-radius:20px;padding:2px;box-shadow:0 2px 8px #0003;font:12px system-ui}',
@@ -195,6 +199,7 @@
     if (here !== route) { reset(); route = here; }
     const active = prefs.mode === 'database' && allowedRoute();
     root.classList.toggle('rp3-active',active); root.classList.toggle('rp3-rails',prefs.rails);
+    root.classList.toggle('rp3-left-hidden',prefs.leftHidden);
     root.classList.toggle('rp3-comments',false);
     release(); detail = null; feed = null; rows = [];
     if (!active) { host?.remove(); host = null; updateVersion(); return; }
@@ -243,16 +248,22 @@
     if (!version?.isConnected) {
       version = el('div'); version.id = 'rp3-version'; document.body.append(version);
     }
+    const left = button('◧',prefs.leftHidden ? 'Show left sidebar' : 'Hide left sidebar',() => {
+      prefs.leftHidden = !prefs.leftHidden; save(); collect();
+    });
+    const right = button('◨',prefs.rails ? 'Show right sidebar' : 'Hide right sidebar',() => {
+      prefs.rails = !prefs.rails; save(); collect();
+    });
+    left.setAttribute('aria-pressed',String(prefs.leftHidden));
+    right.setAttribute('aria-pressed',String(prefs.rails));
     version.replaceChildren(
       button('Reddit '+VERSION, prefs.mode === 'database' ? 'Switch to original Reddit' : 'Switch to database view', () => {
         prefs.mode = prefs.mode === 'database' ? 'original' : 'database'; save(); collect();
-      }),
-      button('▥',prefs.rails ? 'Show sidebars' : 'Hide sidebars',() => { prefs.rails = !prefs.rails; save(); collect(); })
+      }), left, right
     );
-    version.lastChild.setAttribute('aria-pressed',String(prefs.rails));
   }
   function timeoutSignal() {
-    return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? {...timeoutSignal()} : {};
+    return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? {signal:AbortSignal.timeout(15000)} : {};
   }
   async function getThread(r) {
     const u = new URL(r.href); u.pathname = u.pathname.replace(/\/$/,'')+'.json';
@@ -342,11 +353,11 @@
     return out;
   }
   function rich(parent, html, fallback) {
-    if (!html) { parent.textContent = fallback || ''; return; }
+    if (!html) { parent.classList.add('rp3-plain'); parent.textContent = fallback || ''; return; }
     const doc = new DOMParser().parseFromString(decode(html),'text/html');
     const allowed = new Set(['P','BR','STRONG','B','EM','I','S','DEL','BLOCKQUOTE','UL','OL','LI','PRE','CODE','A','H1','H2','H3','H4','TABLE','THEAD','TBODY','TR','TH','TD','HR','DIV','SPAN']);
     function copy(n) {
-      if (n.nodeType === 3) return document.createTextNode(n.nodeValue);
+      if (n.nodeType === 3) return document.createTextNode(n.parentElement?.closest('pre,code') || /\S/.test(n.nodeValue) ? n.nodeValue : ' ');
       if (n.nodeType !== 1 || ['SCRIPT','STYLE','IFRAME','OBJECT'].includes(n.tagName)) return null;
       const out = el(allowed.has(n.tagName) ? n.tagName.toLowerCase() : 'span');
       if (n.tagName === 'A') {
@@ -491,3 +502,4 @@
   setInterval(() => { if (route !== location.pathname + location.search) schedule(); },1200);
   collect();
 })();
+
