@@ -6,7 +6,7 @@
 
 The feed is a compact table. Select a thumbnail or disclosure arrow to preview text, images, galleries and available video. Gallery arrows move between images. Titles open the thread. Sort by column, filter loaded posts, or use the star for local bookmarks.
 
-Threads show a compact post and comment list with superscript counts. The minus beside a comment collapses its replies. The original-post and comment-control icons restore Reddit's native interactions. The **Reddit 0.3.0** pill switches between Database and Original; the adjacent sidebar icon toggles sidebars. There is no settings dialog.
+Threads show a compact post and comment list with superscript counts. The minus beside a comment collapses its replies. The original-post and comment-control icons restore Reddit's native interactions. The **Reddit 0.3.1** pill switches between Database and Original; the adjacent left and right icons independently toggle their sidebars. There is no settings dialog.
 
 ## Data and limits
 
