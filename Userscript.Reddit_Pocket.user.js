@@ -107,7 +107,7 @@
     '#rp3-root .rp3-comment-body p,#rp3-root .rp3-comment-body div{margin:2px 0}#rp3-root .rp3-comment-body blockquote{border-left:2px solid var(--line);margin:4px 0;padding-left:7px}#rp3-root .rp3-comment-body pre{overflow:auto;white-space:pre}',
     '#rp3-root sup{font-size:.72em;line-height:0;vertical-align:super;color:var(--muted);margin-left:2px}',
     '#rp3-root .rp3-footer{display:flex;gap:8px;align-items:center;padding:5px 7px;color:var(--muted);font-size:12px}',
-    '#rp3-version{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483600;display:flex;align-items:center;gap:1px;background:#263242;color:white;border-radius:20px;padding:2px;box-shadow:0 2px 8px #0003;font:12px system-ui}',
+    '#rp3-version{position:fixed;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:2147483600;display:flex;align-items:center;gap:1px;background:#263242;color:white;border-radius:20px;padding:2px;box-shadow:0 2px 8px #0003;font:12px system-ui}',
     '#rp3-version button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:5px 8px;border-radius:16px}#rp3-version button[aria-pressed=false]{opacity:.65}',
     '@media(max-width:560px){#rp3-root td,#rp3-root th{padding:4px 3px}#rp3-root .rp3-row{gap:4px}#rp3-root .rp3-thumb{width:36px;height:34px}#rp3-root .rp3-actions{gap:0}#rp3-root .rp3-meta{font-size:11px}}'
   ].join('\n');
@@ -116,7 +116,7 @@
   let host, version, route = '', detail = null, feed = null, rows = [], remote = [], next = null;
   let requested = false, loading = false, message = '', query = '', savedOnly = false, sort = '', dir = -1;
   let expanded = new Set(), indexes = new Map(), collapsed = new Set(), nativePost = false, nativeComments = false;
-  let thread = null, threadState = '', epoch = 0, scheduled = false, signature = '';
+  let thread = null, threadState = '', domStamp = '', epoch = 0, scheduled = false, signature = '';
   function mark(n) { if (n) { n.setAttribute('data-rp3-source',''); sources.add(n); } }
   function release() { for (const n of sources) { n.removeAttribute('data-rp3-source'); n.removeAttribute('data-rp3-native'); } sources.clear(); }
   function mediaUrl(s) {
@@ -187,7 +187,7 @@
   function reset() {
     epoch++; remote = []; next = null; requested = false; loading = false; message = ''; query = ''; savedOnly = false;
     sort = ''; dir = -1; expanded.clear(); indexes.clear(); collapsed.clear(); nativePost = false; nativeComments = false;
-    thread = null; threadState = ''; signature = '';
+    thread = null; threadState = ''; domStamp = ''; signature = '';
   }
   function collect() {
     scheduled = false;
@@ -225,6 +225,13 @@
     if (!host?.isConnected || host.nextElementSibling !== anchor) {
       host?.remove(); host = el('section',null); host.id = 'rp3-root'; anchor.before(host); signature = '';
     }
+    if (detail && (threadState === 'failed' || threadState === 'dom')) {
+      const comments = domComments();
+      const stamp = JSON.stringify(comments);
+      if (comments.length && stamp !== domStamp) {
+        domStamp = stamp; thread = {comments}; threadState = 'dom'; signature = '';
+      }
+    }
     if (detail && thread && !nativeComments) {
       const tree = document.querySelector('shreddit-comment-tree') || document.querySelector('shreddit-comment');
       if (tree) root.classList.add('rp3-comments');
@@ -258,6 +265,24 @@
     const extra = jsonRow(post); if (!extra || extra.id !== r.id) throw Error('Unexpected post');
     cache.set(r.id,extra);
     return {post:extra,comments:Array.isArray(data?.[1]?.data?.children) ? data[1].data.children : null};
+  }
+  function domComments() {
+    const roots = [], byDepth = [];
+    for (const n of document.querySelectorAll('shreddit-comment')) {
+      const body = [...n.querySelectorAll('[slot="comment"],[slot="comment-body"],[slot="body"],.md')]
+        .find(x => x.closest('shreddit-comment') === n);
+      const id = n.getAttribute('thingid') || n.id || n.getAttribute('comment-id');
+      if (!body || !id) continue;
+      const depth = Math.min(100, Math.max(0, Number(n.getAttribute('depth')) || 0));
+      const item = {kind:'t1',data:{name:id,author:n.getAttribute('author') || '[deleted]',
+        score:Number(n.getAttribute('score')) || 0,
+        created_utc:n.getAttribute('created-timestamp') || n.getAttribute('created') || '',
+        body:body.textContent || '',body_html:body.innerHTML,replies:{data:{children:[]}}}};
+      const parent = depth ? byDepth[depth-1] : null;
+      if (parent) parent.data.replies.data.children.push(item); else roots.push(item);
+      byDepth[depth] = item; byDepth.length = depth+1;
+    }
+    return roots;
   }
   async function loadThread(r) {
     const token = epoch; threadState = 'loading';
@@ -454,9 +479,10 @@
     if (ms.some(m => {
       const t = m.target.nodeType === 1 ? m.target : m.target.parentElement;
       if (t?.closest('#rp3-root,#rp3-version')) return false;
-      if (t?.closest('shreddit-post-text-body,[slot="post-media-container"],[slot="text-body"]')) return true;
+      if (t?.closest('shreddit-post-text-body,[slot="post-media-container"],[slot="text-body"]') ||
+          ((threadState === 'failed' || threadState === 'dom') && t?.closest('shreddit-comment'))) return true;
       return m.type === 'attributes' || [...m.addedNodes,...m.removedNodes].some(n =>
-        n.nodeType === 1 && (n.matches?.('shreddit-feed,shreddit-post,article,main,shreddit-comment-tree') || n.querySelector?.('shreddit-feed,shreddit-post,shreddit-comment-tree')));
+        n.nodeType === 1 && (n.matches?.('shreddit-feed,shreddit-post,article,main,shreddit-comment-tree,shreddit-comment') || n.querySelector?.('shreddit-feed,shreddit-post,shreddit-comment-tree,shreddit-comment')));
     })) schedule();
   });
   observer.observe(document.body,{subtree:true,childList:true,attributes:true,
