@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Intelligence OS — Reddit Pocket
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.0
+// @version      0.1.1
 // @description  Compact, adjustable Reddit reading with native interactions preserved.
 // @match        https://www.reddit.com/*
 // @match        https://reddit.com/*
@@ -18,7 +18,7 @@
   const KEY = 'ios.redditPocket.v1';
   const defaults = {
     enabled: true, compact: true, rails: true, ads: true, fold: true,
-    width: true, communities: '', keywords: ''
+    width: true, navigation: true, extras: true, recommendations: true, communities: '', keywords: ''
   };
   function read() {
     try {
@@ -41,11 +41,30 @@
 html.rp-on.rp-ads shreddit-ad-post,
 html.rp-on.rp-ads shreddit-comments-page-ad,
 html.rp-on.rp-ads shreddit-sidebar-ad,
-html.rp-on.rp-ads shreddit-post[promoted]:not([promoted="false"]),
-html.rp-on.rp-ads shreddit-post[is-promoted]:not([is-promoted="false"]) { display:none!important }
-html.rp-on.rp-rails #right-rail-experience-root,
-html.rp-on.rp-rails pdp-right-rail,
-html.rp-on.rp-rails shreddit-sidebar-ad { display:none!important }
+html.rp-on.rp-ads shreddit-post[promoted]:not([promoted="false"]):not([data-rp-detail]),
+html.rp-on.rp-ads shreddit-post[is-promoted]:not([is-promoted="false"]):not([data-rp-detail]) { display:none!important }
+html.rp-on.rp-reading.rp-rails #right-rail-experience-root,
+html.rp-on.rp-reading.rp-rails pdp-right-rail,
+html.rp-on.rp-reading.rp-rails shreddit-sidebar-ad { display:none!important }
+@media (min-width: 768px) {
+  html.rp-on.rp-reading.rp-navigation #left-sidebar-container,
+  html.rp-on.rp-reading.rp-navigation flex-left-nav-container,
+  html.rp-on.rp-reading.rp-navigation reddit-skip-to-sidebar { display:none!important }
+}
+html.rp-on.rp-reading.rp-extras games-section-badge-wrapper,
+html.rp-on.rp-reading.rp-extras advertise-button,
+html.rp-on.rp-reading.rp-extras reddit-chat-header-button,
+html.rp-on.rp-reading.rp-extras award-button,
+html.rp-on.rp-reading.rp-extras shreddit-post-awards,
+html.rp-on.rp-reading.rp-extras shreddit-comment-awards,
+html.rp-on.rp-reading.rp-extras shreddit-app-install-banner,
+html.rp-on.rp-reading.rp-extras shreddit-app-prompt,
+html.rp-on.rp-reading.rp-extras xpromo-banner,
+html.rp-on.rp-reading.rp-extras xpromo-bottom-banner,
+html.rp-on.rp-reading.rp-extras [data-testid="app-install-banner"],
+html.rp-on.rp-reading.rp-extras [data-testid="get-the-app"],
+html.rp-on.rp-reading.rp-extras [data-testid="advertise-button"] { display:none!important }
+html.rp-on.rp-reading.rp-recommendations [data-rp-recommended] { display:none!important }
 html.rp-on.rp-compact shreddit-post:not([view-context="CommentsPage"]) {
   margin-block:3px!important; padding-block:5px!important;
   border-radius:6px!important; box-shadow:none!important;
@@ -100,26 +119,41 @@ html.rp-on.rp-fold .rp-media-toggle {
         media.querySelectorAll('video').forEach(v => v.pause());
     }
   }
+  function readingPage() {
+    const path = location.pathname;
+    return !/\/(?:submit|settings|messages|chat|wiki|about|login|register)(?:\/|$)/i.test(path) &&
+      /^\/(?:$|r\/|comments\/|search(?:\/|$)|popular(?:\/|$)|all(?:\/|$)|best(?:\/|$)|hot(?:\/|$)|new(?:\/|$)|top(?:\/|$))/i.test(path);
+  }
+  function marked(post, name) {
+    return post.hasAttribute(name) && !/^(?:false|0)$/i.test(post.getAttribute(name) || '');
+  }
   function scan() {
     scheduled = false;
-    let hidden = 0;
+    const reading = readingPage();
+    root.classList.toggle('rp-reading', reading);
+    let hidden = 0, recommended = 0;
     for (const post of document.querySelectorAll('shreddit-post')) {
       const title = (post.getAttribute('post-title') || '').toLowerCase();
       const sub = community(post.getAttribute('subreddit-name') || post.getAttribute('subreddit-prefixed-name'));
-      const match = prefs.enabled && !isDetail(post) &&
+      const detail = isDetail(post);
+      post.toggleAttribute('data-rp-detail', detail);
+      const suggested = reading && !detail && ['is-suggested','is-recommended','suggested','recommended'].some(name => marked(post, name));
+      post.toggleAttribute('data-rp-recommended', suggested);
+      if (prefs.enabled && prefs.recommendations && suggested) recommended++;
+      const match = prefs.enabled && !detail &&
         (blocked.has(sub) || keywords.some(k => title.includes(k)));
       if (match) { post.setAttribute('data-rp-filtered', ''); hidden++; }
       else post.removeAttribute('data-rp-filtered');
       if (prefs.enabled && prefs.fold) foldMedia(post);
     }
-    if (count) count.textContent = hidden + ' filtered on this page';
+    if (count) count.textContent = hidden + ' filtered · ' + recommended + ' recommendations on this page';
   }
   function schedule() {
     if (!scheduled) { scheduled = true; setTimeout(scan, 180); }
   }
   function apply() {
     root.classList.toggle('rp-on', !!prefs.enabled);
-    for (const key of ['compact','rails','ads','fold','width'])
+    for (const key of ['compact','rails','ads','fold','width','navigation','extras','recommendations'])
       root.classList.toggle('rp-' + key, !!prefs[key]);
     blocked = new Set(words(prefs.communities).map(community));
     keywords = words(prefs.keywords);
@@ -156,7 +190,9 @@ html.rp-on.rp-fold .rp-media-toggle {
     close.onclick = () => panel.close(); header.append(title, close); panel.append(header);
     const checks = [
       ['enabled','Pocket enabled'], ['compact','Compact posts'], ['rails','Hide side panels'],
-      ['ads','Hide promoted posts'], ['fold','Fold feed media'], ['width','Limit reading width']
+      ['ads','Hide promoted posts'], ['recommendations','Hide suggested posts'],
+      ['navigation','Hide desktop navigation sidebar'], ['extras','Hide awards, app prompts and header extras'],
+      ['fold','Fold feed media'], ['width','Limit reading width']
     ];
     const inputs = new Map();
     for (const [key, label] of checks) {
@@ -204,7 +240,7 @@ html.rp-on.rp-fold .rp-media-toggle {
           n.querySelector?.('shreddit-post'))))) schedule();
     });
     observer.observe(document.body, {subtree:true,childList:true,attributes:true,
-      attributeFilter:['post-title','subreddit-name','subreddit-prefixed-name','view-context']});
+      attributeFilter:['post-title','subreddit-name','subreddit-prefixed-name','view-context','is-suggested','is-recommended','suggested','recommended']});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, {once:true});
   else ready();
