@@ -546,11 +546,11 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    const walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT),chunks=[];let node;
    while((node=walker.nextNode()))if(node.nodeValue)chunks.push(node);
    const lineText=chunks.map(n=>n.nodeValue).join('');if(!lineText.trim())continue;
-   const joinsHyphenatedWord=!!text&&/[A-Za-z]-\\s*$/.test(text)&&/^[a-z]/.test(lineText.trimStart());
-   if(joinsHyphenatedWord){while(/\\s$/.test(text)){text=text.slice(0,-1);locations.pop();}if(text.endsWith('-')){text=text.slice(0,-1);locations.pop();}}
-   else if(text){text+='\\n';locations.push(null);}
+   const joinsHyphenatedWord=!!text&&/[A-Za-z]-\s*$/.test(text)&&/^[a-z]/.test(lineText.trimStart());
+   if(joinsHyphenatedWord){while(/\s$/.test(text)){text=text.slice(0,-1);locations.pop();}if(text.endsWith('-')){text=text.slice(0,-1);locations.pop();}}
+   else if(text){text+='\n';locations.push(null);}
    let skip=joinsHyphenatedWord?(lineText.length-lineText.trimStart().length):0;
-   for(const chunk of chunks)for(let i=0;i<chunk.length;i++){const ch=chunk.nodeValue[i];if(skip&&/\\s/.test(ch)){skip--;continue;}skip=0;text+=ch;locations.push({node:chunk,offset:i});}
+   for(const chunk of chunks)for(let i=0;i<chunk.length;i++){const ch=chunk.nodeValue[i];if(skip&&/\s/.test(ch)){skip--;continue;}skip=0;text+=ch;locations.push({node:chunk,offset:i});}
   }
   for(const m of wordRanks.matches(text,10000)){
    const start=locations[m.start],end=locations[m.end-1];if(!start||!end)continue;
