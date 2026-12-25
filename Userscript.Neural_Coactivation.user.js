@@ -474,7 +474,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const head=el('div',undefined,'head'),title=el('strong','◈ Neural Coactivation '+V),resizeGrip=el('div',undefined,'resize-grip');resizeGrip.setAttribute('aria-label','Resize sidebar');resizeGrip.title='Drag to resize';
  const menuBtn=button('⋯',()=>{if(!allowLeave())return;draftOpen=false;if(detail?.id==='__report'){detail=null;controls();render();}else report();},'Settings');
  const searchBtn=button('',()=>toggleSearch(),'Search your knowledge');searchBtn.className='icon search-icon';const searchSVG=document.createElementNS('http://www.w3.org/2000/svg','svg');searchSVG.setAttribute('viewBox','0 0 24 24');searchSVG.setAttribute('width','18');searchSVG.setAttribute('height','18');searchSVG.setAttribute('fill','none');searchSVG.setAttribute('stroke','currentColor');searchSVG.setAttribute('stroke-width','2');searchSVG.setAttribute('aria-hidden','true');const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');circle.setAttribute('cx','10');circle.setAttribute('cy','10');circle.setAttribute('r','6');const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d','M14.5 14.5 L21 21');searchSVG.append(circle,line);searchBtn.append(searchSVG);
- const wordBtn=button('Aa',()=>chooseSiteAccent(!wordAccentEnabled),'Accent uncommon page words');
+ const wordBtn=button('Aa',()=>chooseSiteAccent(!wordAccentEnabled),'Accent page words');
  wordBtn.setAttribute('aria-pressed','false');
  const copyAccentBtn=button('Copy',()=>copyPageAccents(),'Copy forecast and idea words with counts');
  head.append(title,wordBtn,copyAccentBtn,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
@@ -490,7 +490,6 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
  const wordAccentCSS='::highlight(fken-uncommon-words){color:#8250b5} ::highlight(fken-forecast-words){color:#087f8c} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.18)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.2)} span[data-fken-word]:not([data-fken-pdf-word]){color:#8250b5!important} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){color:#087f8c!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.2)!important}';
- let includedRanges=[],pdfWordRanges=[],pdfIncludedRanges=[];
  function acceptWords(data,policy){
   if(data?.schema!=='lexical.frequency.v1'||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d'||!Array.isArray(data.words)||data.words.length!==20000||!data.words.every(w=>typeof w==='string'))throw Error('Invalid word frequency data');
   if(!Array.isArray(policy?.include)||!Array.isArray(policy?.exclude)||!Array.isArray(policy?.forecast))throw Error('Invalid lexical role lists');
@@ -521,7 +520,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  }
  function wordStatus(label){
   wordBtn.setAttribute('aria-pressed',String(wordAccentEnabled));
-  wordBtn.title=label||'Accent uncommon page words';wordBtn.setAttribute('aria-label',wordBtn.title);
+  wordBtn.title=label||'Accent page words';wordBtn.setAttribute('aria-label',wordBtn.title);
  }
  function accentRole(word){return forecastWords.has(FKENLexical.normalize(word))?'forecast':'idea';}
  function recordAccent(word){const role=accentRole(word);accentOccurrences.push({word,role});return role;}
