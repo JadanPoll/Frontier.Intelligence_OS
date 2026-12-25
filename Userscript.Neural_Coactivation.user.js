@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.43
+// @version      0.1.44
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -299,7 +299,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.43',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.44',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -476,7 +476,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const searchBtn=button('',()=>toggleSearch(),'Search your knowledge');searchBtn.className='icon search-icon';const searchSVG=document.createElementNS('http://www.w3.org/2000/svg','svg');searchSVG.setAttribute('viewBox','0 0 24 24');searchSVG.setAttribute('width','18');searchSVG.setAttribute('height','18');searchSVG.setAttribute('fill','none');searchSVG.setAttribute('stroke','currentColor');searchSVG.setAttribute('stroke-width','2');searchSVG.setAttribute('aria-hidden','true');const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');circle.setAttribute('cx','10');circle.setAttribute('cy','10');circle.setAttribute('r','6');const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d','M14.5 14.5 L21 21');searchSVG.append(circle,line);searchBtn.append(searchSVG);
  const wordBtn=button('Aa',()=>chooseSiteAccent(!wordAccentEnabled),'Accent uncommon page words');
  wordBtn.setAttribute('aria-pressed','false');
- const copyAccentBtn=button('Copy',()=>copyPageAccents(),'Copy purple page words and counts');
+ const copyAccentBtn=button('Copy',()=>copyPageAccents(),'Copy forecast and idea words with counts');
  head.append(title,wordBtn,copyAccentBtn,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
  const tabs=el('div',undefined,'tabs'),glossaryNav=el('div',undefined,'glossary-nav'),body=el('div',undefined,'body'),foot=el('div',undefined,'foot'),statusText=el('span','Not loaded');
  foot.append(statusText);
@@ -487,27 +487,30 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  // Use the original OpenSubtitles frequency ranks shared with Patent Pocket.
  const WORD_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c378ae633a411fb2de48cf59fed9cbc5d0a9a6ee/Lexical/english.frequency.json';
  const WORD_CACHE='lexical.opensubtitles.v3',WORD_PREF='pageWordAccents.v1';
- let wordRanks=null,wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],wordMarks=[],purpleWordTexts=[],wordGeneration=0;
+ let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
- const wordAccentCSS='::highlight(fken-uncommon-words){color:#8250b5} ::highlight(fken-included-words){color:#b85b0a} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.18)} ::highlight(fken-pdf-included-words){background-color:rgba(184,91,10,.2)} span[data-fken-word]:not([data-fken-pdf-word]){color:#8250b5!important} span[data-fken-word][data-included]:not([data-fken-pdf-word]){color:#b85b0a!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.12em} span[data-fken-pdf-word][data-included]{background-color:rgba(184,91,10,.2)!important}';
+ const wordAccentCSS='::highlight(fken-uncommon-words){color:#8250b5} ::highlight(fken-forecast-words){color:#087f8c} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.18)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.2)} span[data-fken-word]:not([data-fken-pdf-word]){color:#8250b5!important} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){color:#087f8c!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.2)!important}';
  let includedRanges=[],pdfWordRanges=[],pdfIncludedRanges=[];
  function acceptWords(data,policy){
   if(data?.schema!=='lexical.frequency.v1'||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d'||!Array.isArray(data.words)||data.words.length!==20000||!data.words.every(w=>typeof w==='string'))throw Error('Invalid word frequency data');
-  wordRanks=FKENLexical.createLexicon(data,policy);
+  if(!Array.isArray(policy?.include)||!Array.isArray(policy?.exclude)||!Array.isArray(policy?.forecast))throw Error('Invalid lexical role lists');
+  forecastWords=new Set(policy.forecast.map(FKENLexical.normalize));
+  wordRanks=FKENLexical.createLexicon(data,{include:[...new Set([...policy.include,...policy.forecast])],exclude:policy.exclude});
  }
  async function loadWords(){
   if(wordRanks)return;
   if(wordLoading)return wordLoading;
   wordLoading=(async()=>{
    const cached=await safeGet(WORD_CACHE,null);
-   const policyKey='lexical.policy.v1',old=await safeGet(policyKey,null);
+   const policyKey='lexical.policy.v2',old=await safeGet(policyKey,null);
    let policy=old?.policy;
    if(!policy||Date.now()-old.at>300000){
     try{
      const base=RAW+HOME+'/main/Lexical/',stamp='?v='+Math.floor(Date.now()/300000);
-     const [include,exclude]=await Promise.all([request(base+'inclusion.json'+stamp),request(base+'exclusion.json'+stamp)]);
-     const candidate={include,exclude};
-     FKENLexical.createLexicon({schema:'lexical.frequency.v1',words:[]},candidate);
+     const [include,exclude,forecast]=await Promise.all([request(base+'inclusion.json'+stamp),request(base+'exclusion.json'+stamp),request(base+'forecast.json'+stamp)]);
+     const candidate={include,exclude,forecast};
+     if(!Array.isArray(include)||!Array.isArray(exclude)||!Array.isArray(forecast))throw Error('Invalid lexical role lists');
+     FKENLexical.createLexicon({schema:'lexical.frequency.v1',words:[]},{include:[...new Set([...include,...forecast])],exclude});
      policy=candidate;await safeSet(policyKey,{at:Date.now(),policy});
     }catch(e){if(!policy)throw e;console.warn('[FKEN lexical policy] Using cached lists',e);}
    }
@@ -520,10 +523,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   wordBtn.setAttribute('aria-pressed',String(wordAccentEnabled));
   wordBtn.title=label||'Accent uncommon page words';wordBtn.setAttribute('aria-label',wordBtn.title);
  }
+ function accentRole(word){return forecastWords.has(FKENLexical.normalize(word))?'forecast':'idea';}
+ function recordAccent(word){const role=accentRole(word);accentOccurrences.push({word,role});return role;}
  function clearWordAccents(){
   wordShadowStyle?.remove();wordShadowStyle=null;
-  if(nativeHighlights){for(const name of ['fken-uncommon-words','fken-included-words','fken-pdf-uncommon-words','fken-pdf-included-words'])CSS.highlights.delete(name);}
-  wordRanges=[];includedRanges=[];pdfWordRanges=[];pdfIncludedRanges=[];purpleWordTexts=[];
+  if(nativeHighlights){for(const name of ['fken-uncommon-words','fken-forecast-words','fken-pdf-uncommon-words','fken-pdf-forecast-words'])CSS.highlights.delete(name);}
+  wordRanges=[];forecastRanges=[];pdfWordRanges=[];pdfForecastRanges=[];accentOccurrences=[];
   for(const mark of wordMarks)if(mark.isConnected)mark.replaceWith(document.createTextNode(mark.textContent));
   wordMarks=[];
  }
@@ -554,7 +559,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   for(const m of wordRanks.matches(text,10000)){
    const start=locations[m.start],end=locations[m.end-1];if(!start||!end)continue;
    const range=new Range();range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset+1);
-   (m.override?pdfIncludedRanges:pdfWordRanges).push(range);if(!m.override)purpleWordTexts.push(m.text);
+   (recordAccent(m.text)==='forecast'?pdfForecastRanges:pdfWordRanges).push(range);
   }
   return true;
  }
@@ -566,13 +571,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
    clearWordAccents();
    if(!wordStyle){wordStyle=document.createElement('style');wordStyle.textContent=wordAccentCSS;(document.head||document.documentElement).append(wordStyle);}
    const surface=devpostSurface();
-   if(surface){
-    wordShadowStyle=document.createElement('style');
-    wordShadowStyle.textContent=wordAccentCSS;
-    surface.getRootNode().append(wordShadowStyle);
-   }
-   // PDF viewers expose a selectable text layer over a canvas. Restrict the scan
-   // to that layer so viewer chrome never enters the document vocabulary audit.
+   if(surface){wordShadowStyle=document.createElement('style');wordShadowStyle.textContent=wordAccentCSS;surface.getRootNode().append(wordShadowStyle);}
    const pdfLayers=surface?[]:pdfTextLayers(),roots=surface?[surface]:pdfLayers.length?[]:[document.body];
    const nodes=[];let chars=0;
    for(const rootNode of roots){
@@ -584,15 +583,13 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
     }
    }
    for(const node of nodes){
-    const text=node.nodeValue,hits=[];
-    for(const m of wordRanks.matches(text,10000))hits.push([m.start,m.end,m.override]);
-    for(const [a,b,override] of hits)if(!override)purpleWordTexts.push(text.slice(a,b));
-    if(!hits.length)continue;
+    const text=node.nodeValue,hits=[...wordRanks.matches(text,10000)];
+    for(const m of hits)recordAccent(m.text);
     if(nativeHighlights){
-     for(const [a,b,override] of hits){const r=new Range();r.setStart(node,a);r.setEnd(node,b);(override?includedRanges:wordRanges).push(r);}
-    }else{
+     for(const m of hits){const range=new Range();range.setStart(node,m.start);range.setEnd(node,m.end);(accentRole(m.text)==='forecast'?forecastRanges:wordRanges).push(range);}
+    }else if(hits.length){
      const frag=document.createDocumentFragment();let end=0;
-     for(const [a,b,override] of hits){frag.append(document.createTextNode(text.slice(end,a)));const mark=document.createElement('span');mark.dataset.fkenWord='';if(override)mark.dataset.included='';mark.textContent=text.slice(a,b);frag.append(mark);wordMarks.push(mark);end=b;}
+     for(const m of hits){frag.append(document.createTextNode(text.slice(end,m.start)));const mark=document.createElement('span');mark.dataset.fkenWord='';if(accentRole(m.text)==='forecast')mark.dataset.fkenForecast='';mark.textContent=m.text;frag.append(mark);wordMarks.push(mark);end=m.end;}
      frag.append(document.createTextNode(text.slice(end)));node.replaceWith(frag);
     }
    }
@@ -601,12 +598,12 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
     const walker=document.createTreeWalker(layer,NodeFilter.SHOW_TEXT),pdfNodes=[];let n;
     while((n=walker.nextNode()))if(n.parentElement&&!n.parentElement.closest(wordExcluded)&&n.nodeValue.trim())pdfNodes.push(n);
     for(const node of pdfNodes){
-     const text=node.nodeValue,hits=[...wordRanks.matches(text,10000)];for(const m of hits)if(!m.override)purpleWordTexts.push(m.text);
-     if(nativeHighlights){for(const m of hits){const range=new Range();range.setStart(node,m.start);range.setEnd(node,m.end);(m.override?pdfIncludedRanges:pdfWordRanges).push(range);}}
-     else if(hits.length){const frag=document.createDocumentFragment();let end=0;for(const m of hits){frag.append(document.createTextNode(text.slice(end,m.start)));const mark=document.createElement('span');mark.dataset.fkenWord='';mark.dataset.fkenPdfWord='';if(m.override)mark.dataset.included='';mark.textContent=m.text;frag.append(mark);wordMarks.push(mark);end=m.end;}frag.append(document.createTextNode(text.slice(end)));node.replaceWith(frag);}
+     const text=node.nodeValue,hits=[...wordRanks.matches(text,10000)];for(const m of hits)recordAccent(m.text);
+     if(nativeHighlights){for(const m of hits){const range=new Range();range.setStart(node,m.start);range.setEnd(node,m.end);(accentRole(m.text)==='forecast'?pdfForecastRanges:pdfWordRanges).push(range);}}
+     else if(hits.length){const frag=document.createDocumentFragment();let end=0;for(const m of hits){frag.append(document.createTextNode(text.slice(end,m.start)));const mark=document.createElement('span');mark.dataset.fkenWord='';mark.dataset.fkenPdfWord='';if(accentRole(m.text)==='forecast')mark.dataset.fkenForecast='';mark.textContent=m.text;frag.append(mark);wordMarks.push(mark);end=m.end;}frag.append(document.createTextNode(text.slice(end)));node.replaceWith(frag);}
     }
    }
-   if(nativeHighlights){for(const [name,ranges] of [['fken-uncommon-words',wordRanges],['fken-included-words',includedRanges],['fken-pdf-uncommon-words',pdfWordRanges],['fken-pdf-included-words',pdfIncludedRanges]]){const h=new Highlight();for(const r of ranges)h.add(r);CSS.highlights.set(name,h);}}
+   if(nativeHighlights){for(const [name,ranges] of [['fken-uncommon-words',wordRanges],['fken-forecast-words',forecastRanges],['fken-pdf-uncommon-words',pdfWordRanges],['fken-pdf-forecast-words',pdfForecastRanges]]){const h=new Highlight();for(const range of ranges)h.add(range);CSS.highlights.set(name,h);}}
   }catch(e){console.warn('[FKEN word accents]',e);wordStatus('Word accents unavailable: '+e.message);}
   finally{watchWords();}
  }
@@ -614,7 +611,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   const generation=++wordGeneration;wordAccentEnabled=on;wordStatus(on?'Loading word accents…':null);
   if(generation!==wordGeneration)return;
   if(!on){clearTimeout(wordTimer);wordObserver?.disconnect();clearWordAccents();return;}
-  try{await loadWords();if(generation!==wordGeneration||!wordAccentEnabled)return;accentPage();wordStatus('Uncommon page words on · top 10,000 unaccented');}
+  try{await loadWords();if(generation!==wordGeneration||!wordAccentEnabled)return;accentPage();wordStatus('Page accents on · rare idea words + forecast cues');}
   catch(e){if(generation!==wordGeneration)return;wordAccentEnabled=false;wordStatus('Word accents unavailable. Tap to retry.');console.warn('[FKEN word accents]',e);}
  }
  window.addEventListener('popstate',queueWords);window.addEventListener('hashchange',queueWords);
@@ -1096,12 +1093,14 @@ SOFTWARE.
  function activationReport(r){return {version:V,page:location.origin+location.pathname,tab,glossaryView,context:ctx,domains:result?.domains,recognition:result?.recognition,delegates:delegateActive.map(x=>({repo:x.repo,path:x.path,domain:x.domain,score:x.score,evidence:x.evidence,state:delegateStates.get(x.key)?.state,terms:delegateStates.get(x.key)?.records?.length||0})),scanCount,lastScanAt,lastScanReason,counts,item:r?compactEvidence(r):undefined,results:result?Object.fromEntries(['direct','related','ambiguous','other'].map(k=>[k,result[k].filter(x=>k!=='other'||tab==='Glossary'||x.kind===tab||tab==='Resources'&&x.kind==='Projects').slice(0,40).map(compactEvidence)])):null};}
  async function copyText(value,message='Copied'){try{await navigator.clipboard.writeText(value);status(message);}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}}
  async function copyPageAccents(){
-  const matches=purpleWordTexts.slice();
-  if(!matches.length){status(wordAccentEnabled?'No purple words in the currently scanned text':'Turn page accents on first');return;}
-  const counts=new Map();for(const raw of matches){const word=FKENLexical.normalize(raw);counts.set(word,(counts.get(word)||0)+1);}
-  const table=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([word,count])=>word+'\t'+count).join('\n');
-  const value='FKEN purple page accents · '+matches.length+' occurrences · '+counts.size+' unique terms\n\nOccurrences (scan order)\n'+matches.join('\n')+'\n\nCounts (term, occurrences)\n'+table;
-  await copyText(value,'Copied '+matches.length+' purple matches · '+counts.size+' terms');
+  const matches=accentOccurrences.slice();
+  if(!matches.length){status(wordAccentEnabled?'No words in the currently scanned text':'Turn page accents on first');return;}
+  const counts={forecast:new Map(),idea:new Map()};for(const item of matches){const map=counts[item.role],word=FKENLexical.normalize(item.word);map.set(word,(map.get(word)||0)+1);}
+  const table=role=>[...counts[role]].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([word,count])=>word+'\t'+count).join('\n')||'(none)';
+  const occurrenceLines=matches.map(item=>'['+item.role+'] '+item.word).join('\n');
+  const terms=new Set([...counts.forecast.keys(),...counts.idea.keys()]);
+  const value='FKEN page accents · '+matches.length+' occurrences · '+terms.size+' unique terms\n\nOccurrences (scan order)\n'+occurrenceLines+'\n\nForecast cues (teal)\n'+table('forecast')+'\n\nIdea fingerprints (purple)\n'+table('idea');
+  await copyText(value,'Copied '+matches.length+' accent matches · '+terms.size+' terms');
  }
  function report(){
   if(!opened||draftOpen)return;inlineAnchor=null;detail={id:'__report'};controls();body.replaceChildren();body.scrollTop=0;
