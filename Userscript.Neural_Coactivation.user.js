@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.41
+// @version      0.1.42
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -299,7 +299,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.41',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.42',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -476,7 +476,8 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const searchBtn=button('',()=>toggleSearch(),'Search your knowledge');searchBtn.className='icon search-icon';const searchSVG=document.createElementNS('http://www.w3.org/2000/svg','svg');searchSVG.setAttribute('viewBox','0 0 24 24');searchSVG.setAttribute('width','18');searchSVG.setAttribute('height','18');searchSVG.setAttribute('fill','none');searchSVG.setAttribute('stroke','currentColor');searchSVG.setAttribute('stroke-width','2');searchSVG.setAttribute('aria-hidden','true');const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');circle.setAttribute('cx','10');circle.setAttribute('cy','10');circle.setAttribute('r','6');const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d','M14.5 14.5 L21 21');searchSVG.append(circle,line);searchBtn.append(searchSVG);
  const wordBtn=button('Aa',()=>chooseSiteAccent(!wordAccentEnabled),'Accent uncommon page words');
  wordBtn.setAttribute('aria-pressed','false');
- head.append(title,wordBtn,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
+ const copyAccentBtn=button('Copy',()=>copyPageAccents(),'Copy purple page words and counts');
+ head.append(title,wordBtn,copyAccentBtn,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
  const tabs=el('div',undefined,'tabs'),glossaryNav=el('div',undefined,'glossary-nav'),body=el('div',undefined,'body'),foot=el('div',undefined,'foot'),statusText=el('span','Not loaded');
  foot.append(statusText);
  const searchRow=el('div',undefined,'search-row'),searchInput=el('input');searchInput.type='search';searchInput.autocomplete='off';searchInput.spellcheck=false;searchInput.placeholder='Search your knowledge';searchInput.setAttribute('aria-label','Search your knowledge');searchRow.hidden=true;searchRow.append(searchInput);
@@ -1058,7 +1059,16 @@ SOFTWARE.
  function matchSnippet(r,c){if(!c)return '';const words=[r.matched,...(r.why?.from||[]),...(r.contextHits||[])].filter(Boolean);const source=String((r.origin==='title'?c.title:r.origin==='section'?c.section:r.origin==='nearby'?c.broad:r.origin==='overview'?c.overview:r.origin==='page'?c.page:c.local)||'');for(const w of words){const ts=E.tokens(w);if(!ts.length)continue;const m=new RegExp('(?:^|[^\\p{L}\\p{N}])('+ts.join('[^\\p{L}\\p{N}]+')+')(?![\\p{L}\\p{N}])','iu').exec(source);if(m){const i=m.index+m[0].length-m[1].length;return '“'+source.slice(Math.max(0,i-55),i+m[1].length+85).replace(/\s+/g,' ')+'”';}}return '';}
  function compactEvidence(r){return {id:r.id,label:r.label,kind:r.kind,domain:r.domain,repo:r.repo,path:r.path,scope:r.scope||'',grade:r.grade??null,score:r.score,evidence:r.evidence,matched:r.matched,origin:r.origin,contextHits:r.contextHits,why:r.why};}
  function activationReport(r){return {version:V,page:location.origin+location.pathname,tab,glossaryView,context:ctx,domains:result?.domains,recognition:result?.recognition,delegates:delegateActive.map(x=>({repo:x.repo,path:x.path,domain:x.domain,score:x.score,evidence:x.evidence,state:delegateStates.get(x.key)?.state,terms:delegateStates.get(x.key)?.records?.length||0})),scanCount,lastScanAt,lastScanReason,counts,item:r?compactEvidence(r):undefined,results:result?Object.fromEntries(['direct','related','ambiguous','other'].map(k=>[k,result[k].filter(x=>k!=='other'||tab==='Glossary'||x.kind===tab||tab==='Resources'&&x.kind==='Projects').slice(0,40).map(compactEvidence)])):null};}
- async function copyText(value){try{await navigator.clipboard.writeText(value);status('Copied');}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}}
+ async function copyText(value,message='Copied'){try{await navigator.clipboard.writeText(value);status(message);}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}}
+ async function copyPageAccents(){
+  const ranges=nativeHighlights?[...wordRanges,...pdfWordRanges].sort((a,b)=>a.compareBoundaryPoints(Range.START_TO_START,b)):null;
+  const matches=(ranges?ranges.map(r=>r.toString()):wordMarks.filter(m=>!m.dataset.included).map(m=>m.textContent)).filter(Boolean);
+  if(!matches.length){status(wordAccentEnabled?'No purple words in the currently scanned text':'Turn page accents on first');return;}
+  const counts=new Map();for(const raw of matches){const word=FKENLexical.normalize(raw);counts.set(word,(counts.get(word)||0)+1);}
+  const table=[...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([word,count])=>word+'\t'+count).join('\n');
+  const value='FKEN purple page accents · '+matches.length+' occurrences · '+counts.size+' unique terms\n\nOccurrences (scan order)\n'+matches.join('\n')+'\n\nCounts (term, occurrences)\n'+table;
+  await copyText(value,'Copied '+matches.length+' purple matches · '+counts.size+' terms');
+ }
  function report(){
   if(!opened||draftOpen)return;inlineAnchor=null;detail={id:'__report'};controls();body.replaceChildren();body.scrollTop=0;
   const access=el('div',privateState==='Connected'?'Private FKEN · '+privateCount+' records':'Private FKEN · '+privateState,'meta');body.append(access);
