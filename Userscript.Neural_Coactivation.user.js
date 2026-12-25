@@ -537,7 +537,6 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
   wordObserver.observe(document.body,options);
   const surface=devpostSurface();if(surface)wordObserver.observe(surface,options);
  }
- function isPdfTextNode(node){const layer=node.parentElement?.closest('.textLayer');return !!layer&&!!layer.closest('.page')?.querySelector('canvas');}
  function pdfTextLayers(){return [...document.querySelectorAll('.textLayer')].filter(layer=>!!layer.closest('.page')?.querySelector('canvas'));}
  function addPdfLineHighlights(layer){
   const lines=[...layer.querySelectorAll('.parent-word')];if(!lines.length)return false;
