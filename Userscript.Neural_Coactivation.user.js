@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.44
+// @version      0.1.45
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -299,7 +299,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.44',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.45',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -479,7 +479,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const copyAccentBtn=button('Copy',()=>copyPageAccents(),'Copy forecast and idea words with counts');
  head.append(title,wordBtn,copyAccentBtn,searchBtn,menuBtn,button('×',()=>toggle(false),'Close'));
  const tabs=el('div',undefined,'tabs'),glossaryNav=el('div',undefined,'glossary-nav'),body=el('div',undefined,'body'),foot=el('div',undefined,'foot'),statusText=el('span','Not loaded');
- foot.append(statusText);
+ statusText.setAttribute('aria-live','polite');foot.append(statusText);
  const searchRow=el('div',undefined,'search-row'),searchInput=el('input');searchInput.type='search';searchInput.autocomplete='off';searchInput.spellcheck=false;searchInput.placeholder='Search your knowledge';searchInput.setAttribute('aria-label','Search your knowledge');searchRow.hidden=true;searchRow.append(searchInput);
  searchInput.addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>applySearch(),180);});searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(searchTimer);applySearch();}else if(e.key==='Escape'){e.preventDefault();toggleSearch(false);}});
  panel.append(resizeGrip,head,searchRow,tabs,glossaryNav,body,foot);root.append(style,launch,panel);document.documentElement.append(host);raiseHost();
@@ -487,7 +487,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  // Use the original OpenSubtitles frequency ranks shared with Patent Pocket.
  const WORD_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c378ae633a411fb2de48cf59fed9cbc5d0a9a6ee/Lexical/english.frequency.json';
  const WORD_CACHE='lexical.opensubtitles.v3',WORD_PREF='pageWordAccents.v1';
- let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0;
+ let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0,copyFeedbackTimer=null;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
  const wordAccentCSS='::highlight(fken-uncommon-words){color:#8250b5} ::highlight(fken-forecast-words){color:#087f8c} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.18)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.2)} span[data-fken-word]:not([data-fken-pdf-word]){color:#8250b5!important} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){color:#087f8c!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.2)!important}';
  function acceptWords(data,policy){
@@ -1090,7 +1090,7 @@ SOFTWARE.
  function matchSnippet(r,c){if(!c)return '';const words=[r.matched,...(r.why?.from||[]),...(r.contextHits||[])].filter(Boolean);const source=String((r.origin==='title'?c.title:r.origin==='section'?c.section:r.origin==='nearby'?c.broad:r.origin==='overview'?c.overview:r.origin==='page'?c.page:c.local)||'');for(const w of words){const ts=E.tokens(w);if(!ts.length)continue;const m=new RegExp('(?:^|[^\\p{L}\\p{N}])('+ts.join('[^\\p{L}\\p{N}]+')+')(?![\\p{L}\\p{N}])','iu').exec(source);if(m){const i=m.index+m[0].length-m[1].length;return '“'+source.slice(Math.max(0,i-55),i+m[1].length+85).replace(/\s+/g,' ')+'”';}}return '';}
  function compactEvidence(r){return {id:r.id,label:r.label,kind:r.kind,domain:r.domain,repo:r.repo,path:r.path,scope:r.scope||'',grade:r.grade??null,score:r.score,evidence:r.evidence,matched:r.matched,origin:r.origin,contextHits:r.contextHits,why:r.why};}
  function activationReport(r){return {version:V,page:location.origin+location.pathname,tab,glossaryView,context:ctx,domains:result?.domains,recognition:result?.recognition,delegates:delegateActive.map(x=>({repo:x.repo,path:x.path,domain:x.domain,score:x.score,evidence:x.evidence,state:delegateStates.get(x.key)?.state,terms:delegateStates.get(x.key)?.records?.length||0})),scanCount,lastScanAt,lastScanReason,counts,item:r?compactEvidence(r):undefined,results:result?Object.fromEntries(['direct','related','ambiguous','other'].map(k=>[k,result[k].filter(x=>k!=='other'||tab==='Glossary'||x.kind===tab||tab==='Resources'&&x.kind==='Projects').slice(0,40).map(compactEvidence)])):null};}
- async function copyText(value,message='Copied'){try{await navigator.clipboard.writeText(value);status(message);}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}}
+ async function copyText(value,message='Copied'){try{await navigator.clipboard.writeText(value);status(message);return true;}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');return false;}}
  async function copyPageAccents(){
   const matches=accentOccurrences.slice();
   if(!matches.length){status(wordAccentEnabled?'No words in the currently scanned text':'Turn page accents on first');return;}
@@ -1099,7 +1099,7 @@ SOFTWARE.
   const occurrenceLines=matches.map(item=>'['+item.role+'] '+item.word).join('\n');
   const terms=new Set([...counts.forecast.keys(),...counts.idea.keys()]);
   const value='FKEN page accents · '+matches.length+' occurrences · '+terms.size+' unique terms\n\nOccurrences (scan order)\n'+occurrenceLines+'\n\nForecast cues (teal)\n'+table('forecast')+'\n\nIdea fingerprints (purple)\n'+table('idea');
-  await copyText(value,'Copied '+matches.length+' accent matches · '+terms.size+' terms');
+  if(await copyText(value,'Copied '+matches.length+' accent matches · '+terms.size+' terms')){clearTimeout(copyFeedbackTimer);copyAccentBtn.textContent='Copied ✓';copyFeedbackTimer=setTimeout(()=>{copyAccentBtn.textContent='Copy';copyFeedbackTimer=null;},1400);}
  }
  function report(){
   if(!opened||draftOpen)return;inlineAnchor=null;detail={id:'__report'};controls();body.replaceChildren();body.scrollTop=0;
