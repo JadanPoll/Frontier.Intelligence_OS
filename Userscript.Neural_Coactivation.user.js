@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.45
+// @version      0.1.46
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -12,7 +12,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
-// @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/21b2597d21841cf4e0eac0a7a25abf4ff0130218/Lexical/runtime.js
+// @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c37f74422fdf30a98c785f5036c6e7ba77d82d08/Lexical/runtime.js
 // @require      https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/3ccf365b127f75fb30cd8312edbfa1199cf74876/Site_Preferences/site-domain.js
 // @connect      raw.githubusercontent.com
 // @connect      api.github.com
