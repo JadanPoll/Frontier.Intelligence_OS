@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.48
+// @version      0.1.49
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -299,7 +299,7 @@ const E=makeEngine();
 if(typeof module==='object'&&module.exports){module.exports=E;return;}
 (function app(E){
  'use strict';
- const V='0.1.48',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
+ const V='0.1.49',OWNER='JadanPoll',HOME='Frontier.Intelligence_OS',RAW='https://raw.githubusercontent.com/'+OWNER+'/',KEY='fken.coactivation.v1.',TTL=86400000;
  if(window.top!==window||document.getElementById('fken-coactivation'))return;
  const get=async(k,d)=>{if(typeof GM!=='undefined'&&GM.getValue)return GM.getValue(KEY+k,d);if(typeof GM_getValue==='function')return GM_getValue(KEY+k,d);throw Error('GM storage unavailable');};
  const set=async(k,v)=>{if(typeof GM!=='undefined'&&GM.setValue)return GM.setValue(KEY+k,v);if(typeof GM_setValue==='function')return GM_setValue(KEY+k,v);throw Error('GM storage unavailable');};
@@ -488,8 +488,8 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const WORD_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/009ea8eaba4efb80652317146d032f9ab77ed86a/Lexical/english.frequency.json';
  const WORD_CACHE='lexical.opensubtitles.v4',WORD_PREF='pageWordAccents.v1';
  let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0,copyFeedbackTimer=null;
- const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
- const wordAccentCSS='::highlight(fken-uncommon-words){background-color:rgba(130,80,181,.24)} ::highlight(fken-forecast-words){background-color:rgba(8,127,140,.25)} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.24)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.25)} span[data-fken-word]:not([data-fken-pdf-word]){background-color:rgba(130,80,181,.24)!important;border-radius:.12em;box-decoration-break:clone;-webkit-box-decoration-break:clone} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){background-color:rgba(8,127,140,.25)!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.24)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.25)!important}';
+ const nativeHighlights=false; // DOM spans allow rounded accent corners; ::highlight paints square blocks.
+ const wordAccentCSS='span[data-fken-word]:not([data-fken-pdf-word]){background-color:rgba(130,80,181,.18)!important;border-radius:.32em;padding:.02em .13em;box-decoration-break:clone;-webkit-box-decoration-break:clone} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){background-color:rgba(8,127,140,.18)!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.32em;padding:.02em .13em;box-decoration-break:clone;-webkit-box-decoration-break:clone} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.18)!important}';
  function acceptWords(data,policy){
   if(data?.schema!=='lexical.frequency.v1'||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d'||!Array.isArray(data.words)||data.words.length!==20000||!data.words.every(w=>typeof w==='string'))throw Error('Invalid word frequency data');
   if(!Array.isArray(policy?.include)||!Array.isArray(policy?.exclude)||!Array.isArray(policy?.forecast))throw Error('Invalid lexical role lists');
