@@ -17,13 +17,16 @@ globalThis.FKENLexical = (() => {
     if(data?.schema !== 'lexical.frequency.v1' || !Array.isArray(data.words))
       throw Error('Invalid frequency lexicon');
     const ranks = new Map(data.words.map((w,i)=>[normalize(w),i+1]));
+    const commonForms = policySet(data.commonFormSupplements?.words ?? []);
     const include = policySet(policy.include), exclude = policySet(policy.exclude);
     const rank = word => latin.test(String(word).normalize('NFKC')) ? ranks.get(normalize(word)) ?? Infinity : 0;
     function shouldAccent(word, threshold) {
       if(!threshold || !latin.test(String(word).normalize('NFKC'))) return false;
       const key=normalize(word);
       if(exclude.has(key)) return false;
-      return include.has(key) || (ranks.get(key) ?? Infinity) > threshold;
+      if(include.has(key)) return true;
+      if(commonForms.has(key)) return false;
+      return (ranks.get(key) ?? Infinity) > threshold;
     }
     function* tokens(text) {
       let end=0;
