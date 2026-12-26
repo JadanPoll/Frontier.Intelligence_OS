@@ -1134,8 +1134,10 @@ SOFTWARE.
   playback.setAttribute('aria-pressed',String(mode==='Ambient'));body.append(playback);
   const legend=el('div',undefined,'content-legend');legend.append(contentMark('code'),el('span','Code example'),contentMark('explanation'),el('span','Explanation'),el('span','· No mark: term only'));body.append(legend);
   const data=()=>({version:V,ready,loading,counts,docked,dockWidth,mathFallbacks,indexBuilds,scanCount,lastScanAt,lastScanReason,privateState,privateCount,network,cacheHits,errors:errors.slice(-40).map(e=>e.startsWith(PRIVATE+'/')?'Private FKEN file request failed':e),storageError,domains:result?.domains||[],sourceCatalog:manifest?.sources.map(s=>({repo:s.repo,revision:s.repo===PRIVATE?undefined:s.revision})),favorites:Object.keys(personal.favorites).length,notes:Object.values(personal.notes).reduce((s,g)=>s+g.items.length,0)});
-  const copy=async value=>{try{await navigator.clipboard.writeText(value);status('Copied');}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}};
-  const tools=el('div',undefined,'row');tools.append(button('Copy diagnostics',()=>copy(JSON.stringify({...data(),activation:activationReport()},null,2))),button('Export notes & favorites',()=>copy(JSON.stringify(personal,null,2))));body.append(tools);
+  const copy=async (value,btn)=>{try{await navigator.clipboard.writeText(value);status('Copied');if(btn){const label=btn.textContent;btn.textContent='Copied ✓';clearTimeout(btn._copyFeedbackTimer);btn._copyFeedbackTimer=setTimeout(()=>{btn.textContent=label;btn._copyFeedbackTimer=null;},1400);}}catch(e){const t=el('textarea');t.value=value;t.readOnly=true;body.append(t);t.select();status('Select and copy manually');}};
+  const copyDiagnostics=button('Copy diagnostics',e=>copy(JSON.stringify({...data(),activation:activationReport()},null,2),e.currentTarget));
+  const exportPersonal=button('Export notes & favorites',e=>copy(JSON.stringify(personal,null,2),e.currentTarget));
+  const tools=el('div',undefined,'row');tools.append(copyDiagnostics,exportPersonal);body.append(tools);
   if(errors.length||storageError)body.append(el('div',(errors.length?errors.length+' source warnings. ':'')+(storageError?'Storage warning.':'')+'Copy diagnostics for details.','warn'));
  }
  function startAmbient(){clearInterval(ambientTimer);ambientTimer=null;if(opened&&mode==='Ambient')ambientTimer=setInterval(()=>{if(expire()){scan(true);render();}if(!detail&&!draftOpen&&document.visibilityState==='visible'){ambientAt++;render();}},6500);}
