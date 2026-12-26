@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.46
+// @version      0.1.47
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -485,8 +485,8 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  panel.append(resizeGrip,head,searchRow,tabs,glossaryNav,body,foot);root.append(style,launch,panel);document.documentElement.append(host);raiseHost();
  launch.addEventListener('pointerdown',raiseHost);
  // Use the original OpenSubtitles frequency ranks shared with Patent Pocket.
- const WORD_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/c378ae633a411fb2de48cf59fed9cbc5d0a9a6ee/Lexical/english.frequency.json';
- const WORD_CACHE='lexical.opensubtitles.v3',WORD_PREF='pageWordAccents.v1';
+ const WORD_URL='https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/009ea8eaba4efb80652317146d032f9ab77ed86a/Lexical/english.frequency.json';
+ const WORD_CACHE='lexical.opensubtitles.v4',WORD_PREF='pageWordAccents.v1';
  let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0,copyFeedbackTimer=null;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
  const wordAccentCSS='::highlight(fken-uncommon-words){color:#8250b5} ::highlight(fken-forecast-words){color:#087f8c} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.18)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.2)} span[data-fken-word]:not([data-fken-pdf-word]){color:#8250b5!important} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){color:#087f8c!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.2)!important}';
