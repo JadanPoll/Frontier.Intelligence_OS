@@ -95,8 +95,25 @@
 .blocklet-tree{touch-action:pan-y}.blocklet-tree[data-dragging=true]{opacity:.72;cursor:grabbing;user-select:none}
 .blocklet-matrix{max-width:100%;gap:3px}.blocklet-matrix-scroll{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}.blocklet-matrix table{border-collapse:collapse;font-size:11px;width:auto}.blocklet-matrix th,.blocklet-matrix td{padding:2px 3px;text-align:center;border:1px solid var(--depth-edge);white-space:nowrap}.blocklet-matrix th{font-weight:600}.blocklet-matrix td{color:#9ba5b0}.blocklet-matrix-legend{display:flex;flex-direction:column;gap:2px;max-width:100%;font-size:11px}.blocklet-matrix-legend>div{display:flex;gap:4px;align-items:flex-start;overflow-wrap:anywhere}.blocklet-matrix-legend strong{min-width:17px;text-align:center;border-radius:3px;background:#e6f3f0;padding:1px;color:#346e69}.blocklet-matrix [data-code="A"]{background:#e6f3f0!important;color:#346e69!important}.blocklet-matrix [data-code="B"]{background:#eee6f7!important;color:#6843a8!important}.blocklet-matrix [data-code="C"]{background:#faeedc!important;color:#98702f!important}.blocklet-matrix [data-code="D"]{background:#e3eaf5!important;color:#46638b!important}.blocklet-matrix .blocklet-cell{min-width:23px;justify-content:center}.blocklet-set{display:inline-flex;align-items:center;gap:1px}.blocklet-set button.blocklet-label{padding:2px 3px!important;min-height:18px!important}
 .blocklet-ribbon{display:flex;flex-wrap:wrap;align-items:center;gap:3px;width:100%;padding:2px 0 3px;border-bottom:1px dashed var(--depth-edge)}
-.blocklet-pill,.blocklet-oracle-btn{font-size:10px!important;min-height:20px!important;padding:1px 5px!important;border-radius:999px!important;border:1px solid #c6d3e6!important;background:#f4f7fc!important;color:#46638b!important;white-space:nowrap}
+.blocklet-pill,.blocklet-oracle-btn,.blocklet-pulse-btn{font-size:10px!important;min-height:20px!important;padding:1px 5px!important;border-radius:999px!important;border:1px solid #c6d3e6!important;background:#f4f7fc!important;color:#46638b!important;white-space:nowrap}
+.blocklet-pulse-btn[aria-pressed="true"]{background:#fef3c7!important;border-color:#d97706!important;color:#92400e!important}
 .blocklet-oracle-btn{margin-left:auto;border-color:#d7c7e9!important;background:#f6f1fc!important;color:#6843a8!important}
+/* Single-row scrollable function strip reclaims ~55px of code height on iPad */
+.vocab-strip .beacon-map{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;max-height:32px!important;gap:3px!important;padding-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.vocab-strip .beacon-map>*{flex-shrink:0}
+.vocab-strip .beacon-map button:not(.reference-toggle){font-size:12px!important;min-height:22px!important;max-height:24px!important;padding:1px 6px!important}
+.vocab-strip .beacon-map .beacon-scope{flex:0 0 auto!important;width:auto!important;max-width:190px!important;height:24px!important}
+.vocab-strip .beacon-map .reference-toggle{min-height:22px!important;font-size:12px!important}
+/* Auto-shrink empty footer and keep Whole function clear of floating corner pills */
+.beacon-footer[data-blocklets=true]:has(.local-beacons:not([hidden])){padding-right:48px!important;flex-basis:min(200px,28vh)!important;height:min(200px,28vh)!important}
+.beacon-footer[data-empty="true"]:has(.local-beacons:not([hidden])){flex-basis:34px!important;height:34px!important;min-height:34px!important;overflow:hidden!important;padding-top:4px!important;padding-bottom:4px!important}
+.beacon-footer[data-empty="true"] .local-beacons{display:flex!important;align-items:center!important}
+/* Variable Pulse (lexical intra-function x-ray) */
+.blocklet-tree[data-pulse] button.blocklet-label{opacity:.38;transition:opacity .12s ease}
+.blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role]{opacity:1!important;font-weight:600!important}
+.blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="write"]{background:#fef3c7!important;border-color:#d97706!important;color:#78350f!important;box-shadow:inset 3px 0 #d97706!important}
+.blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="read"]{background:#ccfbf1!important;border-color:#0f766e!important;color:#115e59!important;box-shadow:inset 3px 0 #0f766e!important}
+.blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="branch"]{background:#ede9fe!important;border-color:#7c3aed!important;color:#4c1d95!important;box-shadow:inset 3px 0 #7c3aed!important}
 
 .blocklet-bit-strip{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;align-items:stretch}.blocklet-bit-field{display:flex;flex-direction:column;min-width:25px;gap:2px;padding:3px;border:1px solid var(--depth-edge);border-radius:4px;background:#fff;text-align:center;font-size:11px}.blocklet-bit-field[data-zero=true]{background:#edf0f4;color:#84909d}.blocklet-matrix [data-code=neutral]{background:#f0f2f5!important;color:#77818e!important}.blocklet-matrix th{max-width:150px;overflow-wrap:anywhere;white-space:normal}
 
@@ -2864,11 +2881,12 @@
  function blockletMode(){return canBlocklets&&blockletsEnabled&&!refLens&&!selectedCue&&!expandedCondition;}
  function paintBlocklets(u){
    const enabled=blockletMode();beaconFooter.dataset.blocklets=String(enabled);blockToggle.setAttribute('aria-pressed',String(enabled));local.classList.toggle('blocklet-view',enabled);blockWhole.hidden=!enabled||!u;blockPin.hidden=!enabled||!u;
-   if(!enabled)return false;
+   if(!enabled){beaconFooter.dataset.empty='false';return false;}
    local.hidden=false;local.classList.remove('reference-beacons');
-   if(!u){landmarkScope=null;landmark=null;landmarkDismissed.clear();const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
+   if(!u){beaconFooter.dataset.empty='true';landmarkScope=null;landmark=null;landmarkDismissed.clear();const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
    let tree=blockletCache.get(u.start);if(!tree){tree=pocketSyntax.parse(lines,u);blockletCache.set(u.start,tree);}
-   if(tree.error){blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
+   if(tree.error){beaconFooter.dataset.empty='true';blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
+   beaconFooter.dataset.empty='false';
    let expanded=blockletExpanded.get(u.start);if(!expanded){expanded=new Map();blockletExpanded.set(u.start,expanded);}
    const view=lastVisible,all=!!expanded.get('root:all');
    if(landmarkScope!==u.start){landmarkScope=u.start;landmark=null;landmarkDismissed.clear();}
@@ -3107,11 +3125,26 @@
    }
    if(!structural&&roots.length){
      const shapes=pocketSketches.shapes?pocketSketches.shapes(roots):[];
-     if(shapes.length||!pinned){
+     const varCounts=new Map(),varStop=new Set(['if','else','for','while','switch','case','default','return','break','continue','goto','true','false','null','NULL','int','uint8_t','uint16_t','uint32_t','int32_t','size_t','const','static','void','bool','char','float','double','struct','class','auto']);
+     const varLines=typeof lines!=='undefined'&&Array.isArray(lines)?lines.slice(Math.max(0,u.start-1),u.end):[];
+     for(const line of varLines){for(const m of line.matchAll(/\b([A-Za-z_]\w{2,})\b/g)){const w=m[1];if(!varStop.has(w)&&!/^[A-Z0-9_]+$/.test(w))varCounts.set(w,(varCounts.get(w)||0)+1);}}
+     const pulseVars=[...varCounts].filter(([,c])=>c>=2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,4).map(([w])=>w);
+     if(shapes.length||pulseVars.length||!pinned){
        const ribbon=el('div',undefined,'blocklet-ribbon');
-       for(const s of shapes.slice(0,12)){
+       for(const s of shapes.slice(0,8)){
          const p=button('◈ '+s.kind+':'+s.count,()=>jump({start:s.start,end:s.end,label:s.kind,witness:s.kind+' L'+s.start+'–'+s.end}),'Jump to '+s.kind+' sketch at L'+s.start+'–'+s.end);
          p.className='blocklet-pill';ribbon.append(p);
+       }
+       const activePulseKey='root:pulse';let activePulse=expanded.get(activePulseKey)||'';
+       function applyPulse(name){
+         if(name){treeBox.dataset.pulse=name;const re=new RegExp('\\b'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b'),writeRe=new RegExp('(?:^|[^=!<>])\\b'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:\\s*(?:->|\\.)\\s*\\w+)*\\s*(?:[+\\-*/%&|^]|<<|>>)?=(?!=)');
+           for(const btn of treeBox.querySelectorAll('button.blocklet-label')){const txt=btn.textContent||'';if(!re.test(txt)){delete btn.dataset.pulseRole;continue;}btn.dataset.pulseRole=/^(?:◇|if\b|else if\b|switch\b|while\b)/.test(txt.trim())?'branch':writeRe.test(txt)?'write':'read';}}
+         else{delete treeBox.dataset.pulse;for(const btn of treeBox.querySelectorAll('button.blocklet-label'))delete btn.dataset.pulseRole;}
+         for(const pb of ribbon.querySelectorAll('button.blocklet-pulse-btn'))pb.setAttribute('aria-pressed',String(pb.dataset.var===name));
+       }
+       for(const v of pulseVars){
+         const pb=button('◉ '+v,()=>{activePulse=activePulse===v?'':v;expanded.set(activePulseKey,activePulse);applyPulse(activePulse);},'Variable Pulse (lexical): amber write · teal read · purple branch');
+         pb.className='blocklet-pulse-btn';pb.dataset.var=v;pb.setAttribute('aria-pressed',String(activePulse===v));ribbon.append(pb);
        }
        const oracleBtn=button('⊕ Oracle',async()=>{
          const start=u.start,end=Math.min(u.end,u.start+80),snippet=lines.slice(start-1,end).join('\n');
@@ -3121,6 +3154,7 @@
        },'Copy pinned Oracle JSON candidate for Oracles/');
        oracleBtn.className='blocklet-oracle-btn';ribbon.append(oracleBtn);
        treeBox.append(ribbon);
+       if(activePulse)queueMicrotask(()=>applyPulse(activePulse));
      }
    }
    if(anchor){

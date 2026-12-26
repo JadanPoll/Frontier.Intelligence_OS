@@ -109,11 +109,12 @@
  function blockletMode(){return canBlocklets&&blockletsEnabled&&!refLens&&!selectedCue&&!expandedCondition;}
  function paintBlocklets(u){
    const enabled=blockletMode();beaconFooter.dataset.blocklets=String(enabled);blockToggle.setAttribute('aria-pressed',String(enabled));local.classList.toggle('blocklet-view',enabled);blockWhole.hidden=!enabled||!u;blockPin.hidden=!enabled||!u;
-   if(!enabled)return false;
+   if(!enabled){beaconFooter.dataset.empty='false';return false;}
    local.hidden=false;local.classList.remove('reference-beacons');
-   if(!u){landmarkScope=null;landmark=null;landmarkDismissed.clear();const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
+   if(!u){beaconFooter.dataset.empty='true';landmarkScope=null;landmark=null;landmarkDismissed.clear();const sig='blocklets:outside';if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span','Outside a detected function','ref-label'));}return true;}
    let tree=blockletCache.get(u.start);if(!tree){tree=pocketSyntax.parse(lines,u);blockletCache.set(u.start,tree);}
-   if(tree.error){blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
+   if(tree.error){beaconFooter.dataset.empty='true';blockWhole.hidden=true;blockPin.hidden=true;const sig='blocklets:error:'+u.start;if(localSignature!==sig){localSignature=sig;local.replaceChildren(el('span',tree.error+' · use flat glossary','ref-label'));}return true;}
+   beaconFooter.dataset.empty='false';
    let expanded=blockletExpanded.get(u.start);if(!expanded){expanded=new Map();blockletExpanded.set(u.start,expanded);}
    const view=lastVisible,all=!!expanded.get('root:all');
    if(landmarkScope!==u.start){landmarkScope=u.start;landmark=null;landmarkDismissed.clear();}
@@ -352,11 +353,26 @@
    }
    if(!structural&&roots.length){
      const shapes=pocketSketches.shapes?pocketSketches.shapes(roots):[];
-     if(shapes.length||!pinned){
+     const varCounts=new Map(),varStop=new Set(['if','else','for','while','switch','case','default','return','break','continue','goto','true','false','null','NULL','int','uint8_t','uint16_t','uint32_t','int32_t','size_t','const','static','void','bool','char','float','double','struct','class','auto']);
+     const varLines=typeof lines!=='undefined'&&Array.isArray(lines)?lines.slice(Math.max(0,u.start-1),u.end):[];
+     for(const line of varLines){for(const m of line.matchAll(/\b([A-Za-z_]\w{2,})\b/g)){const w=m[1];if(!varStop.has(w)&&!/^[A-Z0-9_]+$/.test(w))varCounts.set(w,(varCounts.get(w)||0)+1);}}
+     const pulseVars=[...varCounts].filter(([,c])=>c>=2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,4).map(([w])=>w);
+     if(shapes.length||pulseVars.length||!pinned){
        const ribbon=el('div',undefined,'blocklet-ribbon');
-       for(const s of shapes.slice(0,12)){
+       for(const s of shapes.slice(0,8)){
          const p=button('◈ '+s.kind+':'+s.count,()=>jump({start:s.start,end:s.end,label:s.kind,witness:s.kind+' L'+s.start+'–'+s.end}),'Jump to '+s.kind+' sketch at L'+s.start+'–'+s.end);
          p.className='blocklet-pill';ribbon.append(p);
+       }
+       const activePulseKey='root:pulse';let activePulse=expanded.get(activePulseKey)||'';
+       function applyPulse(name){
+         if(name){treeBox.dataset.pulse=name;const re=new RegExp('\\b'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b'),writeRe=new RegExp('(?:^|[^=!<>])\\b'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:\\s*(?:->|\\.)\\s*\\w+)*\\s*(?:[+\\-*/%&|^]|<<|>>)?=(?!=)');
+           for(const btn of treeBox.querySelectorAll('button.blocklet-label')){const txt=btn.textContent||'';if(!re.test(txt)){delete btn.dataset.pulseRole;continue;}btn.dataset.pulseRole=/^(?:◇|if\b|else if\b|switch\b|while\b)/.test(txt.trim())?'branch':writeRe.test(txt)?'write':'read';}}
+         else{delete treeBox.dataset.pulse;for(const btn of treeBox.querySelectorAll('button.blocklet-label'))delete btn.dataset.pulseRole;}
+         for(const pb of ribbon.querySelectorAll('button.blocklet-pulse-btn'))pb.setAttribute('aria-pressed',String(pb.dataset.var===name));
+       }
+       for(const v of pulseVars){
+         const pb=button('◉ '+v,()=>{activePulse=activePulse===v?'':v;expanded.set(activePulseKey,activePulse);applyPulse(activePulse);},'Variable Pulse (lexical): amber write · teal read · purple branch');
+         pb.className='blocklet-pulse-btn';pb.dataset.var=v;pb.setAttribute('aria-pressed',String(activePulse===v));ribbon.append(pb);
        }
        const oracleBtn=button('⊕ Oracle',async()=>{
          const start=u.start,end=Math.min(u.end,u.start+80),snippet=lines.slice(start-1,end).join('\n');
@@ -366,6 +382,7 @@
        },'Copy pinned Oracle JSON candidate for Oracles/');
        oracleBtn.className='blocklet-oracle-btn';ribbon.append(oracleBtn);
        treeBox.append(ribbon);
+       if(activePulse)queueMicrotask(()=>applyPulse(activePulse));
      }
    }
    if(anchor){
