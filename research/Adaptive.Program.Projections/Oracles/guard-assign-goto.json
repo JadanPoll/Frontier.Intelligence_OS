@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "guard-assign-goto",
+  "signature": "guard:assign>exit.goto",
+  "status": "investigate",
+  "generalization": "Guard records a status/error value and immediately jumps to a cleanup or bailout label via goto.",
+  "examples": [
+    {
+      "repository": "libuv/libuv",
+      "path": "src/unix/stream.c",
+      "blob": "0696be52bedd03410633135b573625bec9fb889e",
+      "function": "uv__stream_try_select(uv_stream_t* stream, int* fd)",
+      "start": 333,
+      "end": 336,
+      "snippet": "  if (s == NULL) {\n    err = UV_ENOMEM;\n    goto failed_malloc;\n  }"
+    },
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "Curl_sendrecv(struct Curl_easy *data)",
+      "start": 338,
+      "end": 341,
+      "snippet": "  if(Curl_xfer_is_blocked(data)) {\n    result = Curl_conn_do_maintenance(data);\n    goto out;\n  }"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "lexical.forecast.families.v1",
+  "families": {
+    "contrast": [
+      "without",
+      "however",
+      "unless",
+      "although",
+      "instead",
+      "isn't",
+      "won't",
+      "don't",
+      "haven't"
+    ],
+    "causal": [
+      "because",
+      "therefore",
+      "consequently",
+      "yields",
+      "produces",
+      "generates",
+      "determines"
+    ],
+    "constraint": [
+      "ensures",
+      "prevents",
+      "enables",
+      "underpins",
+      "resolves"
+    ],
+    "claim": [
+      "implies",
+      "predicts",
+      "demonstrates",
+      "describes",
+      "consequence"
+    ]
+  }
+}

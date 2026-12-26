@@ -94,6 +94,9 @@
 
 .blocklet-tree{touch-action:pan-y}.blocklet-tree[data-dragging=true]{opacity:.72;cursor:grabbing;user-select:none}
 .blocklet-matrix{max-width:100%;gap:3px}.blocklet-matrix-scroll{max-width:100%;overflow-x:auto;touch-action:pan-x pan-y}.blocklet-matrix table{border-collapse:collapse;font-size:11px;width:auto}.blocklet-matrix th,.blocklet-matrix td{padding:2px 3px;text-align:center;border:1px solid var(--depth-edge);white-space:nowrap}.blocklet-matrix th{font-weight:600}.blocklet-matrix td{color:#9ba5b0}.blocklet-matrix-legend{display:flex;flex-direction:column;gap:2px;max-width:100%;font-size:11px}.blocklet-matrix-legend>div{display:flex;gap:4px;align-items:flex-start;overflow-wrap:anywhere}.blocklet-matrix-legend strong{min-width:17px;text-align:center;border-radius:3px;background:#e6f3f0;padding:1px;color:#346e69}.blocklet-matrix [data-code="A"]{background:#e6f3f0!important;color:#346e69!important}.blocklet-matrix [data-code="B"]{background:#eee6f7!important;color:#6843a8!important}.blocklet-matrix [data-code="C"]{background:#faeedc!important;color:#98702f!important}.blocklet-matrix [data-code="D"]{background:#e3eaf5!important;color:#46638b!important}.blocklet-matrix .blocklet-cell{min-width:23px;justify-content:center}.blocklet-set{display:inline-flex;align-items:center;gap:1px}.blocklet-set button.blocklet-label{padding:2px 3px!important;min-height:18px!important}
+.blocklet-ribbon{display:flex;flex-wrap:wrap;align-items:center;gap:3px;width:100%;padding:2px 0 3px;border-bottom:1px dashed var(--depth-edge)}
+.blocklet-pill,.blocklet-oracle-btn{font-size:10px!important;min-height:20px!important;padding:1px 5px!important;border-radius:999px!important;border:1px solid #c6d3e6!important;background:#f4f7fc!important;color:#46638b!important;white-space:nowrap}
+.blocklet-oracle-btn{margin-left:auto;border-color:#d7c7e9!important;background:#f6f1fc!important;color:#6843a8!important}
 
 .blocklet-bit-strip{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;align-items:stretch}.blocklet-bit-field{display:flex;flex-direction:column;min-width:25px;gap:2px;padding:3px;border:1px solid var(--depth-edge);border-radius:4px;background:#fff;text-align:center;font-size:11px}.blocklet-bit-field[data-zero=true]{background:#edf0f4;color:#84909d}.blocklet-matrix [data-code=neutral]{background:#f0f2f5!important;color:#77818e!important}.blocklet-matrix th{max-width:150px;overflow-wrap:anywhere;white-space:normal}
 
@@ -2724,8 +2727,31 @@
     return runs[0]||null;
   }
   function blockletIntersects(node,ranges){return ranges.some(([a,b])=>node.start<=b&&node.end>=a);}
+  // Compact ordered inventory of every recognized sketch inside a function's
+  // top-level statements; strictly witnessed by existing recognizers.
+  function blockletFunctionShapes(ns){
+    const out=[];if(!Array.isArray(ns))return out;
+    for(let i=0;i<ns.length;i++){
+      const seq=blockletSequenceSketch(ns,i);
+      if(seq){out.push({kind:seq.kind,count:seq.rows?.length||seq.fields?.length||seq.nodes.length,start:seq.nodes[0].start,end:seq.nodes.at(-1).end,node:seq.nodes[0]});i+=seq.nodes.length-1;continue;}
+      const n=ns[i];
+      if(n?.kind==='switch'){
+        const sw=blockletAssignmentMatrix(n)?['assignment',blockletAssignmentMatrix(n)]:
+          blockletPriorityMatrix(n)?['priority',blockletPriorityMatrix(n)]:
+          blockletMatrix(n)?['matrix',blockletMatrix(n)]:
+          blockletTransferMatrix(n)?['transfer',blockletTransferMatrix(n)]:
+          blockletStateWrites(n)?['stateWrites',blockletStateWrites(n)]:
+          blockletSwitchTable(n)?['switchTable',blockletSwitchTable(n)]:
+          blockletCaseInventory(n)?['caseInventory',blockletCaseInventory(n)]:null;
+        if(sw){const m=sw[1];out.push({kind:sw[0],count:m.rows?.length||m.total||m.groups?.length||n.children.length,start:n.start,end:n.end,node:n});continue;}
+      }
+      const g=blockletGuardRun(ns,i);
+      if(g){out.push({kind:'guard',count:g.length,start:ns[i].start,end:ns[i+g.length-1].end,node:ns[i]});i+=g.length-1;}
+    }
+    return out;
+  }
 
-    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects});
+    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects,shapes:blockletFunctionShapes});
   })({face:pocketSyntax.face});
   function blockletInlineCalls(n){
     return /^(?:state|statement|expression|exit)$/.test(n.kind)&&n.children.length>0&&n.children.every(c=>c.kind==='call'&&!c.children.length&&c.raw&&n.label.replace(/\s+/g,'').includes(c.raw+'('));
@@ -3078,6 +3104,24 @@
          const box=compactGuards(run,depth),start=i,b=button('⋯',()=>{expanded.set(id+':raw:'+start,true);redraw();},'Show separate conditional blocklets');b.className='blocklet-more';box.append(b);rootWitness(parent,box,ns.slice(i,i+run.length));parent.append(box);i+=run.length-1;
        }else{const rendered=node(n,depth,root||n);rootWitness(parent,rendered,n);parent.append(rendered);}
      }flush();
+   }
+   if(!structural&&roots.length){
+     const shapes=pocketSketches.shapes?pocketSketches.shapes(roots):[];
+     if(shapes.length||!pinned){
+       const ribbon=el('div',undefined,'blocklet-ribbon');
+       for(const s of shapes.slice(0,12)){
+         const p=button('◈ '+s.kind+':'+s.count,()=>jump({start:s.start,end:s.end,label:s.kind,witness:s.kind+' L'+s.start+'–'+s.end}),'Jump to '+s.kind+' sketch at L'+s.start+'–'+s.end);
+         p.className='blocklet-pill';ribbon.append(p);
+       }
+       const oracleBtn=button('⊕ Oracle',async()=>{
+         const start=u.start,end=Math.min(u.end,u.start+80),snippet=lines.slice(start-1,end).join('\n');
+         const payload={schema:1,id:'candidate-'+u.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),signature:'unreviewed',status:'investigate',generalization:'',shapes:shapes.map(x=>({kind:x.kind,count:x.count,start:x.start,end:x.end})),examples:[{repository:snapshot?.repo||'',path:current?.entry?.path||'',blob:current?.entry?.sha||snapshot?.commit||'',function:u.name,start,end,snippet}]};
+         const json=JSON.stringify(payload,null,2);
+         try{await navigator.clipboard.writeText(json);oracleBtn.textContent='Copied ✓';setTimeout(()=>{oracleBtn.textContent='⊕ Oracle';},1400);}catch{oracleBtn.textContent='Copy failed';}
+       },'Copy pinned Oracle JSON candidate for Oracles/');
+       oracleBtn.className='blocklet-oracle-btn';ribbon.append(oracleBtn);
+       treeBox.append(ribbon);
+     }
    }
    if(anchor){
      treeBox.classList.add('blocklet-anchored');

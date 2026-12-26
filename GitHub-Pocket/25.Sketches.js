@@ -511,6 +511,29 @@
     return runs[0]||null;
   }
   function blockletIntersects(node,ranges){return ranges.some(([a,b])=>node.start<=b&&node.end>=a);}
+  // Compact ordered inventory of every recognized sketch inside a function's
+  // top-level statements; strictly witnessed by existing recognizers.
+  function blockletFunctionShapes(ns){
+    const out=[];if(!Array.isArray(ns))return out;
+    for(let i=0;i<ns.length;i++){
+      const seq=blockletSequenceSketch(ns,i);
+      if(seq){out.push({kind:seq.kind,count:seq.rows?.length||seq.fields?.length||seq.nodes.length,start:seq.nodes[0].start,end:seq.nodes.at(-1).end,node:seq.nodes[0]});i+=seq.nodes.length-1;continue;}
+      const n=ns[i];
+      if(n?.kind==='switch'){
+        const sw=blockletAssignmentMatrix(n)?['assignment',blockletAssignmentMatrix(n)]:
+          blockletPriorityMatrix(n)?['priority',blockletPriorityMatrix(n)]:
+          blockletMatrix(n)?['matrix',blockletMatrix(n)]:
+          blockletTransferMatrix(n)?['transfer',blockletTransferMatrix(n)]:
+          blockletStateWrites(n)?['stateWrites',blockletStateWrites(n)]:
+          blockletSwitchTable(n)?['switchTable',blockletSwitchTable(n)]:
+          blockletCaseInventory(n)?['caseInventory',blockletCaseInventory(n)]:null;
+        if(sw){const m=sw[1];out.push({kind:sw[0],count:m.rows?.length||m.total||m.groups?.length||n.children.length,start:n.start,end:n.end,node:n});continue;}
+      }
+      const g=blockletGuardRun(ns,i);
+      if(g){out.push({kind:'guard',count:g.length,start:ns[i].start,end:ns[i+g.length-1].end,node:ns[i]});i+=g.length-1;}
+    }
+    return out;
+  }
 
-    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects});
+    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects,shapes:blockletFunctionShapes});
   })({face:pocketSyntax.face});

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "guard-early-break",
+  "signature": "guard:exit.break",
+  "status": "investigate",
+  "generalization": "Guard terminates the enclosing loop or switch immediately via break; candidate for inline stop-condition pill in loop/switch sketches.",
+  "examples": [
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "sendrecv_dl(struct Curl_easy *data, struct SingleRequest *k)",
+      "start": 271,
+      "end": 272,
+      "snippet": "      if(k->eos_written) /* already did write this to client, leave */\n        break;"
+    }
+  ],
+  "astPatterns": [
+    "if ($COND) break;"
+  ]
+}

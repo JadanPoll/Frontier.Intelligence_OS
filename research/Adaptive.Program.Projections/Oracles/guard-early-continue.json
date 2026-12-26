@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "guard-early-continue",
+  "signature": "guard:exit.continue",
+  "status": "investigate",
+  "generalization": "Loop-body guard skips the current iteration immediately via continue; candidate for inline filter/skip chip in loop sketches.",
+  "examples": [
+    {
+      "repository": "google/googletest",
+      "path": "googletest/src/gtest.cc",
+      "blob": "88b478e80836453231b5591f6e5e272b6a89c93b",
+      "function": "TypeParameterizedTestSuiteRegistry::CheckForInstantiations()",
+      "start": 649,
+      "end": 649,
+      "snippet": "    if (testcase.second.instantiated) continue;"
+    },
+    {
+      "repository": "libuv/libuv",
+      "path": "src/unix/stream.c",
+      "blob": "0696be52bedd03410633135b573625bec9fb889e",
+      "function": "uv__stream_osx_select(void* arg)",
+      "start": 181,
+      "end": 182,
+      "snippet": "      if (errno == EINTR)\n        continue;"
+    }
+  ],
+  "astPatterns": [
+    "if ($COND) continue;"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "guard-cleanup-goto",
+  "signature": "guard:exit.goto",
+  "status": "investigate",
+  "generalization": "Guard jumps directly to a cleanup or bailout label via goto; candidate for grouped bailout-target strip in C systems sketches.",
+  "examples": [
+    {
+      "repository": "curl/curl",
+      "path": "lib/transfer.c",
+      "blob": "5f4becddaf103a598c5c50f255e8a4c1111dec95",
+      "function": "sendrecv_dl(struct Curl_easy *data, struct SingleRequest *k)",
+      "start": 207,
+      "end": 208,
+      "snippet": "  if(result)\n    goto out;"
+    },
+    {
+      "repository": "libuv/libuv",
+      "path": "src/unix/stream.c",
+      "blob": "0696be52bedd03410633135b573625bec9fb889e",
+      "function": "uv__stream_try_select(uv_stream_t* stream, int* fd)",
+      "start": 346,
+      "end": 347,
+      "snippet": "  if (err)\n    goto failed_async_init;"
+    }
+  ],
+  "astPatterns": [
+    "if ($COND) goto $LABEL;"
+  ]
+}

@@ -350,6 +350,24 @@
        }else{const rendered=node(n,depth,root||n);rootWitness(parent,rendered,n);parent.append(rendered);}
      }flush();
    }
+   if(!structural&&roots.length){
+     const shapes=pocketSketches.shapes?pocketSketches.shapes(roots):[];
+     if(shapes.length||!pinned){
+       const ribbon=el('div',undefined,'blocklet-ribbon');
+       for(const s of shapes.slice(0,12)){
+         const p=button('◈ '+s.kind+':'+s.count,()=>jump({start:s.start,end:s.end,label:s.kind,witness:s.kind+' L'+s.start+'–'+s.end}),'Jump to '+s.kind+' sketch at L'+s.start+'–'+s.end);
+         p.className='blocklet-pill';ribbon.append(p);
+       }
+       const oracleBtn=button('⊕ Oracle',async()=>{
+         const start=u.start,end=Math.min(u.end,u.start+80),snippet=lines.slice(start-1,end).join('\n');
+         const payload={schema:1,id:'candidate-'+u.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),signature:'unreviewed',status:'investigate',generalization:'',shapes:shapes.map(x=>({kind:x.kind,count:x.count,start:x.start,end:x.end})),examples:[{repository:snapshot?.repo||'',path:current?.entry?.path||'',blob:current?.entry?.sha||snapshot?.commit||'',function:u.name,start,end,snippet}]};
+         const json=JSON.stringify(payload,null,2);
+         try{await navigator.clipboard.writeText(json);oracleBtn.textContent='Copied ✓';setTimeout(()=>{oracleBtn.textContent='⊕ Oracle';},1400);}catch{oracleBtn.textContent='Copy failed';}
+       },'Copy pinned Oracle JSON candidate for Oracles/');
+       oracleBtn.className='blocklet-oracle-btn';ribbon.append(oracleBtn);
+       treeBox.append(ribbon);
+     }
+   }
    if(anchor){
      treeBox.classList.add('blocklet-anchored');
      const fixed=el('div',undefined,'blocklet-anchor'),bar=el('div',undefined,'blocklet-anchor-bar');
