@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FKEN Neural Coactivation
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.47
+// @version      0.1.48
 // @description  Contextual, ambient and exploratory knowledge activation.
 // @match        https://*/*
 // @run-at       document-idle
@@ -489,7 +489,7 @@ if(typeof module==='object'&&module.exports){module.exports=E;return;}
  const WORD_CACHE='lexical.opensubtitles.v4',WORD_PREF='pageWordAccents.v1';
  let wordRanks=null,forecastWords=new Set(),wordLoading=null,wordAccentEnabled=false,wordPreferenceLoaded=false,wordObserver=null,wordTimer=null,wordStyle=null,wordShadowStyle=null,wordRanges=[],forecastRanges=[],pdfWordRanges=[],pdfForecastRanges=[],wordMarks=[],accentOccurrences=[],wordGeneration=0,copyFeedbackTimer=null;
  const nativeHighlights=!!(globalThis.CSS?.highlights&&typeof globalThis.Highlight==='function');
- const wordAccentCSS='::highlight(fken-uncommon-words){color:#8250b5} ::highlight(fken-forecast-words){color:#087f8c} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.18)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.2)} span[data-fken-word]:not([data-fken-pdf-word]){color:#8250b5!important} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){color:#087f8c!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.18)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.2)!important}';
+ const wordAccentCSS='::highlight(fken-uncommon-words){background-color:rgba(130,80,181,.24)} ::highlight(fken-forecast-words){background-color:rgba(8,127,140,.25)} ::highlight(fken-pdf-uncommon-words){background-color:rgba(130,80,181,.24)} ::highlight(fken-pdf-forecast-words){background-color:rgba(8,127,140,.25)} span[data-fken-word]:not([data-fken-pdf-word]){background-color:rgba(130,80,181,.24)!important;border-radius:.12em;box-decoration-break:clone;-webkit-box-decoration-break:clone} span[data-fken-word][data-fken-forecast]:not([data-fken-pdf-word]){background-color:rgba(8,127,140,.25)!important} span[data-fken-pdf-word]{background-color:rgba(130,80,181,.24)!important;border-radius:.12em} span[data-fken-pdf-word][data-fken-forecast]{background-color:rgba(8,127,140,.25)!important}';
  function acceptWords(data,policy){
   if(data?.schema!=='lexical.frequency.v1'||data.language!=='en'||data.sourceBlob!=='bbf5fa991058ff642732784b31af023f66462e1d'||!Array.isArray(data.words)||data.words.length!==20000||!data.words.every(w=>typeof w==='string'))throw Error('Invalid word frequency data');
   if(!Array.isArray(policy?.include)||!Array.isArray(policy?.exclude)||!Array.isArray(policy?.forecast))throw Error('Invalid lexical role lists');
