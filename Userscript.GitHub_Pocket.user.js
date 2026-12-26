@@ -114,6 +114,15 @@
 .blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="write"]{background:#fef3c7!important;border-color:#d97706!important;color:#78350f!important;box-shadow:inset 3px 0 #d97706!important}
 .blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="read"]{background:#ccfbf1!important;border-color:#0f766e!important;color:#115e59!important;box-shadow:inset 3px 0 #0f766e!important}
 .blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="branch"]{background:#ede9fe!important;border-color:#7c3aed!important;color:#4c1d95!important;box-shadow:inset 3px 0 #7c3aed!important}
+/* Negative-Fact badges (fatigue killers) & Bailout Map */
+.blocklet-fact{display:inline-flex;align-items:center;font-size:10px;line-height:1.2;padding:1px 5px;border-radius:999px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;white-space:nowrap}
+.blocklet-fact[data-safe="true"]{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}
+.blocklet-bailout-btn{font-size:10px!important;min-height:20px!important;padding:1px 5px!important;border-radius:999px!important;border:1px solid #fecdd3!important;background:#fff1f2!important;color:#9f1239!important;white-space:nowrap}
+.blocklet-bailout-btn[aria-pressed="true"]{background:#ffe4e6!important;border-color:#e11d48!important;font-weight:600}
+.blocklet-bailout-map{display:flex;flex-direction:column;gap:3px;width:100%;padding:4px 6px;margin:2px 0;border:1px solid #fecdd3;border-radius:6px;background:#fff7f8;font-size:11px;box-sizing:border-box}
+.blocklet-bailout-row{display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.blocklet-bailout-target{font-weight:650;color:#9f1239;font-family:ui-monospace,monospace;font-size:11px;margin-right:3px}
+.focus-key[data-salience="true"]{border-color:#8e6cbf!important;color:#584078!important;background:#f5effb!important}
 
 .blocklet-bit-strip{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;align-items:stretch}.blocklet-bit-field{display:flex;flex-direction:column;min-width:25px;gap:2px;padding:3px;border:1px solid var(--depth-edge);border-radius:4px;background:#fff;text-align:center;font-size:11px}.blocklet-bit-field[data-zero=true]{background:#edf0f4;color:#84909d}.blocklet-matrix [data-code=neutral]{background:#f0f2f5!important;color:#77818e!important}.blocklet-matrix th{max-width:150px;overflow-wrap:anywhere;white-space:normal}
 
@@ -2768,7 +2777,55 @@
     return out;
   }
 
-    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects,shapes:blockletFunctionShapes});
+  // Strictly AST-witnessed structural counts for negative-fact badges.
+  // Does not claim absence of macro side effects or aliased mutations.
+  function blockletFacts(ns){
+    let exits=0,loops=0,switches=0,branches=0,calls=0;
+    const exitKinds=Object.create(null);
+    function walk(list){
+      if(!Array.isArray(list))return;
+      for(const n of list){
+        if(!n)continue;
+        if(n.kind==='exit'){exits++;const m=(n.label||'').match(/^(return|goto|throw|break|continue)\b/);const k=m?m[1]:'exit';exitKinds[k]=(exitKinds[k]||0)+1;}
+        else if(n.kind==='loop')loops++;
+        else if(n.kind==='switch')switches++;
+        else if(n.kind==='choice')branches++;
+        else if(n.kind==='call')calls++;
+        if(n.children?.length)walk(n.children);
+      }
+    }
+    walk(ns);
+    return {exits,exitKinds,loops,switches,branches,calls};
+  }
+  // Grouped exit-target map (goto <label>, return <val>, break, continue, throw)
+  // preserving enclosing guard predicates and exact source line witnesses.
+  function blockletBailouts(ns){
+    const groups=new Map();let total=0;
+    function walk(list,guard){
+      if(!Array.isArray(list))return;
+      for(const n of list){
+        if(!n)continue;
+        if(n.kind==='exit'){
+          total++;
+          const raw=(n.label||'exit').trim();
+          const m=raw.match(/^(return|goto|throw|break|continue)(?:\s+(.+))?$/);
+          const kind=m?m[1]:'exit';
+          const key=m?(m[1]==='goto'?'goto '+(m[2]||'?'):m[1]==='return'?'return'+(m[2]?' '+m[2].slice(0,28):''):m[1]):raw.slice(0,32);
+          let g=groups.get(key);if(!g){g={key,kind,count:0,items:[]};groups.set(key,g);}
+          g.count++;g.items.push({line:n.start,end:n.end,guard:guard||'(unconditional)',raw,node:n});
+        }else{
+          let nextGuard=guard;
+          if(n.kind==='branch')nextGuard=blockletFace(n).text||n.label||guard;
+          else if(n.kind==='case')nextGuard=blockletFace(n).text||n.label||guard;
+          if(n.children?.length)walk(n.children,nextGuard);
+        }
+      }
+    }
+    walk(ns,'');
+    return {total,groups:[...groups.values()].sort((a,b)=>b.count-a.count||a.key.localeCompare(b.key))};
+  }
+
+    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects,shapes:blockletFunctionShapes,facts:blockletFacts,bailouts:blockletBailouts});
   })({face:pocketSyntax.face});
   function blockletInlineCalls(n){
     return /^(?:state|statement|expression|exit)$/.test(n.kind)&&n.children.length>0&&n.children.every(c=>c.kind==='call'&&!c.children.length&&c.raw&&n.label.replace(/\s+/g,'').includes(c.raw+'('));
@@ -3125,15 +3182,31 @@
    }
    if(!structural&&roots.length){
      const shapes=pocketSketches.shapes?pocketSketches.shapes(roots):[];
+     const facts=pocketSketches.facts?pocketSketches.facts(roots):null;
+     const bailoutData=pocketSketches.bailouts?pocketSketches.bailouts(roots):null;
      const varCounts=new Map(),varStop=new Set(['if','else','for','while','switch','case','default','return','break','continue','goto','true','false','null','NULL','int','uint8_t','uint16_t','uint32_t','int32_t','size_t','const','static','void','bool','char','float','double','struct','class','auto']);
      const varLines=typeof lines!=='undefined'&&Array.isArray(lines)?lines.slice(Math.max(0,u.start-1),u.end):[];
      for(const line of varLines){for(const m of line.matchAll(/\b([A-Za-z_]\w{2,})\b/g)){const w=m[1];if(!varStop.has(w)&&!/^[A-Z0-9_]+$/.test(w))varCounts.set(w,(varCounts.get(w)||0)+1);}}
      const pulseVars=[...varCounts].filter(([,c])=>c>=2).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,4).map(([w])=>w);
-     if(shapes.length||pulseVars.length||!pinned){
+     if(shapes.length||facts||pulseVars.length||!pinned){
        const ribbon=el('div',undefined,'blocklet-ribbon');
+       if(facts){
+         const badges=[];
+         if(facts.loops===0)badges.push(['✓ no loops',true]);
+         else badges.push(['↻ '+facts.loops+' loop'+(facts.loops===1?'':'s'),false]);
+         if(facts.exits===0)badges.push(['✓ no exits',true]);
+         if(facts.branches===0&&facts.switches===0&&facts.loops===0)badges.push(['✓ linear',true]);
+         if(facts.calls===0)badges.push(['✓ no calls',true]);
+         for(const [txt,safe] of badges){const b=el('span',txt,'blocklet-fact');if(safe)b.dataset.safe='true';b.title='AST-witnessed structural fact (does not exclude macro side effects)';ribbon.append(b);}
+       }
        for(const s of shapes.slice(0,8)){
          const p=button('◈ '+s.kind+':'+s.count,()=>jump({start:s.start,end:s.end,label:s.kind,witness:s.kind+' L'+s.start+'–'+s.end}),'Jump to '+s.kind+' sketch at L'+s.start+'–'+s.end);
          p.className='blocklet-pill';ribbon.append(p);
+       }
+       const bailoutKey='root:bailouts',showBailouts=!!expanded.get(bailoutKey);
+       if(bailoutData&&bailoutData.total>=2){
+         const bb=button('↪ Exits:'+bailoutData.total,()=>{expanded.set(bailoutKey,!showBailouts);redraw();},'Toggle grouped Bailout Map by exit target (goto/return/break/continue)');
+         bb.className='blocklet-bailout-btn';bb.setAttribute('aria-pressed',String(showBailouts));ribbon.append(bb);
        }
        const activePulseKey='root:pulse';let activePulse=expanded.get(activePulseKey)||'';
        function applyPulse(name){
@@ -3147,13 +3220,26 @@
          pb.className='blocklet-pulse-btn';pb.dataset.var=v;pb.setAttribute('aria-pressed',String(activePulse===v));ribbon.append(pb);
        }
        const oracleBtn=button('⊕ Oracle',async()=>{
-         const start=u.start,end=Math.min(u.end,u.start+80),snippet=lines.slice(start-1,end).join('\n');
+         const start=u.start,end=Math.min(u.end,u.start+80),snippet=(typeof lines!=='undefined'&&Array.isArray(lines)?lines.slice(start-1,end):[]).join('\n');
          const payload={schema:1,id:'candidate-'+u.name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),signature:'unreviewed',status:'investigate',generalization:'',shapes:shapes.map(x=>({kind:x.kind,count:x.count,start:x.start,end:x.end})),examples:[{repository:snapshot?.repo||'',path:current?.entry?.path||'',blob:current?.entry?.sha||snapshot?.commit||'',function:u.name,start,end,snippet}]};
          const json=JSON.stringify(payload,null,2);
          try{await navigator.clipboard.writeText(json);oracleBtn.textContent='Copied ✓';setTimeout(()=>{oracleBtn.textContent='⊕ Oracle';},1400);}catch{oracleBtn.textContent='Copy failed';}
        },'Copy pinned Oracle JSON candidate for Oracles/');
        oracleBtn.className='blocklet-oracle-btn';ribbon.append(oracleBtn);
        treeBox.append(ribbon);
+       if(showBailouts&&bailoutData&&bailoutData.total>=2){
+         const map=el('div',undefined,'blocklet-bailout-map');
+         for(const g of bailoutData.groups){
+           const row=el('div',undefined,'blocklet-bailout-row');
+           row.append(el('span','↪ '+g.key+' ('+g.count+')','blocklet-bailout-target'));
+           for(const item of g.items.slice(0,8)){
+             const gText=item.guard.length>32?item.guard.slice(0,29)+'…':item.guard;
+             row.append(chip(gText+' · L'+item.line,item.node,'blocklet-label'));
+           }
+           map.append(row);
+         }
+         treeBox.append(map);
+       }
        if(activePulse)queueMicrotask(()=>applyPulse(activePulse));
      }
    }
@@ -3223,7 +3309,9 @@
  const available=[...((regions.length||glossary.length)?[['lexical','Discovery',regions]]:[]),...['comment','directive','type','function','data'].map((k,i)=>['block:'+k,(domainLabels(domain)?.[k]||['Comment','Define/import','Type','Function','Data'][i]),blocks.filter(x=>x.kind===k)]),...Object.keys(ROLE_LABELS).map(k=>['role:'+k,ROLE_LABELS[k],roles.filter(x=>x.kind===k||x.secondary?.kind===k)])].filter(x=>x[0]==='lexical'||x[2].length);
  for(const [key,label,rs] of available){const grouped=key==='block:directive',named=key==='block:function'&&functions.length&&!domain,blocksCount=grouped?logicalDirectives.length:named?functions.length:focusRanges(f,[key]).length,unit=grouped?' logical ':named?' detected function ':' contiguous ',description=label+' · '+blocksCount+unit+(named?(blocksCount===1?'scope':'scopes'):(blocksCount===1?'block':'blocks'))+' · tap to filter; tap again to remove';const b=button(label,()=>toggle(key),description);b.className='focus-key';if(key!=='block:comment'&&blocksCount){b.append(el('sup',String(blocksCount)));b.setAttribute('aria-label',label+' · '+blocksCount+unit+(named?(blocksCount===1?'scope':'scopes'):(blocksCount===1?'block':'blocks')));}if(key==='lexical')b.dataset.layer='lexical';else if(key.startsWith('block:'))b.dataset.block=key.slice(6);else b.dataset.role=key.slice(5);b.setAttribute('aria-pressed',String(key==='lexical'?discoveryVisible:keys.includes(key)));if(key==='lexical'){b.title='Show or hide purple discovery highlights; preference remembered'+(blocksCount?' · '+blocksCount+' contiguous discovery regions':'');b.dataset.discovery=String(discoveryVisible);}legendButtons.push({key,b,rs});legendList.append(b);}
  const count=el('span',undefined,'focus-count'),prev=button('‹',()=>step(-1),'Previous matching range'),next=button('›',()=>step(1),'Next matching range'),fold=button('Fold',()=>{f.focusFold=!f.focusFold;apply(true);},'Collapse unrelated ranges; tap again to restore'),clear=button('×',()=>{keys.splice(0);f.focusSymbol=null;f.focusFold=true;f.focusReveal=null;apply(true);},'Clear all source filters');
- fold.className='focus-action';clear.className='focus-action';prev.className=next.className='focus-action';prev.setAttribute('aria-label','Previous matching range');next.setAttribute('aria-label','Next matching range');actions.append(count,prev,next,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
+ fold.className='focus-action';clear.className='focus-action';prev.className=next.className='focus-action';prev.setAttribute('aria-label','Previous matching range');next.setAttribute('aria-label','Next matching range');
+ if(regions.length){const sal=button('Salience',()=>{if(keys.length===1&&keys[0]==='lexical'&&f.focusFold){keys.splice(0);f.focusReveal=null;}else{keys.splice(0,keys.length,'lexical');f.focusSymbol=null;f.focusFold=true;f.focusReveal=null;}apply(true);},'Collapse low-salience boilerplate outside lexical hotspots in one tap');sal.className='focus-key';sal.dataset.salience='true';sal.setAttribute('aria-pressed',String(keys.length===1&&keys[0]==='lexical'&&f.focusFold));legendList.prepend(sal);}
+ actions.append(count,prev,next,fold,clear);legend.append(legendList,actions);if(available.length)railRow.append(legend);vocabStrip.append(railRow);
  function sizeEndSpace(){const height=Math.ceil(read.clientHeight*(1-SOURCE_FOCAL_FRACTION));if(height>0&&endSpace.style.height!==height+'px')endSpace.style.height=height+'px';}
  function measure(){
    sizeEndSpace();

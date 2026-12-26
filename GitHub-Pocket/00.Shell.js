@@ -114,6 +114,15 @@
 .blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="write"]{background:#fef3c7!important;border-color:#d97706!important;color:#78350f!important;box-shadow:inset 3px 0 #d97706!important}
 .blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="read"]{background:#ccfbf1!important;border-color:#0f766e!important;color:#115e59!important;box-shadow:inset 3px 0 #0f766e!important}
 .blocklet-tree[data-pulse] button.blocklet-label[data-pulse-role="branch"]{background:#ede9fe!important;border-color:#7c3aed!important;color:#4c1d95!important;box-shadow:inset 3px 0 #7c3aed!important}
+/* Negative-Fact badges (fatigue killers) & Bailout Map */
+.blocklet-fact{display:inline-flex;align-items:center;font-size:10px;line-height:1.2;padding:1px 5px;border-radius:999px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;white-space:nowrap}
+.blocklet-fact[data-safe="true"]{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}
+.blocklet-bailout-btn{font-size:10px!important;min-height:20px!important;padding:1px 5px!important;border-radius:999px!important;border:1px solid #fecdd3!important;background:#fff1f2!important;color:#9f1239!important;white-space:nowrap}
+.blocklet-bailout-btn[aria-pressed="true"]{background:#ffe4e6!important;border-color:#e11d48!important;font-weight:600}
+.blocklet-bailout-map{display:flex;flex-direction:column;gap:3px;width:100%;padding:4px 6px;margin:2px 0;border:1px solid #fecdd3;border-radius:6px;background:#fff7f8;font-size:11px;box-sizing:border-box}
+.blocklet-bailout-row{display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.blocklet-bailout-target{font-weight:650;color:#9f1239;font-family:ui-monospace,monospace;font-size:11px;margin-right:3px}
+.focus-key[data-salience="true"]{border-color:#8e6cbf!important;color:#584078!important;background:#f5effb!important}
 
 .blocklet-bit-strip{display:flex;flex-wrap:wrap;gap:2px;max-width:100%;align-items:stretch}.blocklet-bit-field{display:flex;flex-direction:column;min-width:25px;gap:2px;padding:3px;border:1px solid var(--depth-edge);border-radius:4px;background:#fff;text-align:center;font-size:11px}.blocklet-bit-field[data-zero=true]{background:#edf0f4;color:#84909d}.blocklet-matrix [data-code=neutral]{background:#f0f2f5!important;color:#77818e!important}.blocklet-matrix th{max-width:150px;overflow-wrap:anywhere;white-space:normal}
 

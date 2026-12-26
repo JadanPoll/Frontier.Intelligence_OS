@@ -535,5 +535,53 @@
     return out;
   }
 
-    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects,shapes:blockletFunctionShapes});
+  // Strictly AST-witnessed structural counts for negative-fact badges.
+  // Does not claim absence of macro side effects or aliased mutations.
+  function blockletFacts(ns){
+    let exits=0,loops=0,switches=0,branches=0,calls=0;
+    const exitKinds=Object.create(null);
+    function walk(list){
+      if(!Array.isArray(list))return;
+      for(const n of list){
+        if(!n)continue;
+        if(n.kind==='exit'){exits++;const m=(n.label||'').match(/^(return|goto|throw|break|continue)\b/);const k=m?m[1]:'exit';exitKinds[k]=(exitKinds[k]||0)+1;}
+        else if(n.kind==='loop')loops++;
+        else if(n.kind==='switch')switches++;
+        else if(n.kind==='choice')branches++;
+        else if(n.kind==='call')calls++;
+        if(n.children?.length)walk(n.children);
+      }
+    }
+    walk(ns);
+    return {exits,exitKinds,loops,switches,branches,calls};
+  }
+  // Grouped exit-target map (goto <label>, return <val>, break, continue, throw)
+  // preserving enclosing guard predicates and exact source line witnesses.
+  function blockletBailouts(ns){
+    const groups=new Map();let total=0;
+    function walk(list,guard){
+      if(!Array.isArray(list))return;
+      for(const n of list){
+        if(!n)continue;
+        if(n.kind==='exit'){
+          total++;
+          const raw=(n.label||'exit').trim();
+          const m=raw.match(/^(return|goto|throw|break|continue)(?:\s+(.+))?$/);
+          const kind=m?m[1]:'exit';
+          const key=m?(m[1]==='goto'?'goto '+(m[2]||'?'):m[1]==='return'?'return'+(m[2]?' '+m[2].slice(0,28):''):m[1]):raw.slice(0,32);
+          let g=groups.get(key);if(!g){g={key,kind,count:0,items:[]};groups.set(key,g);}
+          g.count++;g.items.push({line:n.start,end:n.end,guard:guard||'(unconditional)',raw,node:n});
+        }else{
+          let nextGuard=guard;
+          if(n.kind==='branch')nextGuard=blockletFace(n).text||n.label||guard;
+          else if(n.kind==='case')nextGuard=blockletFace(n).text||n.label||guard;
+          if(n.children?.length)walk(n.children,nextGuard);
+        }
+      }
+    }
+    walk(ns,'');
+    return {total,groups:[...groups.values()].sort((a,b)=>b.count-a.count||a.key.localeCompare(b.key))};
+  }
+
+    return Object.freeze({switchTable:blockletSwitchTable,guards:blockletGuardRun,matrix:blockletMatrix,assignmentMatrix:blockletAssignmentMatrix,priorityMatrix:blockletPriorityMatrix,caseInventory:blockletCaseInventory,stateWrites:blockletStateWrites,transferMatrix:blockletTransferMatrix,sequence:blockletSequenceSketch,landmark:blockletLandmark,intersects:blockletIntersects,shapes:blockletFunctionShapes,facts:blockletFacts,bailouts:blockletBailouts});
   })({face:pocketSyntax.face});
