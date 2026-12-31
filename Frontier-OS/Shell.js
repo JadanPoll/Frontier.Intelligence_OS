@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.6.1
-// @description  Unified OS kernel with copyable error/CSP diagnostics, Cache API loader, SPA route watcher, cross-tab sync, dom.watch, os.copy/os.net.json, frontier.item.v1 tray, Cmd/Ctrl+K palette, and config import/export.
+// @version      0.7.0
+// @description  Zero-CSP unified OS dock with lazy-bundled widgets, auto @match routing, copyable error/CSP diagnostics, SPA route watcher, cross-tab sync, dom.watch, frontier.item.v1 tray, Cmd/Ctrl+K palette, and config backup.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,7 +14,7 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.6.1';
+  const VERSION = '0.7.0';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
   const CACHE_NAME = 'frontier-os-scripts-v1';
@@ -23,6 +23,7 @@
   const MAX_ITEMS = 60;
   const EDGE_SNAP_PX = 28;
   const MANIFEST = /*__FRONTIER_MANIFEST__*/[];
+  const BUNDLED = /*__FRONTIER_BUNDLED__*/{};
   let toastTimer = 0;
 
   const DEFAULT_WORKSPACES = [
@@ -369,8 +370,19 @@
     render();
     setStatus(`Loading ${widget.shortName}…`);
 
-    let stage = 'cache';
+    let stage = 'bundle';
     try {
+      // Zero-CSP path: run pre-bundled lazy factory directly (no fetch, no eval).
+      if (!forceRefresh && typeof BUNDLED[id] === 'function') {
+        stage = 'exec-bundled';
+        BUNDLED[id]();
+        loaded.add(id);
+        setStatus(`Active: ${widget.shortName} v${widget.version} (bundled)`);
+        emit('widget-loaded', { id, version: widget.version, bundled: true });
+        return true;
+      }
+
+      stage = 'cache';
       let code = forceRefresh ? null : await readCache(widget);
       if (!code) {
         stage = 'fetch';

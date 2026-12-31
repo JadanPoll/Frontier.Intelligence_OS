@@ -65,6 +65,7 @@ function build() {
     .sort((a, b) => a.localeCompare(b));
 
   const manifest = [];
+  const bundledParts = [];
   for (const file of files) {
     const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
     const parsed = parseUserscriptHeader(content, file);
@@ -73,15 +74,24 @@ function build() {
       continue;
     }
     manifest.push(parsed);
+    const body = content.replace(/^[\s\S]*?\/\/\s*==\/UserScript==\s*/, '');
+    bundledParts.push(`  ${JSON.stringify(parsed.id)}: function() {\n${body}\n  }`);
   }
 
   const shell = fs.readFileSync(SHELL_PATH, 'utf8');
-  const marker = '/*__FRONTIER_MANIFEST__*/[]';
-  if (!shell.includes(marker)) {
+  const manifestMarker = '/*__FRONTIER_MANIFEST__*/[]';
+  const bundledMarker = '/*__FRONTIER_BUNDLED__*/{}';
+  if (!shell.includes(manifestMarker)) {
     throw new Error(`Missing manifest marker in ${SHELL_PATH}`);
   }
+  if (!shell.includes(bundledMarker)) {
+    throw new Error(`Missing bundled marker in ${SHELL_PATH}`);
+  }
 
-  const output = shell.replace(marker, JSON.stringify(manifest, null, 2));
+  const bundledBlock = '{\n' + bundledParts.join(',\n') + '\n}';
+  const output = shell
+    .replace(manifestMarker, JSON.stringify(manifest, null, 2))
+    .replace(bundledMarker, () => bundledBlock);
 
   if (CHECK_ONLY) {
     if (!fs.existsSync(OUT_PATH)) {
@@ -93,14 +103,15 @@ function build() {
       console.error(`${OUT_FILE} is out of date. Run: node Frontier-OS/Build.cjs`);
       process.exit(1);
     }
-    console.log(`${OUT_FILE} is up to date (${manifest.length} widgets indexed).`);
+    console.log(`${OUT_FILE} is up to date (${manifest.length} widgets bundled).`);
     return;
   }
 
   fs.writeFileSync(OUT_PATH, output, 'utf8');
   const siteCount = manifest.filter(w => w.scope === 'site').length;
   const globalCount = manifest.filter(w => w.scope === 'global').length;
-  console.log(`Built ${OUT_FILE}: ${manifest.length} widgets (${siteCount} site-specific, ${globalCount} global).`);
+  const kb = Math.round(Buffer.byteLength(output, 'utf8') / 1024);
+  console.log(`Built ${OUT_FILE}: ${manifest.length} widgets (${siteCount} site-specific, ${globalCount} global, ${kb} KB zero-CSP bundle).`);
 }
 
 build();
