@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Console journal
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.1.3
+// @version      0.1.4
 // @match        https://*/*
 // @match        http://*/*
 // @run-at       document-start
@@ -18,7 +18,7 @@
 (()=>{
 'use strict';
 if(window.top!==window)return;
-const VERSION='0.1.3',MAX=600,BUDGET=350000,EVENT='ai-pill-console-open';
+const VERSION='0.1.4',MAX=600,BUDGET=350000,EVENT='ai-pill-console-open';
 const boot=Date.now(),pageId=String(boot)+'-'+Math.random().toString(36).slice(2);
 const modern=typeof GM!=='undefined'&&typeof GM.getValue==='function'&&typeof GM.setValue==='function';
 const legacy=typeof GM_getValue==='function'&&typeof GM_setValue==='function';
@@ -97,10 +97,19 @@ function report(){return {schema:'ai_pill_os.console_journal',version:VERSION,ti
 let host,root,box,area,status,launcher,copying=false,observer=null;
 function syncLauncher(){if(launcher&&box.hidden)launcher.hidden=!!(document.querySelector('#ai-pill-os[data-console-journal]')||window.__frontierOS?.register);}
 function show(){if(!host)mount();if(!host)return;area.value=JSON.stringify(report(),null,2);box.hidden=false;launcher.hidden=true;status.textContent='Review before copying. '+rows.length+' entries.';}
+function pinLatestError(){
+ if(!window.__frontierOS?.items)return null;
+ const hit=[...rows].reverse().find(r=>important(r.e))?.e;
+ if(!hit){window.__frontierOS.ui?.toast?.('No errors captured yet');return null;}
+ const item=window.__frontierOS.items.push({kind:'error',title:hit.type+': '+(hit.message||hit.reason||hit.blockedURI||'event'),excerpt:JSON.stringify(hit).slice(0,500),url:location.href,source:'AI_Pill_Console',meta:{line:hit.line||null,column:hit.column||null}});
+ window.__frontierOS.ui?.toast?.('Pinned error to OS tray');
+ return item;
+}
 function destroy(){
  clearTimeout(timer);timer=null;
  document.removeEventListener(EVENT,show);
  observer?.disconnect();observer=null;
+ if(window.__frontierOS?.actions){window.__frontierOS.actions.unregister('console:open');window.__frontierOS.actions.unregister('console:push-error');}
  host?.remove();host=null;root=null;box=null;area=null;status=null;launcher=null;
 }
 function mount(){
@@ -119,6 +128,10 @@ function mount(){
  document.documentElement.append(host);syncLauncher();
  if(typeof MutationObserver==='function'){observer=new MutationObserver(syncLauncher);observer.observe(document.documentElement,{childList:true});}
  if(window.__frontierOS?.register)window.__frontierOS.register('AI_Pill_Console',{open:show,destroy});
+ if(window.__frontierOS?.actions){
+  window.__frontierOS.actions.register('console:open',{group:'Logs',title:'Open Console Journal',run:show});
+  window.__frontierOS.actions.register('console:push-error',{group:'Logs',title:'Pin Latest Error to OS Tray',run:pinLatestError});
+ }
 }
 document.addEventListener(EVENT,show);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

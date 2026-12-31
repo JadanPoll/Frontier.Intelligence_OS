@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.0
-// @description  Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS target handoff (? / Shift+Enter).
+// @version      0.4.2
+// @description  Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS actions/item handoff.
 // @match        *://*/*
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
@@ -13,7 +13,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.4.2';
   const IS_TOP = (() => {
     try { return window.top === window.self; } catch (_) { return false; }
   })();
@@ -1200,6 +1200,11 @@
     }
     host?.remove?.();
     host = null;
+    if (window.__frontierOS?.actions) {
+      window.__frontierOS.actions.unregister('km:toggle');
+      window.__frontierOS.actions.unregister('km:peek');
+      window.__frontierOS.actions.unregister('km:send-target');
+    }
     try { delete window.__frontierKeyboardMouse; } catch (_) {}
   }
 
@@ -1222,6 +1227,17 @@
         destroy,
         onTarget: (pkt) => showToast('OS target: ' + (pkt?.label || ''), 1200)
       });
+      if (window.__frontierOS.actions) {
+        window.__frontierOS.actions.register('km:toggle', {
+          group: 'Pointer', title: 'Toggle Keyboard Mouse Pointer', shortcut: 'Caps', run: () => setActive(!active)
+        });
+        window.__frontierOS.actions.register('km:peek', {
+          group: 'Pointer', title: 'Peek 1–9 Bound Elements', shortcut: 'Shift+S', run: () => { if (!active) setActive(true); peekBindings = !peekBindings; paint(); }
+        });
+        window.__frontierOS.actions.register('km:send-target', {
+          group: 'Pointer', title: 'Send Pointer Target to OS Tray', shortcut: '?', run: sendTargetToOS
+        });
+      }
     }
   }
 

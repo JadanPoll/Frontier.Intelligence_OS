@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.0
-// @description  Unified draggable dock with shared UI/storage SDK, auto @match routing, edge-snapping widgetlets, live open/destroy contract, one-tap workspaces, per-site persistence, and target handoff bus.
+// @version      0.5.0
+// @description  Unified OS dock with frontier.item.v1 evidence tray, os.actions + Cmd/Ctrl+K palette, os.lens primitive, os.redact sanitizer, shared UI/storage SDK, edge-snapping widgetlets, and live lifecycle hooks.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,10 +14,12 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
   const DATA_PREFIX = 'frontier-os-data:';
+  const ITEMS_KEY = 'items-v1';
+  const MAX_ITEMS = 60;
   const EDGE_SNAP_PX = 28;
   const MANIFEST = [
   {
@@ -25,7 +27,7 @@
     "shortName": "AI Pill Console",
     "file": "Userscript.AI_Pill_Console.user.js",
     "name": "AI Pill OS - Console journal",
-    "version": "0.1.3",
+    "version": "0.1.4",
     "description": "",
     "matches": [
       "https://*/*",
@@ -88,8 +90,8 @@
     "shortName": "Keyboard Mouse",
     "file": "Userscript.Keyboard_Mouse.user.js",
     "name": "Keyboard Mouse — iPad Safari",
-    "version": "0.4.0",
-    "description": "Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS target handoff (? / Shift+Enter).",
+    "version": "0.4.2",
+    "description": "Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS actions/item handoff.",
     "matches": [
       "*://*/*"
     ],
@@ -341,19 +343,35 @@
   }
 
   function sendTarget(payload) {
-    if (!payload || typeof payload !== 'object') return;
-    lastTarget = { ...payload, timestamp: Date.now() };
+    if (!payload || typeof payload !== 'object') return null;
+    const item = items.push({
+      kind: payload.kind || 'dom',
+      title: payload.label || payload.title || payload.tag || 'element',
+      excerpt: payload.text || payload.excerpt || '',
+      url: payload.url || location.href,
+      source: payload.source || 'unknown',
+      meta: {
+        tag: payload.tag || '',
+        selector: payload.selector || '',
+        rect: payload.rect || null
+      }
+    });
+    lastTarget = { ...payload, itemId: item.id, schema: item.schema, timestamp: item.timestamp };
     emit('target', lastTarget);
     for (const hooks of registry.values()) {
       if (typeof hooks.onTarget === 'function') {
         try { hooks.onTarget(lastTarget); } catch (_) {}
       }
+      if (typeof hooks.onItem === 'function') {
+        try { hooks.onItem(item); } catch (_) {}
+      }
     }
     try {
       window.dispatchEvent(new CustomEvent('frontier:target', { detail: lastTarget }));
     } catch (_) {}
-    setStatus(`Target: ${payload.label || payload.tag || 'element'}`);
+    setStatus(`Target: ${item.title}`);
     render();
+    return item;
   }
 
   /* ---------------- Lazy Loader & Cache ---------------- */
@@ -799,7 +817,7 @@
     makeDraggable(headEl, {
       getTarget: () => dock,
       snapEdges: false,
-      ignoreSelector: '#close',
+      ignoreSelector: '#close, #cmdk',
       onDragEnd: saveDockPos
     });
 
@@ -1123,6 +1141,356 @@
     }, ms);
   }
 
+  /* ---------------- Shared Redactor (lifted from AI Pill Console) ---------------- */
+
+  function redact(value, maxLen = 4000) {
+    return String(value ?? '')
+      .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+      .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted JWT]')
+      .replace(/((?:password|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|cookie|secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')
+      .replace(/'nonce-[^']+'/g, "'nonce-[redacted]'")
+      .slice(0, maxLen);
+  }
+
+  /* ---------------- Universal Evidence Packet (frontier.item.v1) ---------------- */
+
+  function loadItemsList() {
+    const raw = storage.get('os', ITEMS_KEY, []);
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  function saveItemsList(list) {
+    storage.set('os', ITEMS_KEY, list.slice(0, MAX_ITEMS));
+  }
+
+  function createItem(input = {}) {
+    return {
+      schema: 'frontier.item.v1',
+      id: input.id || ('item-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6)),
+      kind: String(input.kind || 'dom'),
+      title: redact(input.title || input.label || 'Untitled', 140),
+      excerpt: redact(input.excerpt || input.text || '', 600),
+      url: String(input.url || location.href),
+      source: String(input.source || hostKey()),
+      timestamp: Date.now(),
+      meta: input.meta && typeof input.meta === 'object' ? input.meta : {}
+    };
+  }
+
+  const items = Object.freeze({
+    schema: 'frontier.item.v1',
+    create: createItem,
+    list(filter) {
+      const all = loadItemsList();
+      if (!filter) return all;
+      const q = String(filter).toLowerCase();
+      return all.filter(it =>
+        (it.title || '').toLowerCase().includes(q) ||
+        (it.excerpt || '').toLowerCase().includes(q) ||
+        (it.kind || '').toLowerCase().includes(q) ||
+        (it.source || '').toLowerCase().includes(q)
+      );
+    },
+    push(input) {
+      const item = input?.schema === 'frontier.item.v1' ? input : createItem(input);
+      const list = [item, ...loadItemsList().filter(x => x.id !== item.id)].slice(0, MAX_ITEMS);
+      saveItemsList(list);
+      emit('item', item);
+      try {
+        window.dispatchEvent(new CustomEvent('frontier:item', { detail: item }));
+      } catch (_) {}
+      return item;
+    },
+    remove(id) {
+      const list = loadItemsList().filter(x => x.id !== id);
+      saveItemsList(list);
+      emit('items-changed', { count: list.length });
+    },
+    clear() {
+      saveItemsList([]);
+      lastTarget = null;
+      emit('items-changed', { count: 0 });
+      render();
+    }
+  });
+
+  /* ---------------- Shared Lens Primitive ---------------- */
+
+  function mountLens(container, opts = {}) {
+    if (!container) return null;
+    const {
+      title = 'Records',
+      items: sourceItems = [],
+      placeholder = 'Filter records…',
+      emptyText = 'No matching records.',
+      onSelect,
+      onPin
+    } = opts;
+    let currentItems = Array.isArray(sourceItems) ? sourceItems : [];
+    let query = '';
+
+    container.textContent = '';
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;font:500 12px/1.35 -apple-system,sans-serif;color:#f1f5f9;';
+
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;align-items:center;gap:6px;';
+    const heading = document.createElement('strong');
+    heading.style.cssText = 'font-size:12px;white-space:nowrap;';
+    heading.textContent = title;
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.placeholder = placeholder;
+    search.style.cssText = 'flex:1;min-width:0;padding:5px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#f8fafc;font:inherit;outline:none;';
+    top.append(heading, search);
+
+    const body = document.createElement('div');
+    body.style.cssText = 'display:flex;flex-direction:column;gap:4px;max-height:260px;overflow-y:auto;';
+    wrap.append(top, body);
+    container.appendChild(wrap);
+
+    function draw() {
+      body.textContent = '';
+      const q = query.trim().toLowerCase();
+      const filtered = q
+        ? currentItems.filter(it =>
+            (it.title || '').toLowerCase().includes(q) ||
+            (it.excerpt || '').toLowerCase().includes(q) ||
+            (it.kind || '').toLowerCase().includes(q)
+          )
+        : currentItems;
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'opacity:.6;font-size:11px;padding:6px 2px;';
+        empty.textContent = emptyText;
+        body.appendChild(empty);
+        return;
+      }
+      for (const it of filtered.slice(0, 120)) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);cursor:pointer;';
+        const info = document.createElement('div');
+        info.style.cssText = 'flex:1;min-width:0;';
+        const t = document.createElement('div');
+        t.style.cssText = 'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        t.textContent = it.title || it.label || 'Untitled';
+        info.appendChild(t);
+        if (it.excerpt) {
+          const ex = document.createElement('div');
+          ex.style.cssText = 'font-size:10px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+          ex.textContent = it.excerpt;
+          info.appendChild(ex);
+        }
+        row.addEventListener('click', () => onSelect?.(it));
+        const pin = document.createElement('button');
+        pin.textContent = '+';
+        pin.title = 'Pin to Frontier OS tray';
+        pin.style.cssText = 'border:1px solid rgba(255,255,255,.18);background:rgba(14,165,233,.25);color:#e0f2fe;border-radius:6px;padding:3px 7px;font:700 11px/1 -apple-system,sans-serif;cursor:pointer;';
+        pin.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const saved = items.push(it);
+          onPin?.(saved);
+          showToast(`Pinned: ${saved.title}`, 1200);
+        });
+        row.append(info, pin);
+        body.appendChild(row);
+      }
+    }
+
+    search.addEventListener('input', () => { query = search.value; draw(); });
+    draw();
+
+    return {
+      update(nextItems) { currentItems = Array.isArray(nextItems) ? nextItems : []; draw(); },
+      destroy() { wrap.remove(); }
+    };
+  }
+
+  /* ---------------- Unified Action Registry + Cmd/Ctrl+K Palette ---------------- */
+
+  const customActions = new Map();
+  let paletteOpen = false;
+  let paletteEl = null;
+  let paletteInput = null;
+  let paletteList = null;
+  let paletteIdx = 0;
+
+  function builtInActions() {
+    const list = [];
+    const { here, global } = getBuckets();
+    for (const w of [...here, ...global]) {
+      const isLoaded = loaded.has(w.id);
+      const hasOpen = typeof registry.get(w.id)?.open === 'function';
+      list.push({
+        id: `widget:${w.id}`,
+        group: w.scope === 'site' ? 'This Page' : 'Widget',
+        title: isLoaded && hasOpen ? `Open ${w.shortName}` : (isLoaded ? `Disable ${w.shortName}` : `Load ${w.shortName}`),
+        keywords: `${w.id} ${w.name} ${w.description || ''}`,
+        run: () => {
+          if (isLoaded && hasOpen) registry.get(w.id).open();
+          else if (isLoaded) disableWidget(w.id);
+          else loadWidget(w.id, { remember: true });
+        }
+      });
+    }
+    for (const ws of allWorkspaces()) {
+      list.push({
+        id: `workspace:${ws.id}`,
+        group: 'Workspace',
+        title: `Apply Workspace: ${ws.name}`,
+        keywords: ws.widgets.join(' '),
+        run: () => applyWorkspace(ws.id)
+      });
+    }
+    list.push({
+      id: 'os:save-workspace',
+      group: 'OS',
+      title: 'Save Current Workspace',
+      run: saveCurrentWorkspace
+    });
+    list.push({
+      id: 'os:copy-last-item',
+      group: 'Tray',
+      title: `Copy Latest Captured Item (${items.list().length})`,
+      run: async () => {
+        const latest = items.list()[0];
+        if (!latest) return showToast('Tray is empty');
+        try {
+          await navigator.clipboard.writeText(latest.excerpt || latest.title || latest.url);
+          showToast(`Copied: ${latest.title}`);
+        } catch (_) {
+          showToast('Clipboard blocked');
+        }
+      }
+    });
+    list.push({
+      id: 'os:clear-tray',
+      group: 'Tray',
+      title: 'Clear Evidence Tray',
+      run: () => { items.clear(); showToast('Evidence tray cleared'); }
+    });
+    return list;
+  }
+
+  const actions = Object.freeze({
+    register(id, def) {
+      if (!id || typeof def?.run !== 'function') return;
+      customActions.set(id, { id, group: def.group || 'Action', title: def.title || id, shortcut: def.shortcut || '', keywords: def.keywords || '', run: def.run });
+    },
+    unregister(id) {
+      customActions.delete(id);
+    },
+    list(query = '') {
+      const all = [...customActions.values(), ...builtInActions()];
+      const q = String(query || '').trim().toLowerCase();
+      if (!q) return all;
+      return all.filter(a =>
+        (a.title || '').toLowerCase().includes(q) ||
+        (a.group || '').toLowerCase().includes(q) ||
+        (a.keywords || '').toLowerCase().includes(q)
+      );
+    },
+    run(id) {
+      const hit = actions.list().find(a => a.id === id);
+      if (!hit) return false;
+      try { hit.run(); return true; } catch (_) { return false; }
+    }
+  });
+
+  function ensurePalette() {
+    if (paletteEl || !shadow) return;
+    const style = document.createElement('style');
+    style.textContent = `
+      #palette-backdrop{position:fixed;inset:0;background:rgba(2,6,23,.52);backdrop-filter:blur(4px);
+        -webkit-backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;
+        padding-top:min(14vh,110px);pointer-events:auto;z-index:2147483647}
+      #palette-backdrop.open{display:flex}
+      #palette-card{width:min(92vw,440px);border-radius:14px;background:rgba(15,23,42,.97);
+        border:1px solid rgba(255,255,255,.16);box-shadow:0 20px 50px rgba(0,0,0,.6);overflow:hidden;color:#f8fafc}
+      #palette-input{width:100%;box-sizing:border-box;border:none;border-bottom:1px solid rgba(255,255,255,.1);
+        background:transparent;color:#f8fafc;padding:12px 14px;font:600 14px/1.3 -apple-system,sans-serif;outline:none}
+      #palette-list{max-height:min(52vh,340px);overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
+      .p-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;
+        border-radius:8px;cursor:pointer;font:500 12px/1.3 -apple-system,sans-serif}
+      .p-item.sel,.p-item:hover{background:rgba(14,165,233,.28)}
+      .p-grp{font:700 9px/1 -apple-system,sans-serif;text-transform:uppercase;letter-spacing:.07em;
+        color:#93c5fd;padding:3px 6px;border-radius:999px;background:rgba(14,165,233,.15)}
+    `;
+    paletteEl = document.createElement('div');
+    paletteEl.id = 'palette-backdrop';
+    const card = document.createElement('div');
+    card.id = 'palette-card';
+    paletteInput = document.createElement('input');
+    paletteInput.id = 'palette-input';
+    paletteInput.type = 'text';
+    paletteInput.placeholder = 'Frontier OS Command Palette (Cmd/Ctrl+K)…';
+    paletteList = document.createElement('div');
+    paletteList.id = 'palette-list';
+    card.append(paletteInput, paletteList);
+    paletteEl.appendChild(card);
+    shadow.append(style, paletteEl);
+
+    paletteEl.addEventListener('click', (e) => {
+      if (e.target === paletteEl) togglePalette(false);
+    });
+    paletteInput.addEventListener('input', () => { paletteIdx = 0; renderPalette(); });
+    paletteInput.addEventListener('keydown', (e) => {
+      const list = actions.list(paletteInput.value);
+      if (e.key === 'Escape') { e.preventDefault(); togglePalette(false); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); paletteIdx = Math.min(Math.max(0, list.length - 1), paletteIdx + 1); renderPalette(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); paletteIdx = Math.max(0, paletteIdx - 1); renderPalette(); }
+      else if (e.key === 'Enter' && list[paletteIdx]) {
+        e.preventDefault();
+        const chosen = list[paletteIdx];
+        togglePalette(false);
+        chosen.run();
+      }
+    });
+  }
+
+  function renderPalette() {
+    if (!paletteEl || !paletteList || !paletteInput) return;
+    paletteEl.className = paletteOpen ? 'open' : '';
+    if (!paletteOpen) return;
+    const list = actions.list(paletteInput.value);
+    paletteList.textContent = '';
+    if (!list.length) {
+      const empty = document.createElement('div');
+      empty.className = 'p-item';
+      empty.textContent = 'No matching actions.';
+      paletteList.appendChild(empty);
+      return;
+    }
+    list.forEach((a, i) => {
+      const row = document.createElement('div');
+      row.className = 'p-item' + (i === paletteIdx ? ' sel' : '');
+      const t = document.createElement('span');
+      t.textContent = a.title;
+      const g = document.createElement('span');
+      g.className = 'p-grp';
+      g.textContent = a.shortcut || a.group;
+      row.append(t, g);
+      row.addEventListener('click', () => {
+        togglePalette(false);
+        a.run();
+      });
+      paletteList.appendChild(row);
+    });
+  }
+
+  function togglePalette(force) {
+    ensurePalette();
+    paletteOpen = typeof force === 'boolean' ? force : !paletteOpen;
+    if (paletteOpen && paletteInput) {
+      paletteInput.value = '';
+      paletteIdx = 0;
+      renderPalette();
+      setTimeout(() => paletteInput.focus?.(), 0);
+    } else {
+      renderPalette();
+    }
+  }
+
   /* ---------------- Boot ---------------- */
 
   function autoLoadConfigured() {
@@ -1132,8 +1500,21 @@
     }
   }
 
+  function onGlobalKeyDown(e) {
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyK' && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePalette();
+    } else if (e.key === 'Escape' && paletteOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePalette(false);
+    }
+  }
+
   function init() {
     ensureUI();
+    window.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('resize', () => {
       positionDock();
       renderWidgetlets();
@@ -1147,15 +1528,25 @@
     toast: showToast
   });
 
+  const lens = Object.freeze({
+    mount: mountLens
+  });
+
   const api = Object.freeze({
     version: VERSION,
     manifest: MANIFEST,
     ui,
     storage,
+    redact,
+    items,
+    actions,
+    lens,
+    togglePalette,
     getBuckets,
     register: registerWidget,
     sendTarget,
     onTarget: (cb) => on('target', cb),
+    onItem: (cb) => on('item', cb),
     getLastTarget: () => lastTarget,
     load: loadWidget,
     disable: disableWidget,
@@ -1174,12 +1565,15 @@
     snapshot: () => ({
       version: VERSION,
       open,
+      paletteOpen,
       host: hostKey(),
       url: location.href,
       here: getBuckets().here.map(w => w.id),
       global: getBuckets().global.map(w => w.id),
       loaded: [...loaded],
       registered: [...registry.keys()],
+      actionCount: actions.list().length,
+      itemCount: items.list().length,
       workspaces: allWorkspaces().map(w => w.id),
       widgetlets: { ...getHostState().widgetlets },
       remembered: { ...getHostState().loaded },
