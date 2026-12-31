@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Pill OS - Console journal
 // @namespace    https://github.com/JadanPoll/AI_Pill_OS
-// @version      0.1.2
+// @version      0.1.3
 // @match        https://*/*
 // @match        http://*/*
 // @run-at       document-start
@@ -18,7 +18,7 @@
 (()=>{
 'use strict';
 if(window.top!==window)return;
-const VERSION='0.1.2',MAX=600,BUDGET=350000,EVENT='ai-pill-console-open';
+const VERSION='0.1.3',MAX=600,BUDGET=350000,EVENT='ai-pill-console-open';
 const boot=Date.now(),pageId=String(boot)+'-'+Math.random().toString(36).slice(2);
 const modern=typeof GM!=='undefined'&&typeof GM.getValue==='function'&&typeof GM.setValue==='function';
 const legacy=typeof GM_getValue==='function'&&typeof GM_setValue==='function';
@@ -94,9 +94,15 @@ add('journal.start',{version:VERSION,page:url(location.href),readyState:document
 (async()=>{try{if(store&&key){const old=await store.get(key);if(Array.isArray(old?.entries)){historical=Array.isArray(old.historical)?old.historical:historical;aggregate=old.aggregate||aggregate;examples=old.examples||examples;const current=rows;rows=old.entries.filter(e=>e&&typeof e.id==='string').map(e=>({e,size:JSON.stringify(e).length})).concat(current);total=rows.reduce((n,r)=>n+r.size,0);dropped+=Number(old.dropped)||0;trim();}}}catch(e){storageError=clean(e.message);}finally{ready=true;dirty=true;schedule();}})();
 function resourceEntries(){return performance.getEntriesByType('resource').slice(-300).map(e=>({url:url(e.name),type:e.initiatorType,startMs:e.startTime,duration:e.duration,transferSize:e.transferSize,encodedBodySize:e.encodedBodySize,decodedBodySize:e.decodedBodySize,responseStatus:e.responseStatus??null,fetchStart:e.fetchStart,responseStart:e.responseStart,responseEnd:e.responseEnd}));}
 function report(){return {schema:'ai_pill_os.console_journal',version:VERSION,time:new Date().toISOString(),page:url(location.href),pageId,environment:{ua:navigator.userAgent,readyState:document.readyState,visibility:document.visibilityState,viewport:[innerWidth,innerHeight]},persistence:{mode:store&&key?'GM per tab/origin':'memory only',ready,lastSaved,storageError,dropped,retained:rows.length,retention:{fullPages:FULL_PAGES,compactPages:COMPACT_PAGES,maxEntries:MAX,characterBudget:BUDGET}},history:{historical,aggregate,failureExamples:examples},console:{hooked:Object.keys(hooks),stillHooked:Object.keys(hooks).filter(k=>console[k]===hooks[k]),hookErrors},entries:rows.map(r=>r.e),resources:resourceEntries(),limitations:['Content-world console only; page-world console, native extension logs and messages before injection may be invisible.','Reload checkpoints are best effort; browser termination or a blocked main thread may lose the newest entries.','Recent events are bounded by count and size; older events are summarized by page and signature. Values are limited and best-effort redacted. Review before sharing.']};}
-let host,root,box,area,status,launcher,copying=false;
-function syncLauncher(){if(launcher&&box.hidden)launcher.hidden=!!document.querySelector('#ai-pill-os[data-console-journal]');}
+let host,root,box,area,status,launcher,copying=false,observer=null;
+function syncLauncher(){if(launcher&&box.hidden)launcher.hidden=!!(document.querySelector('#ai-pill-os[data-console-journal]')||window.__frontierOS?.register);}
 function show(){if(!host)mount();if(!host)return;area.value=JSON.stringify(report(),null,2);box.hidden=false;launcher.hidden=true;status.textContent='Review before copying. '+rows.length+' entries.';}
+function destroy(){
+ clearTimeout(timer);timer=null;
+ document.removeEventListener(EVENT,show);
+ observer?.disconnect();observer=null;
+ host?.remove();host=null;root=null;box=null;area=null;status=null;launcher=null;
+}
 function mount(){
  if(host||!document.documentElement)return;
  host=document.createElement('div');host.id='ai-pill-console';root=host.attachShadow({mode:'closed'});
@@ -111,7 +117,8 @@ function mount(){
  finally{copying=false;}
  };
  document.documentElement.append(host);syncLauncher();
- if(typeof MutationObserver==='function')new MutationObserver(syncLauncher).observe(document.documentElement,{childList:true});
+ if(typeof MutationObserver==='function'){observer=new MutationObserver(syncLauncher);observer.observe(document.documentElement,{childList:true});}
+ if(window.__frontierOS?.register)window.__frontierOS.register('AI_Pill_Console',{open:show,destroy});
 }
 document.addEventListener(EVENT,show);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

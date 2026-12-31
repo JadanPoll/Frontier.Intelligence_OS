@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.0
-// @description  Unified draggable dock with auto @match routing, edge-snapping widgetlets, live mount/destroy contract, one-tap workspaces, per-site persistence, and shared target handoff bus.
+// @version      0.4.0
+// @description  Unified draggable dock with shared UI/storage SDK, auto @match routing, edge-snapping widgetlets, live open/destroy contract, one-tap workspaces, per-site persistence, and target handoff bus.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,11 +14,13 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
+  const DATA_PREFIX = 'frontier-os-data:';
   const EDGE_SNAP_PX = 28;
   const MANIFEST = /*__FRONTIER_MANIFEST__*/[];
+  let toastTimer = 0;
 
   const DEFAULT_WORKSPACES = [
     { id: 'research', name: 'Research', widgets: ['Pocket', 'Neural_Coactivation', 'Patent_Pocket'] },
@@ -790,7 +792,20 @@
       else loadWidget(w.id, { remember: true });
     });
 
-    row.append(grip, meta, popBtn, toggleBtn);
+    row.append(grip, meta);
+    const openFn = registry.get(w.id)?.open;
+    if (isLoaded && typeof openFn === 'function') {
+      const openBtn = document.createElement('button');
+      openBtn.className = 'btn';
+      openBtn.textContent = 'Open';
+      openBtn.title = `Open ${w.shortName}`;
+      openBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        try { openFn(); } catch (_) {}
+      });
+      row.append(openBtn);
+    }
+    row.append(popBtn, toggleBtn);
     if (w.scope === 'global') {
       const autoBtn = document.createElement('button');
       const gAuto = Boolean(state.autoGlobal[w.id]);
@@ -829,11 +844,23 @@
     // Workspaces strip
     workspacesEl.textContent = '';
     for (const ws of allWorkspaces()) {
+      const isCustom = String(ws.id).startsWith('custom-');
       const b = document.createElement('button');
       b.className = 'ws-btn';
-      b.textContent = ws.name;
-      b.title = `Load workspace: ${ws.widgets.join(', ')}`;
-      b.addEventListener('click', () => applyWorkspace(ws.id));
+      b.textContent = isCustom ? `${ws.name} ×` : ws.name;
+      b.title = isCustom
+        ? `Tap to load (${ws.widgets.join(', ')}) · hold Shift or use API to delete`
+        : `Load workspace: ${ws.widgets.join(', ')}`;
+      b.addEventListener('click', (e) => {
+        if (isCustom && e.shiftKey) {
+          state.workspaces = (state.workspaces || []).filter(x => x.id !== ws.id);
+          saveState();
+          setStatus(`Removed workspace "${ws.name}"`);
+          render();
+          return;
+        }
+        applyWorkspace(ws.id);
+      });
       workspacesEl.appendChild(b);
     }
     const saveWsBtn = document.createElement('button');
@@ -889,6 +916,54 @@
     }
   }
 
+  /* ---------------- Shared Storage & UI SDK ---------------- */
+
+  const storage = Object.freeze({
+    get(ns, key, fallback = null) {
+      try {
+        const raw = localStorage.getItem(`${DATA_PREFIX}${ns}:${key}`);
+        return raw === null ? fallback : JSON.parse(raw);
+      } catch (_) {
+        return fallback;
+      }
+    },
+    set(ns, key, value) {
+      try {
+        localStorage.setItem(`${DATA_PREFIX}${ns}:${key}`, JSON.stringify(value));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    },
+    remove(ns, key) {
+      try {
+        localStorage.removeItem(`${DATA_PREFIX}${ns}:${key}`);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+  });
+
+  function createOverlay(id, zIndex = 2147483645) {
+    const el = document.createElement('div');
+    el.id = id;
+    el.style.cssText = `all:initial;position:fixed;inset:0;z-index:${zIndex};pointer-events:none;`;
+    const root = el.attachShadow({ mode: 'closed' });
+    (document.documentElement || document.body).appendChild(el);
+    return { host: el, shadow: root, remove: () => el.remove() };
+  }
+
+  function showToast(msg, ms = 1800) {
+    setStatus(msg);
+    clearTimeout(toastTimer);
+    if (!pill) return;
+    pill.title = msg;
+    toastTimer = setTimeout(() => {
+      if (pill) pill.title = 'Frontier OS — tap to open, drag to move';
+    }, ms);
+  }
+
   /* ---------------- Boot ---------------- */
 
   function autoLoadConfigured() {
@@ -907,9 +982,17 @@
     autoLoadConfigured();
   }
 
+  const ui = Object.freeze({
+    createOverlay,
+    makeDraggable,
+    toast: showToast
+  });
+
   const api = Object.freeze({
     version: VERSION,
     manifest: MANIFEST,
+    ui,
+    storage,
     getBuckets,
     register: registerWidget,
     sendTarget,
@@ -919,6 +1002,11 @@
     disable: disableWidget,
     applyWorkspace,
     saveWorkspace: saveCurrentWorkspace,
+    deleteWorkspace: (id) => {
+      state.workspaces = (state.workspaces || []).filter(w => w.id !== id);
+      saveState();
+      render();
+    },
     popOut: popOutWidget,
     dock: dockWidget,
     toggle: () => { open = !open; render(); positionDock(); },

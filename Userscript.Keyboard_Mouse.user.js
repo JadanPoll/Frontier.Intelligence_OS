@@ -1218,6 +1218,7 @@
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     if (IS_TOP && window.__frontierOS?.register) {
       window.__frontierOS.register('Keyboard_Mouse', {
+        open: () => setActive(!active),
         destroy,
         onTarget: (pkt) => showToast('OS target: ' + (pkt?.label || ''), 1200)
       });
