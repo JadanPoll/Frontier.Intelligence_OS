@@ -46,7 +46,7 @@
         max-width:min(76vw,420px);padding:7px 10px;border-radius:8px;
         background:#17212bea;color:#fff;font:600 12px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;
         box-shadow:0 2px 10px #0006;display:none;white-space:normal}
-      #badge.on{background:#087e69ed}\n      #badge.off{background:#17212bce;color:#fff;opacity:.82}
+      #badge.on{background:#087e69ed}#badge.off{background:#17212bce;color:#fff;opacity:.82}
       #detail{display:block;font-weight:400;opacity:.88;margin-top:2px;overflow-wrap:anywhere}
     `;
     dot = document.createElement('div');
