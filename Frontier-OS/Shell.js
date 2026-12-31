@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.7.0
-// @description  Zero-CSP unified OS dock with lazy-bundled widgets, auto @match routing, copyable error/CSP diagnostics, SPA route watcher, cross-tab sync, dom.watch, frontier.item.v1 tray, Cmd/Ctrl+K palette, and config backup.
+// @version      0.7.1
+// @description  Zero-CSP unified OS dock with lazy-bundled widgets, deduped local @require deps, DOM singleton guard, auto @match routing, copyable error/CSP diagnostics, and Cmd/Ctrl+K palette.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -12,9 +12,9 @@
 // ==/UserScript==
 (() => {
   'use strict';
-  if (window.__frontierOS) return;
+  if (window.__frontierOS || document.getElementById('frontier-os-dock')) return;
 
-  const VERSION = '0.7.0';
+  const VERSION = '0.7.1';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
   const CACHE_NAME = 'frontier-os-scripts-v1';
@@ -23,7 +23,9 @@
   const MAX_ITEMS = 60;
   const EDGE_SNAP_PX = 28;
   const MANIFEST = /*__FRONTIER_MANIFEST__*/[];
+  const REQUIRES = /*__FRONTIER_REQUIRES__*/{};
   const BUNDLED = /*__FRONTIER_BUNDLED__*/{};
+  const ranRequires = new Set();
   let toastTimer = 0;
 
   const DEFAULT_WORKSPACES = [
@@ -372,8 +374,17 @@
 
     let stage = 'bundle';
     try {
-      // Zero-CSP path: run pre-bundled lazy factory directly (no fetch, no eval).
+      // Zero-CSP path: run pre-bundled local @require deps (once) + lazy factory directly.
       if (!forceRefresh && typeof BUNDLED[id] === 'function') {
+        if (Array.isArray(widget.localRequires)) {
+          stage = 'require-bundled';
+          for (const dep of widget.localRequires) {
+            if (!ranRequires.has(dep) && typeof REQUIRES[dep] === 'function') {
+              REQUIRES[dep]();
+              ranRequires.add(dep);
+            }
+          }
+        }
         stage = 'exec-bundled';
         BUNDLED[id]();
         loaded.add(id);
@@ -632,6 +643,10 @@
 
   function ensureUI() {
     if (host?.isConnected || !document.documentElement) return;
+    const stale = document.querySelectorAll?.('#frontier-os-dock');
+    if (stale?.length) {
+      for (const el of stale) el.remove();
+    }
     host = document.createElement('div');
     host.id = 'frontier-os-dock';
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483646;pointer-events:none;';

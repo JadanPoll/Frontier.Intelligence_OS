@@ -25,6 +25,7 @@ function parseUserscriptHeader(content, file) {
     description: '',
     matches: [],
     excludes: [],
+    requires: [],
     noframes: false
   };
 
@@ -37,6 +38,7 @@ function parseUserscriptHeader(content, file) {
     else if (key === 'description' && val) meta.description = val.trim();
     else if ((key === 'match' || key === 'include') && val) meta.matches.push(val.trim());
     else if (key === 'exclude' && val) meta.excludes.push(val.trim());
+    else if (key === 'require' && val) meta.requires.push(val.trim());
     else if (key === 'noframes') meta.noframes = true;
   }
 
@@ -53,10 +55,21 @@ function parseUserscriptHeader(content, file) {
     description: meta.description,
     matches: meta.matches,
     excludes: meta.excludes,
+    requires: meta.requires,
     noframes: meta.noframes,
     scope,
     rawUrl: RAW_BASE + file
   };
+}
+
+function resolveLocalRequire(url) {
+  const m = /^https:\/\/raw\.githubusercontent\.com\/JadanPoll\/Frontier\.Intelligence_OS\/[^/]+\/(.+)$/.exec(url);
+  if (!m) return null;
+  const rel = m[1];
+  const full = path.join(ROOT, rel);
+  if (!full.startsWith(ROOT + path.sep)) return null;
+  if (fs.existsSync(full) && fs.statSync(full).isFile()) return rel;
+  return null;
 }
 
 function build() {
@@ -66,6 +79,7 @@ function build() {
 
   const manifest = [];
   const bundledParts = [];
+  const requireMap = new Map(); // relPath -> source code
   for (const file of files) {
     const content = fs.readFileSync(path.join(ROOT, file), 'utf8');
     const parsed = parseUserscriptHeader(content, file);
@@ -73,6 +87,18 @@ function build() {
       console.warn(`Skipping ${file}: missing ==UserScript== header`);
       continue;
     }
+    const localRequires = [];
+    for (const reqUrl of parsed.requires) {
+      const rel = resolveLocalRequire(reqUrl);
+      if (rel) {
+        localRequires.push(rel);
+        if (!requireMap.has(rel)) {
+          requireMap.set(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+        }
+      }
+    }
+    parsed.localRequires = localRequires;
+    delete parsed.requires;
     manifest.push(parsed);
     const body = content.replace(/^[\s\S]*?\/\/\s*==\/UserScript==\s*/, '');
     bundledParts.push(`  ${JSON.stringify(parsed.id)}: function() {\n${body}\n  }`);
@@ -81,16 +107,24 @@ function build() {
   const shell = fs.readFileSync(SHELL_PATH, 'utf8');
   const manifestMarker = '/*__FRONTIER_MANIFEST__*/[]';
   const bundledMarker = '/*__FRONTIER_BUNDLED__*/{}';
+  const requiresMarker = '/*__FRONTIER_REQUIRES__*/{}';
   if (!shell.includes(manifestMarker)) {
     throw new Error(`Missing manifest marker in ${SHELL_PATH}`);
   }
   if (!shell.includes(bundledMarker)) {
     throw new Error(`Missing bundled marker in ${SHELL_PATH}`);
   }
+  if (!shell.includes(requiresMarker)) {
+    throw new Error(`Missing requires marker in ${SHELL_PATH}`);
+  }
 
   const bundledBlock = '{\n' + bundledParts.join(',\n') + '\n}';
+  const requiresBlock = '{\n' + [...requireMap.entries()].map(([rel, src]) =>
+    `  ${JSON.stringify(rel)}: function() {\n${src}\n  }`
+  ).join(',\n') + '\n}';
   const output = shell
     .replace(manifestMarker, JSON.stringify(manifest, null, 2))
+    .replace(requiresMarker, () => requiresBlock)
     .replace(bundledMarker, () => bundledBlock);
 
   if (CHECK_ONLY) {
