@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.0
-// @description  One clean draggable dock that auto-detects matching Frontier Intelligence OS userscripts, lets you drag widgetlets onto the page, and remembers your custom layout and loaded widgets per site.
+// @version      0.3.0
+// @description  Unified draggable dock with auto @match routing, edge-snapping widgetlets, live mount/destroy contract, one-tap workspaces, per-site persistence, and shared target handoff bus.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,9 +14,10 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.3.0';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
+  const EDGE_SNAP_PX = 28;
   const MANIFEST = [
   {
     "id": "AI_Pill_Console",
@@ -86,8 +87,8 @@
     "shortName": "Keyboard Mouse",
     "file": "Userscript.Keyboard_Mouse.user.js",
     "name": "Keyboard Mouse — iPad Safari",
-    "version": "0.3.1",
-    "description": "Caps Lock spatial pointer with tuned free-glide, Shift precision clutch, butter-smooth RAF scroll, live target highlight, drag, iframe relay, and 1-9 bindings.",
+    "version": "0.4.0",
+    "description": "Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS target handoff (? / Shift+Enter).",
     "matches": [
       "*://*/*"
     ],
@@ -178,17 +179,25 @@
   }
 ];
 
+  const DEFAULT_WORKSPACES = [
+    { id: 'research', name: 'Research', widgets: ['Pocket', 'Neural_Coactivation', 'Patent_Pocket'] },
+    { id: 'code', name: 'Code', widgets: ['GitHub_Pocket', 'Keyboard_Mouse'] },
+    { id: 'study', name: 'Study', widgets: ['YouTube_Multiview', 'Pocket'] }
+  ];
+
   const listeners = new Map();
+  const registry = new Map();   // id -> { destroy?, onTarget? }
   const loaded = new Set();
   const loading = new Set();
   const errors = new Map();
   const widgetChips = new Map(); // id -> HTMLElement
 
+  let lastTarget = null;
   let state = loadState();
   let open = false;
-  let host, shadow, dock, pill, panel, headEl, listEl, statusEl, chipsLayer;
+  let host, shadow, dock, pill, panel, headEl, workspacesEl, targetBarEl, listEl, statusEl, chipsLayer;
 
-  /* ---------------- Persistence (Per-Host + Global) ---------------- */
+  /* ---------------- Persistence (Per-Host + Global + Workspaces) ---------------- */
 
   function hostKey() {
     return location.hostname || 'local';
@@ -196,9 +205,10 @@
 
   function defaultState() {
     return {
-      dockPos: null,    // global fallback { x, y }
-      hosts: {},        // { [hostname]: { dockPos, loaded: {id:bool}, widgetlets: {id:{x,y}} } }
-      autoGlobal: {}    // { [id]: true }
+      dockPos: null,    // global fallback { x, y, edge? }
+      hosts: {},        // { [hostname]: { dockPos, loaded: {id:bool}, widgetlets: {id:{x,y,edge?}} } }
+      autoGlobal: {},   // { [id]: true }
+      workspaces: []    // custom saved workspaces
     };
   }
 
@@ -209,15 +219,15 @@
         return {
           dockPos: raw.dockPos && typeof raw.dockPos.x === 'number' ? raw.dockPos : null,
           hosts: raw.hosts && typeof raw.hosts === 'object' ? raw.hosts : {},
-          autoGlobal: raw.autoGlobal && typeof raw.autoGlobal === 'object' ? raw.autoGlobal : {}
+          autoGlobal: raw.autoGlobal && typeof raw.autoGlobal === 'object' ? raw.autoGlobal : {},
+          workspaces: Array.isArray(raw.workspaces) ? raw.workspaces : []
         };
       }
-      // Migrate from v1 state if present
       const v1 = JSON.parse(localStorage.getItem('frontier-os-state-v1') || 'null');
       if (v1 && typeof v1 === 'object') {
         const s = defaultState();
         if (typeof v1.pillX === 'number' && typeof v1.pillY === 'number') {
-          s.dockPos = { x: v1.pillX, y: v1.pillY };
+          s.dockPos = { x: v1.pillX, y: v1.pillY, edge: null };
         }
         if (v1.autoGlobal && typeof v1.autoGlobal === 'object') s.autoGlobal = v1.autoGlobal;
         if (v1.autoByHost && typeof v1.autoByHost === 'object') {
@@ -238,7 +248,7 @@
     }
     const hs = state.hosts[h];
     if (!hs.loaded || typeof hs.loaded !== 'object') hs.loaded = {};
-    if (!hs.widgetlets || typeof hs.widgetlets !== 'object') hs.widgetlets = {};
+    if (!hs.widgetlets || typeof hs.widgetlets === 'object' === false) hs.widgetlets = {};
     return hs;
   }
 
@@ -318,6 +328,32 @@
     return { here, global };
   }
 
+  /* ---------------- Shared Widget Lifecycle Contract ---------------- */
+
+  function registerWidget(id, hooks = {}) {
+    if (!id || typeof hooks !== 'object') return;
+    registry.set(id, hooks);
+    loaded.add(id);
+    emit('widget-registered', { id, liveDestroy: typeof hooks.destroy === 'function' });
+    render();
+  }
+
+  function sendTarget(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    lastTarget = { ...payload, timestamp: Date.now() };
+    emit('target', lastTarget);
+    for (const hooks of registry.values()) {
+      if (typeof hooks.onTarget === 'function') {
+        try { hooks.onTarget(lastTarget); } catch (_) {}
+      }
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('frontier:target', { detail: lastTarget }));
+    } catch (_) {}
+    setStatus(`Target: ${payload.label || payload.tag || 'element'}`);
+    render();
+  }
+
   /* ---------------- Lazy Loader & Cache ---------------- */
 
   function cacheKey(widget) {
@@ -387,7 +423,7 @@
       }
       executeScript(widget, code);
       loaded.add(id);
-      setStatus(`Active: ${widget.shortName} v${widget.version} (saved for ${hostKey()})`);
+      setStatus(`Active: ${widget.shortName} v${widget.version} (saved)`);
       emit('widget-loaded', { id, version: widget.version });
       return true;
     } catch (err) {
@@ -403,13 +439,59 @@
 
   function disableWidget(id) {
     const widget = MANIFEST.find(w => w.id === id);
-    if (!widget) return;
+    if (!widget) return false;
     setWidgetRemembered(widget, false);
-    if (loaded.has(id)) {
-      setStatus(`${widget.shortName} disabled for next refresh`);
-    } else {
-      setStatus(`${widget.shortName} unloaded`);
+
+    const hooks = registry.get(id);
+    if (hooks && typeof hooks.destroy === 'function') {
+      try { hooks.destroy(); } catch (_) {}
+      registry.delete(id);
+      loaded.delete(id);
+      setStatus(`Unloaded ${widget.shortName} live`);
+      emit('widget-unloaded', { id, live: true });
+      render();
+      return true;
     }
+
+    setStatus(loaded.has(id)
+      ? `${widget.shortName} off on next refresh`
+      : `${widget.shortName} disabled`);
+    render();
+    return false;
+  }
+
+  /* ---------------- Workspaces ---------------- */
+
+  function allWorkspaces() {
+    return [...DEFAULT_WORKSPACES, ...(state.workspaces || [])];
+  }
+
+  async function applyWorkspace(wsId) {
+    const ws = allWorkspaces().find(w => w.id === wsId);
+    if (!ws) return;
+    const { here, global } = getBuckets();
+    const available = new Set([...here, ...global].map(w => w.id));
+    const toLoad = ws.widgets.filter(id => available.has(id));
+    setStatus(`Applying ${ws.name} (${toLoad.length})…`);
+    for (const id of toLoad) {
+      await loadWidget(id, { remember: true });
+    }
+    emit('workspace-applied', { id: ws.id, loaded: toLoad });
+    setStatus(`Workspace "${ws.name}" active`);
+  }
+
+  function saveCurrentWorkspace() {
+    const ids = [...new Set([...loaded, ...Object.keys(getHostState().loaded).filter(k => getHostState().loaded[k])])];
+    if (!ids.length) {
+      setStatus('Load at least one widget to save a workspace');
+      return;
+    }
+    const label = hostKey().split('.')[0] || 'Custom';
+    const name = `${label} ${state.workspaces.length + 1}`;
+    const ws = { id: 'custom-' + Date.now(), name, widgets: ids };
+    state.workspaces.push(ws);
+    saveState();
+    setStatus(`Saved workspace "${name}" (${ids.length})`);
     render();
   }
 
@@ -417,11 +499,12 @@
 
   function popOutWidget(id, x = null, y = null) {
     const hs = getHostState();
-    const fallbackX = Math.max(16, Math.min(innerWidth - 150, 24 + Object.keys(hs.widgetlets).length * 18));
-    const fallbackY = Math.max(16, Math.min(innerHeight - 50, 80 + Object.keys(hs.widgetlets).length * 44));
+    const fallbackX = Math.max(8, Math.min(innerWidth - 150, 18 + Object.keys(hs.widgetlets).length * 16));
+    const fallbackY = Math.max(16, Math.min(innerHeight - 50, 80 + Object.keys(hs.widgetlets).length * 42));
     hs.widgetlets[id] = {
       x: typeof x === 'number' ? Math.round(x) : fallbackX,
-      y: typeof y === 'number' ? Math.round(y) : fallbackY
+      y: typeof y === 'number' ? Math.round(y) : fallbackY,
+      edge: null
     };
     saveState();
     renderWidgetlets();
@@ -455,7 +538,7 @@
     }
   }
 
-  /* ---------------- UI & Dragging ---------------- */
+  /* ---------------- UI, Dragging & Edge Snapping ---------------- */
 
   function setStatus(msg) {
     if (statusEl) statusEl.textContent = msg;
@@ -463,6 +546,12 @@
 
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
+  }
+
+  function computeEdgeSnap(x, width) {
+    if (x <= EDGE_SNAP_PX) return { x: 0, edge: 'left' };
+    if (x + width >= innerWidth - EDGE_SNAP_PX) return { x: Math.max(0, innerWidth - width), edge: 'right' };
+    return { x, edge: null };
   }
 
   function positionDock() {
@@ -474,20 +563,27 @@
       dock.style.bottom = 'calc(env(safe-area-inset-bottom) + 16px)';
       dock.style.left = 'auto';
       dock.style.top = 'auto';
+      if (pill) pill.dataset.edge = open ? '' : 'right';
       return;
     }
     const r = dock.getBoundingClientRect();
     const w = r.width || 88;
     const h = r.height || 36;
-    const px = clamp(pos.x, 8, Math.max(8, innerWidth - w - 8));
-    const py = clamp(pos.y, 8, Math.max(8, innerHeight - h - 8));
+    let px = clamp(pos.x, 0, Math.max(0, innerWidth - w));
+    const py = clamp(pos.y, 4, Math.max(4, innerHeight - h - 4));
+    let edge = pos.edge || null;
+    if (!open && edge === 'left') px = 0;
+    else if (!open && edge === 'right') px = Math.max(0, innerWidth - w);
+    else if (open) px = clamp(px, 6, Math.max(6, innerWidth - w - 6));
+
     dock.style.left = px + 'px';
     dock.style.top = py + 'px';
     dock.style.right = 'auto';
     dock.style.bottom = 'auto';
+    if (pill) pill.dataset.edge = open ? '' : (edge || '');
   }
 
-  function makeDraggable(handle, { getTarget, onDragEnd, onTap, ignoreSelector }) {
+  function makeDraggable(handle, { getTarget, onDragEnd, onTap, ignoreSelector, snapEdges = true }) {
     let dragging = false;
     let moved = false;
     let sx = 0, sy = 0, ox = 0, oy = 0;
@@ -520,7 +616,7 @@
       const target = getTarget();
       if (!target) return;
       const r = target.getBoundingClientRect();
-      const nx = clamp(ox + dx, 4, Math.max(4, innerWidth - (r.width || 60) - 4));
+      const nx = clamp(ox + dx, 0, Math.max(0, innerWidth - (r.width || 60)));
       const ny = clamp(oy + dy, 4, Math.max(4, innerHeight - (r.height || 36) - 4));
       target.style.left = nx + 'px';
       target.style.top = ny + 'px';
@@ -534,7 +630,15 @@
       const target = getTarget();
       if (moved && target) {
         const r = target.getBoundingClientRect();
-        onDragEnd?.(r.left, r.top);
+        let nx = r.left;
+        let edge = null;
+        if (snapEdges) {
+          const snapped = computeEdgeSnap(nx, r.width || 60);
+          nx = snapped.x;
+          edge = snapped.edge;
+          target.style.left = nx + 'px';
+        }
+        onDragEnd?.(nx, r.top, edge);
       } else if (!moved) {
         onTap?.();
       }
@@ -559,7 +663,9 @@
         backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
         color:#f8fafc;border:1px solid rgba(255,255,255,.18);
         box-shadow:0 4px 16px rgba(0,0,0,.42);font:700 11px/1 -apple-system,sans-serif;
-        cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+        cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;transition:border-radius .12s ease}
+      .chip[data-edge="left"]{border-top-left-radius:4px;border-bottom-left-radius:4px;border-left:none}
+      .chip[data-edge="right"]{border-top-right-radius:4px;border-bottom-right-radius:4px;border-right:none}
       .chip.loaded{border-color:rgba(16,185,129,.65);background:rgba(6,78,59,.92)}
       .chip:active{cursor:grabbing;transform:scale(.97)}
       .chip .cdot{width:6px;height:6px;border-radius:50%;background:#38bdf8}
@@ -574,10 +680,13 @@
         color:#f8fafc;border:1px solid rgba(255,255,255,.16);
         box-shadow:0 4px 16px rgba(0,0,0,.38);font:700 12px/1 -apple-system,BlinkMacSystemFont,sans-serif;
         cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+      #pill[data-edge="left"]{border-top-left-radius:4px;border-bottom-left-radius:4px;border-left:none}
+      #pill[data-edge="right"]{border-top-right-radius:4px;border-bottom-right-radius:4px;border-right:none}
       #pill:active{cursor:grabbing;transform:scale(.97)}
       #pill .dot{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981}
       #pill .count{padding:2px 6px;border-radius:999px;background:#0ea5e9;color:#fff;font:800 10px/1.2 -apple-system,sans-serif}
-      #panel{display:none;width:min(88vw,328px);max-height:min(68vh,480px);overflow:hidden;
+
+      #panel{display:none;width:min(89vw,336px);max-height:min(70vh,520px);overflow:hidden;
         flex-direction:column;border-radius:14px;background:rgba(15,23,42,.95);
         backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
         color:#f1f5f9;border:1px solid rgba(255,255,255,.14);
@@ -588,6 +697,21 @@
         cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
       #head:active{cursor:grabbing}
       #head small{font-weight:500;color:#94a3b8}
+
+      #workspaces{display:flex;align-items:center;gap:5px;padding:7px 10px;overflow-x:auto;
+        border-bottom:1px solid rgba(255,255,255,.08)}
+      .ws-btn{appearance:none;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);
+        color:#e2e8f0;border-radius:999px;padding:4px 9px;font:700 10px/1 -apple-system,sans-serif;
+        cursor:pointer;white-space:nowrap}
+      .ws-btn:hover{background:rgba(56,189,248,.22);border-color:rgba(56,189,248,.5)}
+      .ws-btn.add{color:#93c5fd;border-style:dashed}
+
+      #target-bar{display:none;align-items:center;gap:6px;padding:6px 10px;
+        background:rgba(16,185,129,.12);border-bottom:1px solid rgba(16,185,129,.25);
+        font:500 10px/1.3 -apple-system,sans-serif;color:#d1fae5}
+      #target-bar.show{display:flex}
+      #target-bar .tlabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
       #list{overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
       .section{font:700 10px/1 -apple-system,sans-serif;text-transform:uppercase;letter-spacing:.08em;
         color:#94a3b8;padding:6px 4px 2px}
@@ -634,36 +758,45 @@
     const closeBtn = document.createElement('button');
     closeBtn.id = 'close';
     closeBtn.textContent = '×';
-    closeBtn.addEventListener('click', () => { open = false; render(); });
+    closeBtn.addEventListener('click', () => { open = false; render(); positionDock(); });
     headEl.append(titleWrap, closeBtn);
+
+    workspacesEl = document.createElement('div');
+    workspacesEl.id = 'workspaces';
+
+    targetBarEl = document.createElement('div');
+    targetBarEl.id = 'target-bar';
 
     listEl = document.createElement('div');
     listEl.id = 'list';
 
     statusEl = document.createElement('div');
     statusEl.id = 'foot';
-    statusEl.textContent = 'Drag header to move · drag ⠿ out to float widgetlet';
+    statusEl.textContent = 'Drag header or pill · snap to bezel · ? in Keyboard Mouse sends target';
 
-    panel.append(headEl, listEl, statusEl);
+    panel.append(headEl, workspacesEl, targetBarEl, listEl, statusEl);
 
     pill = document.createElement('div');
     pill.id = 'pill';
 
-    const saveDockPos = (nx, ny) => {
+    const saveDockPos = (nx, ny, edge) => {
       const hs = getHostState();
-      hs.dockPos = { x: Math.round(nx), y: Math.round(ny) };
-      state.dockPos = { x: Math.round(nx), y: Math.round(ny) };
+      const p = { x: Math.round(nx), y: Math.round(ny), edge: edge || null };
+      hs.dockPos = p;
+      state.dockPos = p;
       saveState();
+      if (pill) pill.dataset.edge = open ? '' : (p.edge || '');
     };
 
-    // BOTH the collapsed pill AND the expanded panel header drag the entire dock!
     makeDraggable(pill, {
       getTarget: () => dock,
+      snapEdges: true,
       onDragEnd: saveDockPos,
       onTap: () => { open = !open; render(); positionDock(); }
     });
     makeDraggable(headEl, {
       getTarget: () => dock,
+      snapEdges: false,
       ignoreSelector: '#close',
       onDragEnd: saveDockPos
     });
@@ -712,10 +845,12 @@
 
         makeDraggable(chip, {
           getTarget: () => chip,
+          snapEdges: true,
           ignoreSelector: '.x',
-          onDragEnd: (nx, ny) => {
+          onDragEnd: (nx, ny, edge) => {
             const cur = getHostState();
-            cur.widgetlets[id] = { x: Math.round(nx), y: Math.round(ny) };
+            cur.widgetlets[id] = { x: Math.round(nx), y: Math.round(ny), edge: edge || null };
+            chip.dataset.edge = edge || '';
             saveState();
           },
           onTap: () => {
@@ -726,7 +861,9 @@
         widgetChips.set(id, chip);
       }
       chip.className = 'chip' + (loaded.has(id) ? ' loaded' : '');
-      chip.style.left = clamp(pos.x, 4, Math.max(4, innerWidth - 96)) + 'px';
+      chip.dataset.edge = pos.edge || '';
+      const px = pos.edge === 'left' ? 0 : (pos.edge === 'right' ? Math.max(0, innerWidth - 110) : clamp(pos.x, 0, Math.max(0, innerWidth - 96)));
+      chip.style.left = px + 'px';
       chip.style.top = clamp(pos.y, 4, Math.max(4, innerHeight - 36)) + 'px';
     }
   }
@@ -748,7 +885,7 @@
       if (Math.hypot(e.clientX - sx, e.clientY - sy) > 14) {
         pulling = false;
         popOutWidget(w.id, e.clientX - 48, e.clientY - 16);
-        setStatus(`Popped out ${w.shortName} (drag anywhere on page)`);
+        setStatus(`Popped out ${w.shortName} (drag to edge to snap)`);
       }
     });
 
@@ -761,6 +898,7 @@
     const hs = getHostState();
     const isLoaded = loaded.has(w.id);
     const isLoading = loading.has(w.id);
+    const hasLiveDestroy = typeof registry.get(w.id)?.destroy === 'function';
     const remembered = isWidgetRememberedOn(w);
     const isPopped = Boolean(hs.widgetlets[w.id]);
     const err = errors.get(w.id);
@@ -771,7 +909,7 @@
     const grip = document.createElement('span');
     grip.className = 'grip';
     grip.textContent = '⠿';
-    grip.title = 'Drag out onto the page as a floating widgetlet';
+    grip.title = 'Drag out onto page as a floating widgetlet';
     bindRowDragOut(grip, w);
 
     const meta = document.createElement('div');
@@ -783,7 +921,7 @@
     sub.className = 'sub' + (err ? ' err' : '');
     if (err) sub.textContent = `Error: ${err}`;
     else if (isLoaded && !remembered) sub.textContent = `v${w.version} · off next refresh`;
-    else if (isLoaded) sub.textContent = `v${w.version} · active (saved)`;
+    else if (isLoaded) sub.textContent = `v${w.version} · active${hasLiveDestroy ? ' (live)' : ''}`;
     else if (remembered) sub.textContent = `v${w.version} · saved for this site`;
     else sub.textContent = `v${w.version}`;
     meta.append(nm, sub);
@@ -802,7 +940,7 @@
     toggleBtn.className = 'btn ' + (remembered || isLoaded ? 'on' : 'primary');
     toggleBtn.textContent = isLoading ? '…' : (isLoaded ? (remembered ? 'On' : 'Load') : 'Load');
     toggleBtn.title = isLoaded && remembered
-      ? 'Disable for this site on next refresh'
+      ? (hasLiveDestroy ? 'Unload live' : 'Disable for this site on next refresh')
       : 'Load and remember for this site';
     toggleBtn.disabled = isLoading;
     toggleBtn.addEventListener('click', (e) => {
@@ -829,7 +967,7 @@
 
   function render() {
     if (!host?.isConnected) ensureUI();
-    if (!pill || !panel || !listEl) return;
+    if (!pill || !panel || !listEl || !workspacesEl || !targetBarEl) return;
 
     const { here, global } = getBuckets();
 
@@ -846,6 +984,46 @@
 
     panel.className = open ? 'open' : '';
     if (!open) return;
+
+    // Workspaces strip
+    workspacesEl.textContent = '';
+    for (const ws of allWorkspaces()) {
+      const b = document.createElement('button');
+      b.className = 'ws-btn';
+      b.textContent = ws.name;
+      b.title = `Load workspace: ${ws.widgets.join(', ')}`;
+      b.addEventListener('click', () => applyWorkspace(ws.id));
+      workspacesEl.appendChild(b);
+    }
+    const saveWsBtn = document.createElement('button');
+    saveWsBtn.className = 'ws-btn add';
+    saveWsBtn.textContent = '+ Save';
+    saveWsBtn.title = 'Save currently active widgets as a preset';
+    saveWsBtn.addEventListener('click', saveCurrentWorkspace);
+    workspacesEl.appendChild(saveWsBtn);
+
+    // Live target handoff bar (populated by Keyboard Mouse '?' or any widget)
+    targetBarEl.textContent = '';
+    if (lastTarget) {
+      targetBarEl.className = 'show';
+      const tl = document.createElement('span');
+      tl.className = 'tlabel';
+      tl.textContent = `⌖ ${lastTarget.label || lastTarget.tag || 'target'}`;
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(lastTarget.text || lastTarget.label || '');
+          setStatus('Copied target text');
+        } catch (_) {
+          setStatus('Clipboard blocked');
+        }
+      });
+      targetBarEl.append(tl, copyBtn);
+    } else {
+      targetBarEl.className = '';
+    }
 
     listEl.textContent = '';
     if (here.length > 0) {
@@ -892,8 +1070,14 @@
     version: VERSION,
     manifest: MANIFEST,
     getBuckets,
+    register: registerWidget,
+    sendTarget,
+    onTarget: (cb) => on('target', cb),
+    getLastTarget: () => lastTarget,
     load: loadWidget,
     disable: disableWidget,
+    applyWorkspace,
+    saveWorkspace: saveCurrentWorkspace,
     popOut: popOutWidget,
     dock: dockWidget,
     toggle: () => { open = !open; render(); positionDock(); },
@@ -907,9 +1091,12 @@
       here: getBuckets().here.map(w => w.id),
       global: getBuckets().global.map(w => w.id),
       loaded: [...loaded],
+      registered: [...registry.keys()],
+      workspaces: allWorkspaces().map(w => w.id),
       widgetlets: { ...getHostState().widgetlets },
       remembered: { ...getHostState().loaded },
       dockPos: getHostState().dockPos || state.dockPos,
+      lastTarget,
       errors: Object.fromEntries(errors)
     })
   });

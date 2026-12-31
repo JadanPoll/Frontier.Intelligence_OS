@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.1
-// @description  Caps Lock spatial pointer with tuned free-glide, Shift precision clutch, butter-smooth RAF scroll, live target highlight, drag, iframe relay, and 1-9 bindings.
+// @version      0.4.0
+// @description  Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS target handoff (? / Shift+Enter).
 // @match        *://*/*
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
@@ -13,7 +13,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.3.1';
+  const VERSION = '0.4.0';
   const IS_TOP = (() => {
     try { return window.top === window.self; } catch (_) { return false; }
   })();
@@ -1079,6 +1079,13 @@
       return;
     }
 
+    // Send current target under pointer to Frontier OS bus: ? or Shift + Enter
+    if (e.key === '?' || (e.key === 'Enter' && e.shiftKey)) {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) sendTargetToOS();
+      return;
+    }
+
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) {
@@ -1131,6 +1138,71 @@
     }
   }
 
+  /* ---------------- Frontier OS Target Handoff & Lifecycle ---------------- */
+
+  function sendTargetToOS() {
+    const el = hitTest();
+    const target = el?.closest?.(ACTION_SELECTOR) || el;
+    if (!target || target === document.documentElement || target === document.body) {
+      showToast('No target under pointer', 1200);
+      return null;
+    }
+    const r = target.getBoundingClientRect();
+    const packet = {
+      source: 'Keyboard_Mouse',
+      url: location.href,
+      kind: targetKind,
+      label: targetLabel || label(target),
+      tag: (target.tagName || '').toLowerCase(),
+      text: (target.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 280),
+      selector: buildSelector(target),
+      rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }
+    };
+    if (window.__frontierOS?.sendTarget) {
+      window.__frontierOS.sendTarget(packet);
+      showToast('Sent → OS: ' + packet.label, 1400);
+    } else {
+      try { window.dispatchEvent(new CustomEvent('frontier:target', { detail: packet })); } catch (_) {}
+      showToast('Dispatched: ' + packet.label, 1400);
+    }
+    return packet;
+  }
+
+  function onResize() {
+    x = Math.min(x, innerWidth);
+    y = Math.min(y, innerHeight);
+    paint();
+  }
+
+  function onScroll() {
+    if (active && IS_TOP) {
+      updateHover(false);
+      paint();
+    }
+  }
+
+  function destroy() {
+    stopMotion();
+    if (grabbing) endGrab();
+    if (rafId) {
+      try { cancelAnimationFrame(rafId); } catch (_) {}
+      rafId = 0;
+    }
+    clearTimeout(toastTimer);
+    window.removeEventListener('message', onMessage);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('scroll', onScroll, true);
+    if (IS_TOP) {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', stopMotion, true);
+      document.removeEventListener('visibilitychange', stopMotion, true);
+    }
+    host?.remove?.();
+    host = null;
+    try { delete window.__frontierKeyboardMouse; } catch (_) {}
+  }
+
   /* ---------------- Attach ---------------- */
 
   function attach() {
@@ -1142,17 +1214,14 @@
       window.addEventListener('blur', stopMotion, true);
       document.addEventListener('visibilitychange', stopMotion, true);
     }
-    window.addEventListener('resize', () => {
-      x = Math.min(x, innerWidth);
-      y = Math.min(y, innerHeight);
-      paint();
-    }, { passive: true });
-    window.addEventListener('scroll', () => {
-      if (active && IS_TOP) {
-        updateHover(false);
-        paint();
-      }
-    }, { passive: true, capture: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    if (IS_TOP && window.__frontierOS?.register) {
+      window.__frontierOS.register('Keyboard_Mouse', {
+        destroy,
+        onTarget: (pkt) => showToast('OS target: ' + (pkt?.label || ''), 1200)
+      });
+    }
   }
 
   const api = Object.freeze({
@@ -1178,9 +1247,11 @@
     bind: bindSlot,
     unbind: unbindSlot,
     trigger: triggerSlot,
+    sendTarget: sendTargetToOS,
+    destroy,
     togglePeek: () => { peekBindings = !peekBindings; paint(); }
   });
-  Object.defineProperty(window, '__frontierKeyboardMouse', { value: api });
+  Object.defineProperty(window, '__frontierKeyboardMouse', { value: api, configurable: true });
   if (document.documentElement) attach();
   else document.addEventListener('DOMContentLoaded', attach, { once: true });
 })();
