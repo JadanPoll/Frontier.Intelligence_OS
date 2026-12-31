@@ -1,0 +1,45 @@
+name: Build Frontier OS unified dock
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Userscript.*.user.js'
+      - '!Userscript.Frontier_OS.user.js'
+      - 'Frontier-OS/**'
+      - '.github/workflows/frontier-os-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frontier-os-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rebuild and verify Frontier OS dock
+        run: |
+          node Frontier-OS/Build.cjs
+          node Frontier-OS/Build.cjs --check
+          node --check Userscript.Frontier_OS.user.js
+      - name: Commit generated dock only if changed
+        run: |
+          git add -- Userscript.Frontier_OS.user.js
+          if git diff --cached --quiet; then
+            echo 'Frontier OS dock already synchronized.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'build: regenerate Frontier OS unified dock manifest'
+          git push origin HEAD:main
