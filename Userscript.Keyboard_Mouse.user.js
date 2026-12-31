@@ -19,7 +19,7 @@
   const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   const pressed = new Set();
   let active = false;
-  let x = 0, y = 0, vx = 0, vy = 0, lastFrame = 0;
+  let x = 0, y = 0, vx = 0, vy = 0, lastFrame = 0, moveSeconds = 0;
   let capsFallback = false;
   let host, dot, badge;
   let lastTarget = 'no click yet';
@@ -65,7 +65,7 @@
     if (active) {
       dot.style.left = x + 'px';
       dot.style.top = y + 'px';
-      badge.innerHTML = 'KEY MOUSE ON · arrows move · Return/Space click · Caps Lock off' +
+      badge.innerHTML = 'KEY MOUSE ON · arrows move · Return/Space click · Caps Lock toggles' +
         '<span id="detail"></span>';
       badge.querySelector('#detail').textContent = 'Under pointer: ' + lastTarget;
     }
@@ -134,6 +134,7 @@
       y = Math.max(12, Math.min(innerHeight - 12, innerHeight / 2));
     }
     paint();
+    if (on) { lastFrame = 0; requestAnimationFrame(frame); }
   }
 
   function direction() {
@@ -151,7 +152,8 @@
     lastFrame = now;
     const [dx, dy] = direction();
     if (dx || dy) {
-      const speed = Math.min(MAX_SPEED, START_SPEED + RATE * Math.min(1.2, now / 1000));
+      moveSeconds += dt;
+      const speed = Math.min(MAX_SPEED, START_SPEED + RATE * moveSeconds);
       // Ease from the current velocity while keeping diagonal speed normalized.
       vx += (dx * speed - vx) * Math.min(1, dt * 12);
       vy += (dy * speed - vy) * Math.min(1, dt * 12);
@@ -160,6 +162,7 @@
       paint();
     } else {
       vx = vy = 0;
+      moveSeconds = 0;
     }
     requestAnimationFrame(frame);
   }
@@ -209,11 +212,6 @@
       e.stopPropagation();
       if (!e.repeat) click();
       return;
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      setActive(false);
     }
   }
 
