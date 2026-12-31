@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.3.0
-// @description  Caps Lock spatial pointer with tuned free-glide, live target highlight, hover/scroll/drag, cross-iframe relay, and persistent 1-9 element bindings.
+// @version      0.3.1
+// @description  Caps Lock spatial pointer with tuned free-glide, Shift precision clutch, butter-smooth RAF scroll, live target highlight, drag, iframe relay, and 1-9 bindings.
 // @match        *://*/*
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
@@ -13,7 +13,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   const IS_TOP = (() => {
     try { return window.top === window.self; } catch (_) { return false; }
   })();
@@ -23,9 +23,11 @@
   const RATE = 2200;           // CSS px/s² (crisp free-glide acceleration)
   const START_SPEED = 190;     // CSS px/s (immediate response off the line)
   const MAX_SPEED = 1150;      // CSS px/s
-  const PRECISION_SPEED = 95;  // CSS px/s (Shift + Arrow hold)
+  const PRECISION_SPEED = 95;  // CSS px/s (Shift clutch / micro-glide)
+  const SCROLL_START = 360;    // CSS px/s (smooth RAF scroll launch)
+  const SCROLL_RATE = 1800;    // CSS px/s²
+  const SCROLL_MAX = 1100;     // CSS px/s
   const HOVER_THROTTLE = 24;   // ms
-  const SCROLL_STEP = 140;     // px per Alt+Arrow tap
 
   const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   const ACTION_SELECTOR = [
@@ -37,11 +39,12 @@
 
   // Pointer state
   const pressed = new Set();
+  const scrollPressed = new Set();
   let shiftHeld = false;
 
   let active = false;
   let hasPositioned = false;
-  let x = 0, y = 0, vx = 0, vy = 0, lastFrame = 0, moveSeconds = 0;
+  let x = 0, y = 0, vx = 0, vy = 0, lastFrame = 0, moveSeconds = 0, scrollSeconds = 0;
   let rafId = 0;
   let capsFallback = false;
 
@@ -441,17 +444,13 @@
     const el = hitTest();
     const container = findScrollable(el, dx, dy);
     if (container) {
-      container.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+      container.scrollBy({ left: dx, top: dy, behavior: 'instant' });
     } else {
-      window.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+      window.scrollBy({ left: dx, top: dy, behavior: 'instant' });
     }
-    setTimeout(() => {
-      updateHover(false);
-      paint();
-    }, 120);
   }
 
-  /* ---------------- Directional Spatial Snap ("Aim Assist") ---------------- */
+  /* ---------------- Visibility ---------------- */
 
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
@@ -470,9 +469,9 @@
     rafId = requestAnimationFrame(frame);
   }
 
-  function direction() {
-    let dx = (pressed.has('ArrowRight') ? 1 : 0) - (pressed.has('ArrowLeft') ? 1 : 0);
-    let dy = (pressed.has('ArrowDown') ? 1 : 0) - (pressed.has('ArrowUp') ? 1 : 0);
+  function vectorFromKeys(keySet) {
+    let dx = (keySet.has('ArrowRight') ? 1 : 0) - (keySet.has('ArrowLeft') ? 1 : 0);
+    let dy = (keySet.has('ArrowDown') ? 1 : 0) - (keySet.has('ArrowUp') ? 1 : 0);
     const mag = Math.hypot(dx, dy);
     if (mag) { dx /= mag; dy /= mag; }
     return [dx, dy];
@@ -485,9 +484,12 @@
     const dt = Math.max(0.001, Math.min(0.04, (now - lastFrame) / 1000));
     lastFrame = now;
 
-    const [dx, dy] = direction();
+    let keepGoing = false;
+    const [dx, dy] = vectorFromKeys(pressed);
     if (dx || dy) {
-      moveSeconds += dt;
+      // Shift clutch: slow to PRECISION_SPEED while freezing accumulated moveSeconds
+      // so releasing Shift resumes glide right at your built-up acceleration.
+      if (!shiftHeld) moveSeconds += dt;
       const speed = shiftHeld
         ? PRECISION_SPEED
         : Math.min(MAX_SPEED, START_SPEED + RATE * moveSeconds);
@@ -514,11 +516,27 @@
       y = Math.max(0, Math.min(innerHeight, ny));
       updateHover(false);
       if (IS_TOP) checkIframeTransfer(dx, dy);
-      paint();
-      scheduleFrame();
+      keepGoing = true;
     } else {
       vx = vy = 0;
       moveSeconds = 0;
+    }
+
+    const [sdx, sdy] = vectorFromKeys(scrollPressed);
+    if (sdx || sdy) {
+      scrollSeconds += dt;
+      const sSpeed = Math.min(SCROLL_MAX, SCROLL_START + SCROLL_RATE * scrollSeconds);
+      scrollAtPointer(sdx * sSpeed * dt, sdy * sSpeed * dt);
+      updateHover(false);
+      keepGoing = true;
+    } else {
+      scrollSeconds = 0;
+    }
+
+    if (keepGoing) {
+      paint();
+      scheduleFrame();
+    } else {
       lastFrame = 0;
     }
   }
@@ -609,8 +627,10 @@
       inChildFrame = false;
       active = false;
       pressed.clear();
+      scrollPressed.clear();
       vx = vy = 0;
       moveSeconds = 0;
+      scrollSeconds = 0;
       lastFrame = 0;
       shiftHeld = false;
       paint();
@@ -618,8 +638,13 @@
       clickAtPointer();
     } else if (d.type === 'grab') {
       toggleGrab();
-    } else if (d.type === 'scroll') {
-      scrollAtPointer(d.dx || 0, d.dy || 0);
+    } else if (d.type === 'scrollGlide') {
+      scrollPressed.clear();
+      if (Array.isArray(d.keys)) {
+        for (const k of d.keys) scrollPressed.add(k);
+      }
+      if (scrollPressed.size > 0) scheduleFrame();
+      else scrollSeconds = 0;
     } else if (d.type === 'glide') {
       pressed.clear();
       shiftHeld = Boolean(d.shift);
@@ -631,7 +656,7 @@
       } else {
         vx = vy = 0;
         moveSeconds = 0;
-        lastFrame = 0;
+        if (scrollPressed.size === 0) lastFrame = 0;
       }
     } else if (d.type === 'nudge') {
       const nx = x + (d.dx || 0);
@@ -860,8 +885,10 @@
     if (active === on) return;
     active = on;
     pressed.clear();
+    scrollPressed.clear();
     vx = vy = 0;
     moveSeconds = 0;
+    scrollSeconds = 0;
     lastFrame = 0;
     shiftHeld = false;
     pendingIframe = null;
@@ -930,18 +957,33 @@
 
   function stopMotion() {
     pressed.clear();
+    scrollPressed.clear();
     vx = vy = 0;
     moveSeconds = 0;
+    scrollSeconds = 0;
     lastFrame = 0;
     shiftHeld = false;
     pendingIframe = null;
-    if (activeChildFrame) postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
+    if (activeChildFrame) {
+      postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
+      postToChild(activeChildFrame, { type: 'scrollGlide', keys: [] });
+    }
   }
 
   function onKeyDown(e) {
     if (!IS_TOP) return; // top frame owns keyboard input and relays to active iframe
     if (capsState(e)) return;
     if (!active) return;
+
+    // Standalone Shift acts as an instant precision clutch while gliding
+    // (slows to PRECISION_SPEED while preserving built-up moveSeconds acceleration).
+    if (e.key === 'Shift') {
+      shiftHeld = true;
+      if (activeChildFrame && pressed.size > 0) {
+        postToChild(activeChildFrame, { type: 'glide', keys: [...pressed], shift: true });
+      }
+      return;
+    }
 
     const typing = isTypingElement(document.activeElement);
     if (e.key === 'Escape') {
@@ -997,20 +1039,27 @@
       return;
     }
 
-    // Arrow keys: Alt=scroll, Shift=precision nudge/slow glide, plain=tuned free-glide
+    // Arrow keys: Alt=RAF smooth scroll, Shift=clutch/precision nudge, plain=tuned free-glide
     if (ARROW_KEYS.has(e.key)) {
       e.preventDefault(); e.stopPropagation();
       const [dx, dy] = arrowVector(e.key);
 
-      // Option/Alt + Arrow: container-aware scroll under pointer
+      // Option/Alt + Arrow: smooth RAF container-aware scroll under pointer
       if (e.altKey && !e.shiftKey) {
-        if (activeChildFrame) postToChild(activeChildFrame, { type: 'scroll', dx: dx * SCROLL_STEP, dy: dy * SCROLL_STEP });
-        else scrollAtPointer(dx * SCROLL_STEP, dy * SCROLL_STEP);
+        pressed.delete(e.key);
+        scrollPressed.add(e.key);
+        if (activeChildFrame) {
+          postToChild(activeChildFrame, { type: 'scrollGlide', keys: [...scrollPressed] });
+        } else {
+          scheduleFrame();
+        }
         return;
       }
 
+      scrollPressed.delete(e.key);
       shiftHeld = Boolean(e.shiftKey);
-      if (e.shiftKey && !e.repeat) {
+      // 1px precision micro-nudge only on a stationary Shift+Arrow tap
+      if (e.shiftKey && !e.repeat && pressed.size === 0) {
         if (activeChildFrame) {
           postToChild(activeChildFrame, { type: 'nudge', dx, dy });
         } else {
@@ -1045,19 +1094,39 @@
     if (capsState(e)) return;
     if (!active) return;
 
+    if (e.key === 'Shift') {
+      shiftHeld = false;
+      if (activeChildFrame && pressed.size > 0) {
+        postToChild(activeChildFrame, { type: 'glide', keys: [...pressed], shift: false });
+      }
+      return;
+    }
+
+    if (e.key === 'Alt') {
+      if (scrollPressed.size > 0) {
+        scrollPressed.clear();
+        scrollSeconds = 0;
+        if (activeChildFrame) postToChild(activeChildFrame, { type: 'scrollGlide', keys: [] });
+      }
+      return;
+    }
+
     shiftHeld = Boolean(e.shiftKey);
     if (ARROW_KEYS.has(e.key)) {
       e.preventDefault(); e.stopPropagation();
       pressed.delete(e.key);
+      const stoppedScroll = scrollPressed.delete(e.key);
 
+      if (scrollPressed.size === 0) scrollSeconds = 0;
       if (pressed.size === 0) {
         vx = vy = 0;
         moveSeconds = 0;
-        lastFrame = 0;
+        if (scrollPressed.size === 0) lastFrame = 0;
       }
 
       if (activeChildFrame) {
         postToChild(activeChildFrame, { type: 'glide', keys: [...pressed], shift: shiftHeld });
+        if (stoppedScroll) postToChild(activeChildFrame, { type: 'scrollGlide', keys: [...scrollPressed] });
       }
     }
   }
