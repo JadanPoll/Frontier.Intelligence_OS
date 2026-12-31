@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.1
-// @description  Caps Lock spatial pointer with directional Aim Assist, live target highlight, hover/scroll/drag, cross-iframe relay, and persistent 1-9 element bindings.
+// @version      0.3.0
+// @description  Caps Lock spatial pointer with tuned free-glide, live target highlight, hover/scroll/drag, cross-iframe relay, and persistent 1-9 element bindings.
 // @match        *://*/*
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
@@ -13,18 +13,17 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
   const IS_TOP = (() => {
     try { return window.top === window.self; } catch (_) { return false; }
   })();
   const MSG_TAG = '__frontierKM';
   const STORAGE_KEY = 'frontier-km-bindings-v1';
 
-  const RATE = 1450;           // CSS px/s² (free-glide)
-  const START_SPEED = 110;     // CSS px/s (snappier glide launch)
-  const MAX_SPEED = 960;       // CSS px/s
+  const RATE = 2200;           // CSS px/s² (crisp free-glide acceleration)
+  const START_SPEED = 190;     // CSS px/s (immediate response off the line)
+  const MAX_SPEED = 1150;      // CSS px/s
   const PRECISION_SPEED = 95;  // CSS px/s (Shift + Arrow hold)
-  const HOLD_THRESHOLD = 210;  // ms: after initial instant snap, holding glides
   const HOVER_THROTTLE = 24;   // ms
   const SCROLL_STEP = 140;     // px per Alt+Arrow tap
 
@@ -35,19 +34,15 @@
     '[role="option"]', '[role="checkbox"]', '[role="switch"]', '[role="radio"]',
     '[contenteditable="true"]'
   ].join(', ');
-  const SNAP_SELECTOR = ACTION_SELECTOR + ', [tabindex]:not([tabindex="-1"]), video, canvas';
 
   // Pointer state
   const pressed = new Set();
-  const arrowDownAt = new Map();
-  const arrowHeld = new Set();
-  let holdTimer = 0;
+  let shiftHeld = false;
 
   let active = false;
   let hasPositioned = false;
   let x = 0, y = 0, vx = 0, vy = 0, lastFrame = 0, moveSeconds = 0;
   let rafId = 0;
-  let anim = null; // { sx, sy, tx, ty, start, dur }
   let capsFallback = false;
 
   // Interaction state
@@ -196,7 +191,7 @@
       const liveInfo = activeChildFrame && childStatus ? childStatus.label : targetLabel;
       const hint = grabbing
         ? 'arrows drag · G/Return drops'
-        : 'tap arrows snap · hold glide · Shift+1-9 bind · Shift+S peek';
+        : 'arrows glide · Shift nudge · Shift+1-9 bind · Shift+S peek';
       badge.textContent = '';
       const head = document.createTextNode(`${mode} · ${hint} · v${VERSION}`);
       badge.appendChild(head);
@@ -468,53 +463,6 @@
     return true;
   }
 
-  function snapInDirection(dirX, dirY) {
-    const current = hitTest();
-    const currentAction = current?.closest?.(SNAP_SELECTOR);
-    const nodes = document.querySelectorAll(SNAP_SELECTOR);
-    let best = null;
-    let bestScore = Infinity;
-
-    for (const el of nodes) {
-      if (el === current || el === currentAction) continue;
-      if (currentAction && el.contains(currentAction)) continue;
-      if (!isVisible(el)) continue;
-      const r = el.getBoundingClientRect();
-      const cx = Math.max(4, Math.min(innerWidth - 4, r.left + r.width / 2));
-      const cy = Math.max(4, Math.min(innerHeight - 4, r.top + r.height / 2));
-      const dx = cx - x;
-      const dy = cy - y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 6) continue;
-
-      const primary = dx * dirX + dy * dirY;
-      if (primary <= 4) continue; // must be in front of cursor in chosen direction
-
-      const perp = Math.abs(dx * dirY - dy * dirX);
-      // Cone filter: prefer targets roughly in front, allow wide cone if nothing else exists
-      const conePenalty = perp > primary * 1.45 ? perp * 1.6 : 0;
-      const score = primary + perp * 2.2 + conePenalty;
-
-      if (score < bestScore) {
-        bestScore = score;
-        best = { el, cx, cy };
-      }
-    }
-
-    if (!best) {
-      // Fallback: small nudge so directional input still feels alive at page edges
-      x = Math.max(0, Math.min(innerWidth, x + dirX * 28));
-      y = Math.max(0, Math.min(innerHeight, y + dirY * 28));
-    } else {
-      x = best.cx;
-      y = best.cy;
-    }
-    anim = null;
-    updateHover(true);
-    if (IS_TOP) checkIframeTransfer(dirX, dirY);
-    paint();
-  }
-
   /* ---------------- On-Demand RAF Loop ---------------- */
 
   function scheduleFrame() {
@@ -530,8 +478,6 @@
     return [dx, dy];
   }
 
-  let shiftHeld = false;
-
   function frame(now) {
     rafId = 0;
     if (!active && !inChildFrame) { lastFrame = 0; return; }
@@ -540,7 +486,7 @@
     lastFrame = now;
 
     const [dx, dy] = direction();
-    if ((dx || dy) && (arrowHeld.size > 0 || shiftHeld)) {
+    if (dx || dy) {
       moveSeconds += dt;
       const speed = shiftHeld
         ? PRECISION_SPEED
@@ -549,8 +495,8 @@
         vx = dx * speed;
         vy = dy * speed;
       } else {
-        vx += (dx * speed - vx) * Math.min(1, dt * 14);
-        vy += (dy * speed - vy) * Math.min(1, dt * 14);
+        vx += (dx * speed - vx) * Math.min(1, dt * 20);
+        vy += (dy * speed - vy) * Math.min(1, dt * 20);
       }
       const nx = x + vx * dt;
       const ny = y + vy * dt;
@@ -663,8 +609,10 @@
       inChildFrame = false;
       active = false;
       pressed.clear();
-      arrowHeld.clear();
-      anim = null;
+      vx = vy = 0;
+      moveSeconds = 0;
+      lastFrame = 0;
+      shiftHeld = false;
       paint();
     } else if (d.type === 'click') {
       clickAtPointer();
@@ -672,19 +620,19 @@
       toggleGrab();
     } else if (d.type === 'scroll') {
       scrollAtPointer(d.dx || 0, d.dy || 0);
-    } else if (d.type === 'snap') {
-      snapInDirection(d.dx || 0, d.dy || 0);
     } else if (d.type === 'glide') {
       pressed.clear();
-      arrowHeld.clear();
       shiftHeld = Boolean(d.shift);
       if (Array.isArray(d.keys)) {
-        for (const k of d.keys) {
-          pressed.add(k);
-          arrowHeld.add(k);
-        }
+        for (const k of d.keys) pressed.add(k);
       }
-      if (arrowHeld.size > 0) scheduleFrame();
+      if (pressed.size > 0) {
+        scheduleFrame();
+      } else {
+        vx = vy = 0;
+        moveSeconds = 0;
+        lastFrame = 0;
+      }
     } else if (d.type === 'nudge') {
       const nx = x + (d.dx || 0);
       const ny = y + (d.dy || 0);
@@ -912,15 +860,11 @@
     if (active === on) return;
     active = on;
     pressed.clear();
-    arrowDownAt.clear();
-    arrowHeld.clear();
-    clearTimeout(holdTimer);
-    holdTimer = 0;
     vx = vy = 0;
     moveSeconds = 0;
+    lastFrame = 0;
     shiftHeld = false;
     pendingIframe = null;
-    anim = null;
     if (grabbing) endGrab();
 
     if (on) {
@@ -984,6 +928,16 @@
     return [0, 0];
   }
 
+  function stopMotion() {
+    pressed.clear();
+    vx = vy = 0;
+    moveSeconds = 0;
+    lastFrame = 0;
+    shiftHeld = false;
+    pendingIframe = null;
+    if (activeChildFrame) postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
+  }
+
   function onKeyDown(e) {
     if (!IS_TOP) return; // top frame owns keyboard input and relays to active iframe
     if (capsState(e)) return;
@@ -1043,7 +997,7 @@
       return;
     }
 
-    // Arrow keys: Alt=scroll, Shift=precision nudge, tap=Aim Assist snap, hold=free-glide
+    // Arrow keys: Alt=scroll, Shift=precision nudge/slow glide, plain=tuned free-glide
     if (ARROW_KEYS.has(e.key)) {
       e.preventDefault(); e.stopPropagation();
       const [dx, dy] = arrowVector(e.key);
@@ -1055,75 +1009,23 @@
         return;
       }
 
-      // Shift + Arrow: 1px precision micro-nudge on tap, slow constant glide on hold
-      shiftHeld = true;
-      if (e.shiftKey) {
-        clearTimeout(holdTimer);
-        holdTimer = 0;
-        if (!e.repeat) {
-          if (activeChildFrame) {
-            postToChild(activeChildFrame, { type: 'nudge', dx, dy });
-          } else {
-            x = Math.max(0, Math.min(innerWidth, x + dx));
-            y = Math.max(0, Math.min(innerHeight, y + dy));
-            updateHover(true);
-            paint();
-          }
-        }
-        pressed.add(e.key);
-        arrowHeld.add(e.key);
+      shiftHeld = Boolean(e.shiftKey);
+      if (e.shiftKey && !e.repeat) {
         if (activeChildFrame) {
-          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: true });
+          postToChild(activeChildFrame, { type: 'nudge', dx, dy });
         } else {
-          scheduleFrame();
+          x = Math.max(0, Math.min(innerWidth, x + dx));
+          y = Math.max(0, Math.min(innerHeight, y + dy));
+          updateHover(true);
+          paint();
         }
-        return;
       }
 
-      shiftHeld = false;
-      const isNewPress = !pressed.has(e.key);
       pressed.add(e.key);
-
-      // Instant Aim Assist snap on fresh keydown (0ms wait for keyup!)
-      // Only snap when not already in free-glide mode.
-      if (isNewPress && !e.repeat && arrowHeld.size === 0) {
-        arrowDownAt.set(e.key, performance.now());
-        if (activeChildFrame) postToChild(activeChildFrame, { type: 'snap', dx, dy });
-        else snapInDirection(dx, dy);
-      }
-
-      // If OS key-repeat fires, immediately promote into smooth free-glide
-      // (fallback if Safari throttled setTimeout).
-      if (e.repeat) {
-        clearTimeout(holdTimer);
-        holdTimer = 0;
-        for (const k of pressed) arrowHeld.add(k);
-        if (activeChildFrame) {
-          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: false });
-        } else {
-          scheduleFrame();
-        }
-        return;
-      }
-
-      if (!holdTimer && arrowHeld.size === 0) {
-        holdTimer = setTimeout(() => {
-          holdTimer = 0;
-          if (pressed.size === 0) return;
-          for (const k of pressed) arrowHeld.add(k);
-          if (activeChildFrame) {
-            postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: false });
-          } else {
-            scheduleFrame();
-          }
-        }, HOLD_THRESHOLD);
-      } else if (arrowHeld.size > 0) {
-        arrowHeld.add(e.key);
-        if (activeChildFrame) {
-          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: false });
-        } else {
-          scheduleFrame();
-        }
+      if (activeChildFrame) {
+        postToChild(activeChildFrame, { type: 'glide', keys: [...pressed], shift: shiftHeld });
+      } else {
+        scheduleFrame();
       }
       return;
     }
@@ -1146,20 +1048,16 @@
     shiftHeld = Boolean(e.shiftKey);
     if (ARROW_KEYS.has(e.key)) {
       e.preventDefault(); e.stopPropagation();
-      const wasHeld = arrowHeld.has(e.key);
       pressed.delete(e.key);
-      arrowHeld.delete(e.key);
-      arrowDownAt.delete(e.key);
 
       if (pressed.size === 0) {
-        clearTimeout(holdTimer);
-        holdTimer = 0;
         vx = vy = 0;
         moveSeconds = 0;
+        lastFrame = 0;
       }
 
-      if (wasHeld && activeChildFrame) {
-        postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: shiftHeld });
+      if (activeChildFrame) {
+        postToChild(activeChildFrame, { type: 'glide', keys: [...pressed], shift: shiftHeld });
       }
     }
   }
@@ -1172,18 +1070,8 @@
     if (IS_TOP) {
       document.addEventListener('keydown', onKeyDown, true);
       document.addEventListener('keyup', onKeyUp, true);
-      window.addEventListener('blur', () => {
-        pressed.clear(); arrowHeld.clear(); arrowDownAt.clear();
-        clearTimeout(holdTimer); holdTimer = 0;
-        vx = vy = 0; moveSeconds = 0; anim = null; shiftHeld = false; pendingIframe = null;
-        if (activeChildFrame) postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
-      }, true);
-      document.addEventListener('visibilitychange', () => {
-        pressed.clear(); arrowHeld.clear(); arrowDownAt.clear();
-        clearTimeout(holdTimer); holdTimer = 0;
-        vx = vy = 0; moveSeconds = 0; anim = null; shiftHeld = false; pendingIframe = null;
-        if (activeChildFrame) postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
-      }, true);
+      window.addEventListener('blur', stopMotion, true);
+      document.addEventListener('visibilitychange', stopMotion, true);
     }
     window.addEventListener('resize', () => {
       x = Math.min(x, innerWidth);
@@ -1218,7 +1106,6 @@
     }),
     setActive,
     click: clickAtPointer,
-    snap: snapInDirection,
     bind: bindSlot,
     unbind: unbindSlot,
     trigger: triggerSlot,
