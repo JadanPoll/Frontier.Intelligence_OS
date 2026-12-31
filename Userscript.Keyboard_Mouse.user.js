@@ -62,14 +62,16 @@
     if (!host?.isConnected) ensureUI();
     if (!dot || !badge) return;
     dot.style.display = active ? 'block' : 'none';
-    badge.style.display = active ? 'block' : 'none';
-    badge.className = active ? 'on' : '';
+    badge.style.display = 'block';
+    badge.className = active ? 'on' : 'off';
     if (active) {
       dot.style.left = x + 'px';
       dot.style.top = y + 'px';
-      badge.innerHTML = 'KEY MOUSE ON · arrows move · Return/Space click · Caps Lock toggles' +
+      badge.innerHTML = 'KEY MOUSE ON · arrows move · Return/Space click · Caps Lock toggles · v' + VERSION +
         '<span id="detail"></span>';
       badge.querySelector('#detail').textContent = 'Under pointer: ' + lastTarget;
+    } else {
+      badge.textContent = '⌖ Keyboard Mouse · v' + VERSION;
     }
   }
 
