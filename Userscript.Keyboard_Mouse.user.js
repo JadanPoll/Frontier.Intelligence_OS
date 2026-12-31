@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.1
+// @version      0.1.2
 // @description  Use an Apple keyboard's Caps Lock and arrow keys as a visible page pointer.
 // @match        *://*/*
 // @run-at       document-start
@@ -14,7 +14,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.1.1';
+  const VERSION = '0.1.2';
   const RATE = 1450;          // CSS px/s²
   const START_SPEED = 75;     // CSS px/s
   const MAX_SPEED = 920;      // CSS px/s
@@ -120,10 +120,33 @@
 
   function click() {
     const el = hitTest();
-    lastTarget = el ? label(el) : 'no element at pointer';
     clickCount++;
-    const ok = dispatchAt(el);
-    if (!ok) lastTarget += ' · dispatch failed';
+    if (!el) {
+      lastTarget = 'no element at pointer';
+      paint();
+      return;
+    }
+
+    // Follow the strategy used by established keyboard-hint navigation:
+    // activate ordinary semantic controls through their native DOM click method.
+    // Keep coordinate-bearing events for canvas/media surfaces and non-semantic
+    // targets where the page may need the actual pointer location.
+    const coordinateSurface = el.closest?.('canvas, video, iframe, object, embed');
+    const action = coordinateSurface ? null : el.closest?.(
+      'a[href], button, input, select, textarea, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"]'
+    );
+    if (action) {
+      lastTarget = label(el) + ' → ' + label(action) + '.click()';
+      try {
+        action.click();
+      } catch (_) {
+        lastTarget += ' · activation failed';
+      }
+    } else {
+      lastTarget = label(el) + (coordinateSurface?.tagName === 'IFRAME'
+        ? ' · frame boundary; inner page is inaccessible' : ' → coordinate event sequence');
+      if (!dispatchAt(el)) lastTarget += ' · dispatch failed';
+    }
     paint();
   }
 
