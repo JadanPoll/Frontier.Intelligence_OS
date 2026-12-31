@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.2.0
+// @version      0.2.1
 // @description  Caps Lock spatial pointer with directional Aim Assist, live target highlight, hover/scroll/drag, cross-iframe relay, and persistent 1-9 element bindings.
 // @match        *://*/*
 // @run-at       document-start
@@ -13,7 +13,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
   const IS_TOP = (() => {
     try { return window.top === window.self; } catch (_) { return false; }
   })();
@@ -21,11 +21,10 @@
   const STORAGE_KEY = 'frontier-km-bindings-v1';
 
   const RATE = 1450;           // CSS px/s² (free-glide)
-  const START_SPEED = 75;      // CSS px/s
-  const MAX_SPEED = 920;       // CSS px/s
+  const START_SPEED = 110;     // CSS px/s (snappier glide launch)
+  const MAX_SPEED = 960;       // CSS px/s
   const PRECISION_SPEED = 95;  // CSS px/s (Shift + Arrow hold)
-  const HOLD_THRESHOLD = 155;  // ms: tap snaps, hold glides
-  const SNAP_DURATION = 90;    // ms: ease-out snap duration
+  const HOLD_THRESHOLD = 210;  // ms: after initial instant snap, holding glides
   const HOVER_THROTTLE = 24;   // ms
   const SCROLL_STEP = 140;     // px per Alt+Arrow tap
 
@@ -477,10 +476,8 @@
     let bestScore = Infinity;
 
     for (const el of nodes) {
-      if (el === currentAction || (currentAction && el.contains(currentAction) && el !== currentAction)) {
-        // Still allow descending into a distinct inner button/link inside a container.
-        if (el !== current) continue;
-      }
+      if (el === current || el === currentAction) continue;
+      if (currentAction && el.contains(currentAction)) continue;
       if (!isVisible(el)) continue;
       const r = el.getBoundingClientRect();
       const cx = Math.max(4, Math.min(innerWidth - 4, r.left + r.width / 2));
@@ -506,25 +503,22 @@
 
     if (!best) {
       // Fallback: small nudge so directional input still feels alive at page edges
-      const nx = Math.max(0, Math.min(innerWidth, x + dirX * 28));
-      const ny = Math.max(0, Math.min(innerHeight, y + dirY * 28));
-      startAnim(nx, ny, 70);
-      return;
+      x = Math.max(0, Math.min(innerWidth, x + dirX * 28));
+      y = Math.max(0, Math.min(innerHeight, y + dirY * 28));
+    } else {
+      x = best.cx;
+      y = best.cy;
     }
-
-    startAnim(best.cx, best.cy, SNAP_DURATION);
-  }
-
-  function startAnim(tx, ty, dur) {
-    anim = { sx: x, sy: y, tx, ty, start: performance.now(), dur };
-    scheduleFrame();
+    anim = null;
+    updateHover(true);
+    if (IS_TOP) checkIframeTransfer(dirX, dirY);
+    paint();
   }
 
   /* ---------------- On-Demand RAF Loop ---------------- */
 
   function scheduleFrame() {
     if (rafId || (!active && !inChildFrame)) return;
-    lastFrame = 0;
     rafId = requestAnimationFrame(frame);
   }
 
@@ -542,23 +536,8 @@
     rafId = 0;
     if (!active && !inChildFrame) { lastFrame = 0; return; }
     if (!lastFrame) lastFrame = now;
-    const dt = Math.min(0.04, (now - lastFrame) / 1000);
+    const dt = Math.max(0.001, Math.min(0.04, (now - lastFrame) / 1000));
     lastFrame = now;
-
-    if (anim) {
-      const t = Math.min(1, (now - anim.start) / anim.dur);
-      const ease = 1 - Math.pow(1 - t, 3);
-      x = anim.sx + (anim.tx - anim.sx) * ease;
-      y = anim.sy + (anim.ty - anim.sy) * ease;
-      updateHover(true);
-      if (t >= 1) {
-        anim = null;
-        if (IS_TOP) checkIframeTransfer(0, 0);
-      }
-      paint();
-      if (anim || (arrowHeld.size > 0 && pressed.size > 0)) scheduleFrame();
-      return;
-    }
 
     const [dx, dy] = direction();
     if ((dx || dy) && (arrowHeld.size > 0 || shiftHeld)) {
@@ -570,8 +549,8 @@
         vx = dx * speed;
         vy = dy * speed;
       } else {
-        vx += (dx * speed - vx) * Math.min(1, dt * 12);
-        vy += (dy * speed - vy) * Math.min(1, dt * 12);
+        vx += (dx * speed - vx) * Math.min(1, dt * 14);
+        vy += (dy * speed - vy) * Math.min(1, dt * 14);
       }
       const nx = x + vx * dt;
       const ny = y + vy * dt;
@@ -579,6 +558,8 @@
       if (!IS_TOP && inChildFrame && (nx < 0 || ny < 0 || nx > innerWidth || ny > innerHeight)) {
         postToParent({ type: 'exit', dx: nx < 0 ? -1 : nx > innerWidth ? 1 : 0, dy: ny < 0 ? -1 : ny > innerHeight ? 1 : 0 });
         inChildFrame = false;
+        active = false;
+        lastFrame = 0;
         paint();
         return;
       }
@@ -592,10 +573,13 @@
     } else {
       vx = vy = 0;
       moveSeconds = 0;
+      lastFrame = 0;
     }
   }
 
   /* ---------------- Cross-Frame Pointer Relay ---------------- */
+
+  let pendingIframe = null;
 
   function postToChild(iframe, payload) {
     try {
@@ -613,15 +597,17 @@
     if (!IS_TOP || grabbing) return;
     const el = hitTest();
     const iframe = el?.closest?.('iframe');
-    if (iframe && iframe !== activeChildFrame) {
+    if (iframe && iframe !== activeChildFrame && iframe !== pendingIframe) {
       const r = iframe.getBoundingClientRect();
       if (r.width >= 20 && r.height >= 20) {
-        activeChildFrame = iframe;
+        pendingIframe = iframe;
         const lx = Math.max(2, Math.min(r.width - 2, x - r.left));
         const ly = Math.max(2, Math.min(r.height - 2, y - r.top));
-        postToChild(iframe, { type: 'enter', x: lx, y: ly, active: true });
-        paint();
+        // Handshake first: only hide top-frame pointer if the iframe actually runs our userscript.
+        postToChild(iframe, { type: 'ping', x: lx, y: ly });
       }
+    } else if (!iframe && pendingIframe) {
+      pendingIframe = null;
     }
     void dx; void dy;
   }
@@ -635,6 +621,7 @@
     if (dy < 0) y = Math.max(2, r.top - 10);
     else if (dy > 0) y = Math.min(innerHeight - 2, r.bottom + 10);
     activeChildFrame = null;
+    pendingIframe = null;
     childStatus = null;
     updateHover(true);
     paint();
@@ -645,7 +632,15 @@
     if (!d || d[MSG_TAG] !== 1) return;
 
     if (IS_TOP) {
-      if (d.type === 'status' && activeChildFrame && e.source === activeChildFrame.contentWindow) {
+      if (d.type === 'pong' && pendingIframe && e.source === pendingIframe.contentWindow) {
+        activeChildFrame = pendingIframe;
+        pendingIframe = null;
+        const r = activeChildFrame.getBoundingClientRect();
+        const lx = Math.max(2, Math.min(r.width - 2, x - r.left));
+        const ly = Math.max(2, Math.min(r.height - 2, y - r.top));
+        postToChild(activeChildFrame, { type: 'enter', x: lx, y: ly, active: true });
+        paint();
+      } else if (d.type === 'status' && activeChildFrame && e.source === activeChildFrame.contentWindow) {
         childStatus = { kind: d.kind, label: d.label };
         paint();
       } else if (d.type === 'exit' && activeChildFrame && e.source === activeChildFrame.contentWindow) {
@@ -655,7 +650,9 @@
     }
 
     // Child frame receives relayed commands from top frame
-    if (d.type === 'enter') {
+    if (d.type === 'ping') {
+      postToParent({ type: 'pong' });
+    } else if (d.type === 'enter') {
       ensureUI();
       inChildFrame = true;
       active = true;
@@ -920,6 +917,9 @@
     clearTimeout(holdTimer);
     holdTimer = 0;
     vx = vy = 0;
+    moveSeconds = 0;
+    shiftHeld = false;
+    pendingIframe = null;
     anim = null;
     if (grabbing) endGrab();
 
@@ -1056,7 +1056,7 @@
       }
 
       // Shift + Arrow: 1px precision micro-nudge on tap, slow constant glide on hold
-      shiftHeld = e.shiftKey;
+      shiftHeld = true;
       if (e.shiftKey) {
         clearTimeout(holdTimer);
         holdTimer = 0;
@@ -1073,26 +1073,56 @@
         pressed.add(e.key);
         arrowHeld.add(e.key);
         if (activeChildFrame) {
-          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: shiftHeld });
+          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: true });
         } else {
           scheduleFrame();
         }
         return;
       }
 
-      if (!pressed.has(e.key)) {
-        pressed.add(e.key);
+      shiftHeld = false;
+      const isNewPress = !pressed.has(e.key);
+      pressed.add(e.key);
+
+      // Instant Aim Assist snap on fresh keydown (0ms wait for keyup!)
+      // Only snap when not already in free-glide mode.
+      if (isNewPress && !e.repeat && arrowHeld.size === 0) {
         arrowDownAt.set(e.key, performance.now());
-        if (!holdTimer) {
-          holdTimer = setTimeout(() => {
-            holdTimer = 0;
-            for (const k of pressed) arrowHeld.add(k);
-            if (activeChildFrame) {
-              postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: shiftHeld });
-            } else {
-              scheduleFrame();
-            }
-          }, HOLD_THRESHOLD);
+        if (activeChildFrame) postToChild(activeChildFrame, { type: 'snap', dx, dy });
+        else snapInDirection(dx, dy);
+      }
+
+      // If OS key-repeat fires, immediately promote into smooth free-glide
+      // (fallback if Safari throttled setTimeout).
+      if (e.repeat) {
+        clearTimeout(holdTimer);
+        holdTimer = 0;
+        for (const k of pressed) arrowHeld.add(k);
+        if (activeChildFrame) {
+          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: false });
+        } else {
+          scheduleFrame();
+        }
+        return;
+      }
+
+      if (!holdTimer && arrowHeld.size === 0) {
+        holdTimer = setTimeout(() => {
+          holdTimer = 0;
+          if (pressed.size === 0) return;
+          for (const k of pressed) arrowHeld.add(k);
+          if (activeChildFrame) {
+            postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: false });
+          } else {
+            scheduleFrame();
+          }
+        }, HOLD_THRESHOLD);
+      } else if (arrowHeld.size > 0) {
+        arrowHeld.add(e.key);
+        if (activeChildFrame) {
+          postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: false });
+        } else {
+          scheduleFrame();
         }
       }
       return;
@@ -1113,30 +1143,23 @@
     if (capsState(e)) return;
     if (!active) return;
 
-    shiftHeld = e.shiftKey;
+    shiftHeld = Boolean(e.shiftKey);
     if (ARROW_KEYS.has(e.key)) {
       e.preventDefault(); e.stopPropagation();
       const wasHeld = arrowHeld.has(e.key);
-      const downAt = arrowDownAt.get(e.key) || 0;
-      const elapsed = performance.now() - downAt;
-
       pressed.delete(e.key);
       arrowHeld.delete(e.key);
       arrowDownAt.delete(e.key);
+
       if (pressed.size === 0) {
         clearTimeout(holdTimer);
         holdTimer = 0;
+        vx = vy = 0;
+        moveSeconds = 0;
       }
 
       if (wasHeld && activeChildFrame) {
         postToChild(activeChildFrame, { type: 'glide', keys: [...arrowHeld], shift: shiftHeld });
-      }
-
-      // Tap (released before hold threshold, not Shift/Alt): directional Aim Assist snap!
-      if (!wasHeld && !e.shiftKey && !e.altKey && elapsed > 0 && elapsed < HOLD_THRESHOLD + 40) {
-        const [dx, dy] = arrowVector(e.key);
-        if (activeChildFrame) postToChild(activeChildFrame, { type: 'snap', dx, dy });
-        else snapInDirection(dx, dy);
       }
     }
   }
@@ -1152,13 +1175,13 @@
       window.addEventListener('blur', () => {
         pressed.clear(); arrowHeld.clear(); arrowDownAt.clear();
         clearTimeout(holdTimer); holdTimer = 0;
-        vx = vy = 0; anim = null;
+        vx = vy = 0; moveSeconds = 0; anim = null; shiftHeld = false; pendingIframe = null;
         if (activeChildFrame) postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
       }, true);
       document.addEventListener('visibilitychange', () => {
         pressed.clear(); arrowHeld.clear(); arrowDownAt.clear();
         clearTimeout(holdTimer); holdTimer = 0;
-        vx = vy = 0; anim = null;
+        vx = vy = 0; moveSeconds = 0; anim = null; shiftHeld = false; pendingIframe = null;
         if (activeChildFrame) postToChild(activeChildFrame, { type: 'glide', keys: [], shift: false });
       }, true);
     }
