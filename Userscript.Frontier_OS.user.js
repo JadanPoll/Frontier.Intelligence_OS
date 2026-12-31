@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.6.0
-// @description  Unified OS kernel with Cache API loader, SPA route watcher, cross-tab sync, shared MutationObserver multiplexer, os.copy/os.net.json, frontier.item.v1 tray, Cmd/Ctrl+K palette, and config import/export.
+// @version      0.6.1
+// @description  Unified OS kernel with copyable error/CSP diagnostics, Cache API loader, SPA route watcher, cross-tab sync, dom.watch, os.copy/os.net.json, frontier.item.v1 tray, Cmd/Ctrl+K palette, and config import/export.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,7 +14,7 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.6.0';
+  const VERSION = '0.6.1';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
   const CACHE_NAME = 'frontier-os-scripts-v1';
@@ -195,7 +195,9 @@
   const loaded = new Set();
   const loading = new Set();
   const errors = new Map();
-  const widgetChips = new Map(); // id -> HTMLElement
+  const errorDetails = new Map(); // id -> structured diagnostic object
+  const cspEvents = [];           // recent securitypolicyviolation events
+  const widgetChips = new Map();  // id -> HTMLElement
 
   let lastTarget = null;
   let state = loadState();
@@ -439,6 +441,77 @@
     }
   }
 
+  function fetchViaGM(url) {
+    return new Promise((resolve, reject) => {
+      const gmXhr = (typeof GM !== 'undefined' && typeof GM.xmlHttpRequest === 'function')
+        ? GM.xmlHttpRequest
+        : (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null);
+      if (!gmXhr) return reject(new Error('no GM_xmlhttpRequest'));
+      gmXhr({
+        method: 'GET',
+        url,
+        onload: (res) => {
+          if (res.status >= 200 && res.status < 300) resolve(res.responseText);
+          else reject(new Error(`GM HTTP ${res.status}`));
+        },
+        onerror: () => reject(new Error('GM network error')),
+        ontimeout: () => reject(new Error('GM timeout'))
+      });
+    });
+  }
+
+  function recordError(widget, stage, err) {
+    const rawMsg = err?.message || String(err || 'load failed');
+    const recentCsp = cspEvents.slice(-5);
+    const cspHint = recentCsp.some(c =>
+      c.blockedURI?.includes('raw.githubusercontent.com') ||
+      c.effectiveDirective?.startsWith('connect-src') ||
+      c.effectiveDirective?.startsWith('script-src')
+    )
+      ? 'Blocked by page Content-Security-Policy (CSP)'
+      : (rawMsg === 'Load failed' ? 'Fetch blocked (likely page CSP connect-src, CORS, or network)' : '');
+    const summary = cspHint && rawMsg === 'Load failed' ? 'CSP / Load failed' : rawMsg;
+    errors.set(widget.id, summary);
+    errorDetails.set(widget.id, {
+      id: widget.id,
+      shortName: widget.shortName,
+      version: widget.version,
+      stage,
+      host: hostKey(),
+      url: location.href,
+      rawUrl: widget.rawUrl,
+      message: rawMsg,
+      hint: cspHint,
+      name: err?.name || 'Error',
+      stack: String(err?.stack || '').slice(0, 1200),
+      recentCsp,
+      time: new Date().toISOString()
+    });
+    return summary;
+  }
+
+  function buildErrorReport(onlyId = null) {
+    const list = onlyId
+      ? (errorDetails.has(onlyId) ? [errorDetails.get(onlyId)] : [])
+      : [...errorDetails.values()];
+    return JSON.stringify({
+      schema: 'frontier.os.errors.v1',
+      osVersion: VERSION,
+      host: hostKey(),
+      url: location.href,
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      time: new Date().toISOString(),
+      errors: list,
+      recentCsp: cspEvents.slice(-10)
+    }, null, 2);
+  }
+
+  async function copyErrors(onlyId = null) {
+    const report = buildErrorReport(onlyId);
+    const ok = await copyText(report, onlyId ? `${onlyId} error` : 'error report');
+    return { ok, report };
+  }
+
   async function loadWidget(id, { forceRefresh = false, remember = true } = {}) {
     const widget = MANIFEST.find(w => w.id === id);
     if (!widget) return false;
@@ -451,28 +524,42 @@
 
     loading.add(id);
     errors.delete(id);
+    errorDetails.delete(id);
     render();
     setStatus(`Loading ${widget.shortName}…`);
 
+    let stage = 'cache';
     try {
       let code = forceRefresh ? null : await readCache(widget);
       if (!code) {
-        const res = await fetch(widget.rawUrl + (forceRefresh ? '?t=' + Date.now() : ''), {
-          cache: forceRefresh ? 'no-store' : 'default'
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        code = await res.text();
+        stage = 'fetch';
+        const targetUrl = widget.rawUrl + (forceRefresh ? '?t=' + Date.now() : '');
+        try {
+          const res = await fetch(targetUrl, {
+            cache: forceRefresh ? 'no-store' : 'default'
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          code = await res.text();
+        } catch (fetchErr) {
+          // Try GM.xmlHttpRequest fallback if the userscript manager provides it.
+          try {
+            code = await fetchViaGM(targetUrl);
+          } catch (_) {
+            throw fetchErr;
+          }
+        }
+        stage = 'cache-write';
         await writeCache(widget, code);
       }
+      stage = 'exec';
       executeScript(widget, code);
       loaded.add(id);
       setStatus(`Active: ${widget.shortName} v${widget.version} (saved)`);
       emit('widget-loaded', { id, version: widget.version });
       return true;
     } catch (err) {
-      const msg = err?.message || 'load failed';
-      errors.set(id, msg);
-      setStatus(`${widget.shortName}: ${msg}`);
+      const msg = recordError(widget, stage, err);
+      setStatus(`${widget.shortName} [${stage}]: ${msg}`);
       return false;
     } finally {
       loading.delete(id);
@@ -798,11 +885,21 @@
     hostSub.textContent = hostKey() + ' · v' + VERSION;
     titleWrap.append(titleText, hostSub);
 
+    const headBtns = document.createElement('div');
+    headBtns.style.cssText = 'display:flex;align-items:center;gap:4px;';
+    const cmdkBtn = document.createElement('button');
+    cmdkBtn.id = 'cmdk';
+    cmdkBtn.className = 'btn';
+    cmdkBtn.textContent = '⌘K';
+    cmdkBtn.title = 'Open Command Palette (Cmd/Ctrl+K)';
+    cmdkBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePalette(true); });
+
     const closeBtn = document.createElement('button');
     closeBtn.id = 'close';
     closeBtn.textContent = '×';
     closeBtn.addEventListener('click', () => { open = false; render(); positionDock(); });
-    headEl.append(titleWrap, closeBtn);
+    headBtns.append(cmdkBtn, closeBtn);
+    headEl.append(titleWrap, headBtns);
 
     workspacesEl = document.createElement('div');
     workspacesEl.id = 'workspaces';
@@ -813,11 +910,25 @@
     listEl = document.createElement('div');
     listEl.id = 'list';
 
-    statusEl = document.createElement('div');
-    statusEl.id = 'foot';
+    const footWrap = document.createElement('div');
+    footWrap.id = 'foot';
+    footWrap.style.cssText = 'display:flex;align-items:center;gap:6px;justify-content:space-between;';
+    statusEl = document.createElement('span');
+    statusEl.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;';
     statusEl.textContent = 'Drag header or pill · snap to bezel · ? in Keyboard Mouse sends target';
+    const copyErrBtn = document.createElement('button');
+    copyErrBtn.id = 'copy-err-btn';
+    copyErrBtn.className = 'btn';
+    copyErrBtn.style.cssText = 'display:none;background:rgba(248,113,113,.2);border-color:rgba(248,113,113,.55);color:#fecaca;font-size:10px;padding:4px 7px;';
+    copyErrBtn.textContent = 'Copy Err';
+    copyErrBtn.title = 'Copy detailed error & CSP report JSON';
+    copyErrBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      copyErrors();
+    });
+    footWrap.append(statusEl, copyErrBtn);
 
-    panel.append(headEl, workspacesEl, targetBarEl, listEl, statusEl);
+    panel.append(headEl, workspacesEl, targetBarEl, listEl, footWrap);
 
     pill = document.createElement('div');
     pill.id = 'pill';
@@ -962,8 +1073,15 @@
     nm.textContent = w.shortName;
     const sub = document.createElement('div');
     sub.className = 'sub' + (err ? ' err' : '');
-    if (err) sub.textContent = `Error: ${err}`;
-    else if (isLoaded && !remembered) sub.textContent = `v${w.version} · off next refresh`;
+    if (err) {
+      sub.textContent = `Error: ${err} · tap to copy`;
+      sub.style.cursor = 'pointer';
+      sub.title = 'Tap to copy full error & CSP diagnostics';
+      sub.addEventListener('click', (e) => {
+        e.stopPropagation();
+        copyErrors(w.id);
+      });
+    } else if (isLoaded && !remembered) sub.textContent = `v${w.version} · off next refresh`;
     else if (isLoaded) sub.textContent = `v${w.version} · active${hasLiveDestroy ? ' (live)' : ''}`;
     else if (remembered) sub.textContent = `v${w.version} · saved for this site`;
     else sub.textContent = `v${w.version}`;
@@ -1113,6 +1231,16 @@
       empty.className = 'section';
       empty.textContent = 'No matching widgets for this URL.';
       listEl.append(empty);
+    }
+
+    const errBtn = shadow?.getElementById?.('copy-err-btn');
+    if (errBtn) {
+      if (errors.size > 0) {
+        errBtn.style.display = 'inline-block';
+        errBtn.textContent = `Copy Err (${errors.size})`;
+      } else {
+        errBtn.style.display = 'none';
+      }
     }
   }
 
@@ -1720,6 +1848,16 @@
   function init() {
     ensureUI();
     installRouteWatcher();
+    document.addEventListener('securitypolicyviolation', (e) => {
+      cspEvents.push({
+        blockedURI: String(e.blockedURI || '').slice(0, 200),
+        effectiveDirective: e.effectiveDirective || '',
+        violatedDirective: e.violatedDirective || '',
+        disposition: e.disposition || '',
+        time: new Date().toISOString()
+      });
+      if (cspEvents.length > 20) cspEvents.shift();
+    });
     window.addEventListener('storage', onStorageSync);
     window.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('resize', () => {
@@ -1730,6 +1868,11 @@
       group: 'OS',
       title: 'Copy OS Config Backup (JSON)',
       run: () => copyText(exportConfig(), 'OS config JSON')
+    });
+    actions.register('os:copy-errors', {
+      group: 'OS',
+      title: 'Copy Error & CSP Report (JSON)',
+      run: () => copyErrors()
     });
     autoLoadConfigured();
   }
@@ -1758,6 +1901,8 @@
     lens,
     exportConfig,
     importConfig,
+    getErrors: () => JSON.parse(buildErrorReport()),
+    copyErrors,
     togglePalette,
     onRoute: (cb) => on('route', cb),
     getBuckets,
@@ -1798,7 +1943,9 @@
       remembered: { ...getHostState().loaded },
       dockPos: getHostState().dockPos || state.dockPos,
       lastTarget,
-      errors: Object.fromEntries(errors)
+      errors: Object.fromEntries(errors),
+      errorCount: errorDetails.size,
+      cspCount: cspEvents.length
     })
   });
 
