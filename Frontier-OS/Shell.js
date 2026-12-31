@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.5.0
-// @description  Unified OS dock with frontier.item.v1 evidence tray, os.actions + Cmd/Ctrl+K palette, os.lens primitive, os.redact sanitizer, shared UI/storage SDK, edge-snapping widgetlets, and live lifecycle hooks.
+// @version      0.6.0
+// @description  Unified OS kernel with Cache API loader, SPA route watcher, cross-tab sync, shared MutationObserver multiplexer, os.copy/os.net.json, frontier.item.v1 tray, Cmd/Ctrl+K palette, and config import/export.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,9 +14,10 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.5.0';
+  const VERSION = '0.6.0';
   const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
+  const CACHE_NAME = 'frontier-os-scripts-v1';
   const DATA_PREFIX = 'frontier-os-data:';
   const ITEMS_KEY = 'items-v1';
   const MAX_ITEMS = 60;
@@ -221,11 +222,33 @@
     return `${CACHE_PREFIX}${widget.id}@${widget.version}`;
   }
 
-  function readCache(widget) {
+  async function readCache(widget) {
+    try {
+      if (typeof caches !== 'undefined' && caches?.open) {
+        const cache = await caches.open(CACHE_NAME);
+        const hit = await cache.match(widget.rawUrl + '?v=' + encodeURIComponent(widget.version));
+        if (hit) return await hit.text();
+      }
+    } catch (_) {}
     try { return localStorage.getItem(cacheKey(widget)); } catch (_) { return null; }
   }
 
-  function writeCache(widget, code) {
+  async function writeCache(widget, code) {
+    try {
+      if (typeof caches !== 'undefined' && caches?.open && typeof Response === 'function') {
+        const cache = await caches.open(CACHE_NAME);
+        const target = widget.rawUrl + '?v=' + encodeURIComponent(widget.version);
+        await cache.put(target, new Response(code, { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } }));
+        // Evict stale versions of this widget
+        const keys = await cache.keys();
+        for (const req of keys) {
+          if (req.url.startsWith(widget.rawUrl + '?v=') && req.url !== target) {
+            await cache.delete(req);
+          }
+        }
+        return;
+      }
+    } catch (_) {}
     try {
       const prefix = `${CACHE_PREFIX}${widget.id}@`;
       for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -273,14 +296,14 @@
     setStatus(`Loading ${widget.shortName}…`);
 
     try {
-      let code = forceRefresh ? null : readCache(widget);
+      let code = forceRefresh ? null : await readCache(widget);
       if (!code) {
         const res = await fetch(widget.rawUrl + (forceRefresh ? '?t=' + Date.now() : ''), {
           cache: forceRefresh ? 'no-store' : 'default'
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         code = await res.text();
-        writeCache(widget, code);
+        await writeCache(widget, code);
       }
       executeScript(widget, code);
       loaded.add(id);
@@ -988,7 +1011,7 @@
     return String(value ?? '')
       .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
       .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted JWT]')
-      .replace(/((?:password|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|cookie|secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')
+      .replace(/((?:password|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|token|cookie|secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')
       .replace(/'nonce-[^']+'/g, "'nonce-[redacted]'")
       .slice(0, maxLen);
   }
@@ -1332,6 +1355,188 @@
     }
   }
 
+  /* ---------------- Shared Kernel Primitives: dom.watch, copy, net.json ---------------- */
+
+  const domWatchers = new Map(); // selector -> Set<cb>
+  let sharedObserver = null;
+  let domFlushScheduled = false;
+
+  function flushDomWatchers() {
+    domFlushScheduled = false;
+    for (const [selector, cbs] of domWatchers.entries()) {
+      if (!cbs.size) continue;
+      let matches = [];
+      try { matches = Array.from(document.querySelectorAll(selector)); } catch (_) {}
+      if (!matches.length) continue;
+      for (const cb of cbs) {
+        try { cb(matches); } catch (_) {}
+      }
+    }
+  }
+
+  function ensureSharedObserver() {
+    if (sharedObserver || typeof MutationObserver !== 'function' || !document.documentElement) return;
+    sharedObserver = new MutationObserver(() => {
+      if (domFlushScheduled || !domWatchers.size) return;
+      domFlushScheduled = true;
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(flushDomWatchers);
+      else setTimeout(flushDomWatchers, 16);
+    });
+    sharedObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  const dom = Object.freeze({
+    watch(selector, cb) {
+      if (!selector || typeof cb !== 'function') return () => {};
+      if (!domWatchers.has(selector)) domWatchers.set(selector, new Set());
+      domWatchers.get(selector).add(cb);
+      ensureSharedObserver();
+      try {
+        const initial = Array.from(document.querySelectorAll(selector));
+        if (initial.length) cb(initial);
+      } catch (_) {}
+      return () => {
+        const set = domWatchers.get(selector);
+        if (!set) return;
+        set.delete(cb);
+        if (!set.size) domWatchers.delete(selector);
+        if (!domWatchers.size && sharedObserver) {
+          sharedObserver.disconnect();
+          sharedObserver = null;
+        }
+      };
+    }
+  });
+
+  async function copyText(text, label = 'text') {
+    const clean = redact(text, 20000);
+    try {
+      await navigator.clipboard.writeText(clean);
+      showToast(`Copied ${label}`);
+      return true;
+    } catch (_) {
+      showToast(`Clipboard blocked (${label})`);
+      return false;
+    }
+  }
+
+  const inFlightNet = new Map();
+  const netCache = new Map(); // url -> { exp, data }
+
+  const net = Object.freeze({
+    async json(url, { ttlMs = 0, timeoutMs = 12000, headers = {} } = {}) {
+      if (ttlMs > 0) {
+        const hit = netCache.get(url);
+        if (hit && hit.exp > Date.now()) return hit.data;
+      }
+      if (inFlightNet.has(url)) return inFlightNet.get(url);
+
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+      const promise = (async () => {
+        try {
+          const res = await fetch(url, { headers, signal: ctrl?.signal });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (ttlMs > 0) netCache.set(url, { exp: Date.now() + ttlMs, data });
+          return data;
+        } finally {
+          if (timer) clearTimeout(timer);
+          inFlightNet.delete(url);
+        }
+      })();
+      inFlightNet.set(url, promise);
+      return promise;
+    },
+    clearCache() {
+      netCache.clear();
+    }
+  });
+
+  /* ---------------- SPA Route Watcher & Cross-Tab Sync ---------------- */
+
+  let lastKnownUrl = location.href;
+  let routePatched = false;
+
+  function notifyRouteChange() {
+    if (location.href === lastKnownUrl) return;
+    const prev = lastKnownUrl;
+    lastKnownUrl = location.href;
+    emit('route', { from: prev, to: lastKnownUrl, host: hostKey() });
+    positionDock();
+    renderWidgetlets();
+    render();
+  }
+
+  function installRouteWatcher() {
+    if (routePatched || typeof history === 'undefined') return;
+    routePatched = true;
+    for (const method of ['pushState', 'replaceState']) {
+      const orig = history[method];
+      if (typeof orig !== 'function') continue;
+      history[method] = function(...args) {
+        const ret = orig.apply(this, args);
+        notifyRouteChange();
+        return ret;
+      };
+    }
+    window.addEventListener('popstate', notifyRouteChange);
+    window.addEventListener('hashchange', notifyRouteChange);
+  }
+
+  function onStorageSync(e) {
+    if (!e || !e.key) return;
+    if (e.key === STATE_KEY) {
+      state = loadState();
+      positionDock();
+      renderWidgetlets();
+      render();
+      emit('state-synced', { host: hostKey() });
+    } else if (e.key === `${DATA_PREFIX}os:${ITEMS_KEY}`) {
+      emit('items-changed', { count: items.list().length, crossTab: true });
+      render();
+    }
+  }
+
+  /* ---------------- Full Config Export / Import ---------------- */
+
+  function exportConfig() {
+    return JSON.stringify({
+      schema: 'frontier.os.config.v1',
+      version: VERSION,
+      exportedAt: new Date().toISOString(),
+      state,
+      items: items.list()
+    }, null, 2);
+  }
+
+  function importConfig(jsonOrObj) {
+    try {
+      const data = typeof jsonOrObj === 'string' ? JSON.parse(jsonOrObj) : jsonOrObj;
+      if (!data || typeof data !== 'object') return false;
+      if (data.state && typeof data.state === 'object') {
+        state = {
+          dockPos: data.state.dockPos || null,
+          hosts: data.state.hosts && typeof data.state.hosts === 'object' ? data.state.hosts : {},
+          autoGlobal: data.state.autoGlobal && typeof data.state.autoGlobal === 'object' ? data.state.autoGlobal : {},
+          workspaces: Array.isArray(data.state.workspaces) ? data.state.workspaces : []
+        };
+        saveState();
+      }
+      if (Array.isArray(data.items)) {
+        saveItemsList(data.items.slice(0, MAX_ITEMS));
+      }
+      positionDock();
+      renderWidgetlets();
+      render();
+      showToast('Imported Frontier OS config');
+      return true;
+    } catch (_) {
+      showToast('Invalid config JSON');
+      return false;
+    }
+  }
+
   /* ---------------- Boot ---------------- */
 
   function autoLoadConfigured() {
@@ -1355,11 +1560,18 @@
 
   function init() {
     ensureUI();
+    installRouteWatcher();
+    window.addEventListener('storage', onStorageSync);
     window.addEventListener('keydown', onGlobalKeyDown, true);
     window.addEventListener('resize', () => {
       positionDock();
       renderWidgetlets();
     }, { passive: true });
+    actions.register('os:export-config', {
+      group: 'OS',
+      title: 'Copy OS Config Backup (JSON)',
+      run: () => copyText(exportConfig(), 'OS config JSON')
+    });
     autoLoadConfigured();
   }
 
@@ -1378,11 +1590,17 @@
     manifest: MANIFEST,
     ui,
     storage,
+    dom,
+    net,
+    copy: copyText,
     redact,
     items,
     actions,
     lens,
+    exportConfig,
+    importConfig,
     togglePalette,
+    onRoute: (cb) => on('route', cb),
     getBuckets,
     register: registerWidget,
     sendTarget,
@@ -1415,6 +1633,7 @@
       registered: [...registry.keys()],
       actionCount: actions.list().length,
       itemCount: items.list().length,
+      watcherCount: domWatchers.size,
       workspaces: allWorkspaces().map(w => w.id),
       widgetlets: { ...getHostState().widgetlets },
       remembered: { ...getHostState().loaded },
