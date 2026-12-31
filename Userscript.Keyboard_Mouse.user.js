@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.0
+// @version      0.1.1
 // @description  Use an Apple keyboard's Caps Lock and arrow keys as a visible page pointer.
 // @match        *://*/*
 // @run-at       document-start
+// @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
+// @downloadURL  https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
 // @noframes
 // @grant        none
 // ==/UserScript==
@@ -12,7 +14,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.1.1';
   const RATE = 1450;          // CSS px/s²
   const START_SPEED = 75;     // CSS px/s
   const MAX_SPEED = 920;      // CSS px/s
@@ -44,7 +46,7 @@
         max-width:min(76vw,420px);padding:7px 10px;border-radius:8px;
         background:#17212bea;color:#fff;font:600 12px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;
         box-shadow:0 2px 10px #0006;display:none;white-space:normal}
-      #badge.on{background:#087e69ed}
+      #badge.on{background:#087e69ed}\n      #badge.off{background:#17212bce;color:#fff;opacity:.82}
       #detail{display:block;font-weight:400;opacity:.88;margin-top:2px;overflow-wrap:anywhere}
     `;
     dot = document.createElement('div');
