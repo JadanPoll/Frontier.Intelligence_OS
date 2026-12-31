@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Frontier OS — Unified Dock
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.1.0
-// @description  One clean draggable dock that auto-detects matching Frontier Intelligence OS userscripts from their @match headers and lazy-loads them on demand.
+// @version      0.2.0
+// @description  One clean draggable dock that auto-detects matching Frontier Intelligence OS userscripts, lets you drag widgetlets onto the page, and remembers your custom layout and loaded widgets per site.
 // @match        *://*/*
 // @run-at       document-idle
 // @noframes
@@ -14,8 +14,8 @@
   'use strict';
   if (window.__frontierOS) return;
 
-  const VERSION = '0.1.0';
-  const STATE_KEY = 'frontier-os-state-v1';
+  const VERSION = '0.2.0';
+  const STATE_KEY = 'frontier-os-state-v2';
   const CACHE_PREFIX = 'frontier-os-cache-v1:';
   const MANIFEST = [
   {
@@ -182,22 +182,23 @@
   const loaded = new Set();
   const loading = new Set();
   const errors = new Map();
+  const widgetChips = new Map(); // id -> HTMLElement
 
   let state = loadState();
   let open = false;
-  let host, shadow, dock, pill, panel, listEl, statusEl;
-  let dragging = false;
-  let dragMoved = false;
-  let dragStartX = 0, dragStartY = 0, pillStartX = 0, pillStartY = 0;
+  let host, shadow, dock, pill, panel, headEl, listEl, statusEl, chipsLayer;
 
-  /* ---------------- Persistence ---------------- */
+  /* ---------------- Persistence (Per-Host + Global) ---------------- */
+
+  function hostKey() {
+    return location.hostname || 'local';
+  }
 
   function defaultState() {
     return {
-      pillX: null,
-      pillY: null,
-      autoByHost: {},   // { [hostname]: { [widgetId]: true } }
-      autoGlobal: {}    // { [widgetId]: true }
+      dockPos: null,    // global fallback { x, y }
+      hosts: {},        // { [hostname]: { dockPos, loaded: {id:bool}, widgetlets: {id:{x,y}} } }
+      autoGlobal: {}    // { [id]: true }
     };
   }
 
@@ -206,14 +207,39 @@
       const raw = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
       if (raw && typeof raw === 'object') {
         return {
-          pillX: typeof raw.pillX === 'number' ? raw.pillX : null,
-          pillY: typeof raw.pillY === 'number' ? raw.pillY : null,
-          autoByHost: raw.autoByHost && typeof raw.autoByHost === 'object' ? raw.autoByHost : {},
+          dockPos: raw.dockPos && typeof raw.dockPos.x === 'number' ? raw.dockPos : null,
+          hosts: raw.hosts && typeof raw.hosts === 'object' ? raw.hosts : {},
           autoGlobal: raw.autoGlobal && typeof raw.autoGlobal === 'object' ? raw.autoGlobal : {}
         };
       }
+      // Migrate from v1 state if present
+      const v1 = JSON.parse(localStorage.getItem('frontier-os-state-v1') || 'null');
+      if (v1 && typeof v1 === 'object') {
+        const s = defaultState();
+        if (typeof v1.pillX === 'number' && typeof v1.pillY === 'number') {
+          s.dockPos = { x: v1.pillX, y: v1.pillY };
+        }
+        if (v1.autoGlobal && typeof v1.autoGlobal === 'object') s.autoGlobal = v1.autoGlobal;
+        if (v1.autoByHost && typeof v1.autoByHost === 'object') {
+          for (const [h, map] of Object.entries(v1.autoByHost)) {
+            s.hosts[h] = { dockPos: null, loaded: { ...map }, widgetlets: {} };
+          }
+        }
+        return s;
+      }
     } catch (_) {}
     return defaultState();
+  }
+
+  function getHostState() {
+    const h = hostKey();
+    if (!state.hosts[h] || typeof state.hosts[h] !== 'object') {
+      state.hosts[h] = { dockPos: null, loaded: {}, widgetlets: {} };
+    }
+    const hs = state.hosts[h];
+    if (!hs.loaded || typeof hs.loaded !== 'object') hs.loaded = {};
+    if (!hs.widgetlets || typeof hs.widgetlets !== 'object') hs.widgetlets = {};
+    return hs;
   }
 
   function saveState() {
@@ -256,25 +282,28 @@
     });
   }
 
-  function isWidgetAuto(widget) {
-    const h = location.hostname || 'local';
+  function isWidgetRememberedOn(widget) {
+    const hs = getHostState();
+    if (Object.prototype.hasOwnProperty.call(hs.loaded, widget.id)) {
+      return Boolean(hs.loaded[widget.id]);
+    }
     if (widget.scope === 'global') return Boolean(state.autoGlobal[widget.id]);
-    return Boolean(state.autoByHost[h]?.[widget.id]);
+    return false;
   }
 
-  function setWidgetAuto(widget, on) {
-    const h = location.hostname || 'local';
-    if (widget.scope === 'global') {
-      if (on) state.autoGlobal[widget.id] = true;
-      else delete state.autoGlobal[widget.id];
-    } else {
-      if (!state.autoByHost[h]) state.autoByHost[h] = {};
-      if (on) state.autoByHost[h][widget.id] = true;
-      else delete state.autoByHost[h][widget.id];
-    }
+  function setWidgetRemembered(widget, on) {
+    const hs = getHostState();
+    hs.loaded[widget.id] = Boolean(on);
+    saveState();
+    emit('config-changed', { id: widget.id, enabled: Boolean(on), host: hostKey() });
+  }
+
+  function setWidgetAutoGlobal(widget, on) {
+    if (on) state.autoGlobal[widget.id] = true;
+    else delete state.autoGlobal[widget.id];
     saveState();
     render();
-    emit('auto-changed', { id: widget.id, auto: on });
+    emit('auto-changed', { id: widget.id, auto: Boolean(on) });
   }
 
   function getBuckets() {
@@ -301,7 +330,6 @@
 
   function writeCache(widget, code) {
     try {
-      // Remove older cached versions of the same widget first to save quota.
       const prefix = `${CACHE_PREFIX}${widget.id}@`;
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
@@ -314,14 +342,12 @@
   }
 
   function executeScript(widget, code) {
-    // Strip userscript metadata banner before injecting.
     const body = code.replace(/^[\s\S]*?\/\/\s*==\/UserScript==\s*/, '');
     try {
       const fn = new Function(body);
       fn();
       return true;
     } catch (err) {
-      // Fallback: classic inline <script> tag if needed.
       try {
         const s = document.createElement('script');
         s.textContent = body;
@@ -334,10 +360,14 @@
     }
   }
 
-  async function loadWidget(id, { forceRefresh = false } = {}) {
+  async function loadWidget(id, { forceRefresh = false, remember = true } = {}) {
     const widget = MANIFEST.find(w => w.id === id);
     if (!widget) return false;
-    if (loaded.has(id) && !forceRefresh) return true;
+    if (remember) setWidgetRemembered(widget, true);
+    if (loaded.has(id) && !forceRefresh) {
+      render();
+      return true;
+    }
     if (loading.has(id)) return false;
 
     loading.add(id);
@@ -357,7 +387,7 @@
       }
       executeScript(widget, code);
       loaded.add(id);
-      setStatus(`Active: ${widget.shortName} v${widget.version}`);
+      setStatus(`Active: ${widget.shortName} v${widget.version} (saved for ${hostKey()})`);
       emit('widget-loaded', { id, version: widget.version });
       return true;
     } catch (err) {
@@ -369,6 +399,44 @@
       loading.delete(id);
       render();
     }
+  }
+
+  function disableWidget(id) {
+    const widget = MANIFEST.find(w => w.id === id);
+    if (!widget) return;
+    setWidgetRemembered(widget, false);
+    if (loaded.has(id)) {
+      setStatus(`${widget.shortName} disabled for next refresh`);
+    } else {
+      setStatus(`${widget.shortName} unloaded`);
+    }
+    render();
+  }
+
+  /* ---------------- Pop-Out Widgetlets ---------------- */
+
+  function popOutWidget(id, x = null, y = null) {
+    const hs = getHostState();
+    const fallbackX = Math.max(16, Math.min(innerWidth - 150, 24 + Object.keys(hs.widgetlets).length * 18));
+    const fallbackY = Math.max(16, Math.min(innerHeight - 50, 80 + Object.keys(hs.widgetlets).length * 44));
+    hs.widgetlets[id] = {
+      x: typeof x === 'number' ? Math.round(x) : fallbackX,
+      y: typeof y === 'number' ? Math.round(y) : fallbackY
+    };
+    saveState();
+    renderWidgetlets();
+    render();
+    emit('widgetlet-popped', { id, ...hs.widgetlets[id] });
+  }
+
+  function dockWidget(id) {
+    const hs = getHostState();
+    if (!hs.widgetlets[id]) return;
+    delete hs.widgetlets[id];
+    saveState();
+    renderWidgetlets();
+    render();
+    emit('widgetlet-docked', { id });
   }
 
   /* ---------------- Event Bus ---------------- */
@@ -387,30 +455,92 @@
     }
   }
 
-  /* ---------------- UI ---------------- */
+  /* ---------------- UI & Dragging ---------------- */
 
   function setStatus(msg) {
     if (statusEl) statusEl.textContent = msg;
   }
 
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
   function positionDock() {
     if (!dock) return;
-    const pad = 10;
-    const maxX = Math.max(pad, innerWidth - 96);
-    const maxY = Math.max(pad, innerHeight - 44);
-    if (state.pillX === null || state.pillY === null) {
+    const hs = getHostState();
+    const pos = hs.dockPos || state.dockPos;
+    if (!pos) {
       dock.style.right = '14px';
       dock.style.bottom = 'calc(env(safe-area-inset-bottom) + 16px)';
       dock.style.left = 'auto';
       dock.style.top = 'auto';
-    } else {
-      const px = Math.max(pad, Math.min(maxX, state.pillX));
-      const py = Math.max(pad, Math.min(maxY, state.pillY));
-      dock.style.left = px + 'px';
-      dock.style.top = py + 'px';
-      dock.style.right = 'auto';
-      dock.style.bottom = 'auto';
+      return;
     }
+    const r = dock.getBoundingClientRect();
+    const w = r.width || 88;
+    const h = r.height || 36;
+    const px = clamp(pos.x, 8, Math.max(8, innerWidth - w - 8));
+    const py = clamp(pos.y, 8, Math.max(8, innerHeight - h - 8));
+    dock.style.left = px + 'px';
+    dock.style.top = py + 'px';
+    dock.style.right = 'auto';
+    dock.style.bottom = 'auto';
+  }
+
+  function makeDraggable(handle, { getTarget, onDragEnd, onTap, ignoreSelector }) {
+    let dragging = false;
+    let moved = false;
+    let sx = 0, sy = 0, ox = 0, oy = 0;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (ignoreSelector && e.target?.closest?.(ignoreSelector)) return;
+      const target = getTarget();
+      if (!target) return;
+      dragging = true;
+      moved = false;
+      sx = e.clientX;
+      sy = e.clientY;
+      const r = target.getBoundingClientRect();
+      ox = r.left;
+      oy = r.top;
+      target.style.left = ox + 'px';
+      target.style.top = oy + 'px';
+      target.style.right = 'auto';
+      target.style.bottom = 'auto';
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.hypot(dx, dy) > 5) moved = true;
+      if (!moved) return;
+      const target = getTarget();
+      if (!target) return;
+      const r = target.getBoundingClientRect();
+      const nx = clamp(ox + dx, 4, Math.max(4, innerWidth - (r.width || 60) - 4));
+      const ny = clamp(oy + dy, 4, Math.max(4, innerHeight - (r.height || 36) - 4));
+      target.style.left = nx + 'px';
+      target.style.top = ny + 'px';
+      target.style.right = 'auto';
+      target.style.bottom = 'auto';
+    });
+
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      const target = getTarget();
+      if (moved && target) {
+        const r = target.getBoundingClientRect();
+        onDragEnd?.(r.left, r.top);
+      } else if (!moved) {
+        onTap?.();
+      }
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
   }
 
   function ensureUI() {
@@ -423,45 +553,68 @@
     const style = document.createElement('style');
     style.textContent = `
       :host{all:initial;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
+      #chips{position:fixed;inset:0;pointer-events:none}
+      .chip{position:fixed;pointer-events:auto;display:inline-flex;align-items:center;gap:6px;
+        padding:6px 9px;border-radius:999px;background:rgba(15,23,42,.9);
+        backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+        color:#f8fafc;border:1px solid rgba(255,255,255,.18);
+        box-shadow:0 4px 16px rgba(0,0,0,.42);font:700 11px/1 -apple-system,sans-serif;
+        cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+      .chip.loaded{border-color:rgba(16,185,129,.65);background:rgba(6,78,59,.92)}
+      .chip:active{cursor:grabbing;transform:scale(.97)}
+      .chip .cdot{width:6px;height:6px;border-radius:50%;background:#38bdf8}
+      .chip.loaded .cdot{background:#34d399;box-shadow:0 0 8px #34d399}
+      .chip .x{appearance:none;border:none;background:none;color:#cbd5e1;font:700 13px/1 -apple-system,sans-serif;
+        padding:0 2px;cursor:pointer}
+      .chip .x:hover{color:#fff}
+
       #dock{position:fixed;pointer-events:auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px;touch-action:none}
       #pill{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;
         background:rgba(17,24,39,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
         color:#f8fafc;border:1px solid rgba(255,255,255,.16);
         box-shadow:0 4px 16px rgba(0,0,0,.38);font:700 12px/1 -apple-system,BlinkMacSystemFont,sans-serif;
-        cursor:grab;user-select:none;-webkit-user-select:none}
+        cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
       #pill:active{cursor:grabbing;transform:scale(.97)}
       #pill .dot{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981}
       #pill .count{padding:2px 6px;border-radius:999px;background:#0ea5e9;color:#fff;font:800 10px/1.2 -apple-system,sans-serif}
-      #panel{display:none;width:min(88vw,310px);max-height:min(68vh,460px);overflow:hidden;
-        flex-direction:column;border-radius:14px;background:rgba(15,23,42,.94);
+      #panel{display:none;width:min(88vw,328px);max-height:min(68vh,480px);overflow:hidden;
+        flex-direction:column;border-radius:14px;background:rgba(15,23,42,.95);
         backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
         color:#f1f5f9;border:1px solid rgba(255,255,255,.14);
         box-shadow:0 12px 34px rgba(0,0,0,.5)}
       #panel.open{display:flex}
       #head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;
-        border-bottom:1px solid rgba(255,255,255,.1);font:700 12px/1.2 -apple-system,sans-serif}
+        border-bottom:1px solid rgba(255,255,255,.1);font:700 12px/1.2 -apple-system,sans-serif;
+        cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+      #head:active{cursor:grabbing}
       #head small{font-weight:500;color:#94a3b8}
       #list{overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
       .section{font:700 10px/1 -apple-system,sans-serif;text-transform:uppercase;letter-spacing:.08em;
         color:#94a3b8;padding:6px 4px 2px}
-      .row{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:10px;
+      .row{display:flex;align-items:center;gap:5px;padding:7px 8px;border-radius:10px;
         background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07)}
       .row.loaded{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.10)}
+      .row.pending-off{border-color:rgba(248,113,113,.35)}
+      .grip{font:700 13px/1 -apple-system,sans-serif;color:#94a3b8;cursor:grab;padding:4px 3px;touch-action:none;user-select:none}
       .meta{flex:1;min-width:0}
       .name{font:600 12px/1.25 -apple-system,sans-serif;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .sub{font:400 10px/1.25 -apple-system,sans-serif;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
       .err{color:#fca5a5}
       .btn{appearance:none;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);
-        color:#f8fafc;border-radius:7px;padding:5px 8px;font:700 11px/1 -apple-system,sans-serif;
+        color:#f8fafc;border-radius:7px;padding:5px 7px;font:700 11px/1 -apple-system,sans-serif;
         cursor:pointer;white-space:nowrap}
       .btn:hover{background:rgba(255,255,255,.16)}
       .btn.primary{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
       .btn.on{background:#10b981;border-color:#10b981;color:#052e16}
+      .btn.pop.active{background:#38bdf8;border-color:#38bdf8;color:#082f49}
       .btn.auto.active{background:#facc15;border-color:#facc15;color:#111827}
       #foot{padding:7px 12px;border-top:1px solid rgba(255,255,255,.1);font:500 10px/1.3 -apple-system,sans-serif;
         color:#cbd5e1;min-height:14px;overflow-wrap:anywhere}
-      #close{background:none;border:none;color:#94a3b8;font:700 14px/1 -apple-system,sans-serif;cursor:pointer;padding:2px 6px}
+      #close{background:none;border:none;color:#94a3b8;font:700 15px/1 -apple-system,sans-serif;cursor:pointer;padding:2px 6px}
     `;
+
+    chipsLayer = document.createElement('div');
+    chipsLayer.id = 'chips';
 
     dock = document.createElement('div');
     dock.id = 'dock';
@@ -469,89 +622,157 @@
     panel = document.createElement('div');
     panel.id = 'panel';
 
-    const head = document.createElement('div');
-    head.id = 'head';
+    headEl = document.createElement('div');
+    headEl.id = 'head';
     const titleWrap = document.createElement('div');
-    titleWrap.innerHTML = '';
     const titleText = document.createElement('span');
     titleText.textContent = 'Frontier OS ';
     const hostSub = document.createElement('small');
-    hostSub.textContent = (location.hostname || 'local') + ' · v' + VERSION;
+    hostSub.textContent = hostKey() + ' · v' + VERSION;
     titleWrap.append(titleText, hostSub);
 
     const closeBtn = document.createElement('button');
     closeBtn.id = 'close';
     closeBtn.textContent = '×';
     closeBtn.addEventListener('click', () => { open = false; render(); });
-    head.append(titleWrap, closeBtn);
+    headEl.append(titleWrap, closeBtn);
 
     listEl = document.createElement('div');
     listEl.id = 'list';
 
     statusEl = document.createElement('div');
     statusEl.id = 'foot';
-    statusEl.textContent = 'Auto-detects widgets from @match headers';
+    statusEl.textContent = 'Drag header to move · drag ⠿ out to float widgetlet';
 
-    panel.append(head, listEl, statusEl);
+    panel.append(headEl, listEl, statusEl);
 
     pill = document.createElement('div');
     pill.id = 'pill';
-    bindPillDrag(pill);
+
+    const saveDockPos = (nx, ny) => {
+      const hs = getHostState();
+      hs.dockPos = { x: Math.round(nx), y: Math.round(ny) };
+      state.dockPos = { x: Math.round(nx), y: Math.round(ny) };
+      saveState();
+    };
+
+    // BOTH the collapsed pill AND the expanded panel header drag the entire dock!
+    makeDraggable(pill, {
+      getTarget: () => dock,
+      onDragEnd: saveDockPos,
+      onTap: () => { open = !open; render(); positionDock(); }
+    });
+    makeDraggable(headEl, {
+      getTarget: () => dock,
+      ignoreSelector: '#close',
+      onDragEnd: saveDockPos
+    });
 
     dock.append(panel, pill);
-    shadow.append(style, dock);
+    shadow.append(style, chipsLayer, dock);
     document.documentElement.appendChild(host);
     positionDock();
+    renderWidgetlets();
     render();
   }
 
-  function bindPillDrag(el) {
-    el.addEventListener('pointerdown', (e) => {
+  function renderWidgetlets() {
+    if (!chipsLayer) return;
+    const hs = getHostState();
+    const entries = Object.entries(hs.widgetlets);
+    const activeIds = new Set(entries.map(([id]) => id));
+
+    for (const [id, el] of widgetChips.entries()) {
+      if (!activeIds.has(id)) {
+        el.remove();
+        widgetChips.delete(id);
+      }
+    }
+
+    for (const [id, pos] of entries) {
+      const w = MANIFEST.find(x => x.id === id);
+      if (!w) continue;
+      let chip = widgetChips.get(id);
+      if (!chip) {
+        chip = document.createElement('div');
+        chip.className = 'chip';
+        const dot = document.createElement('span');
+        dot.className = 'cdot';
+        const lbl = document.createElement('span');
+        lbl.textContent = w.shortName;
+        const xBtn = document.createElement('button');
+        xBtn.className = 'x';
+        xBtn.textContent = '×';
+        xBtn.title = 'Dock back into Frontier OS';
+        xBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          dockWidget(id);
+        });
+        chip.append(dot, lbl, xBtn);
+
+        makeDraggable(chip, {
+          getTarget: () => chip,
+          ignoreSelector: '.x',
+          onDragEnd: (nx, ny) => {
+            const cur = getHostState();
+            cur.widgetlets[id] = { x: Math.round(nx), y: Math.round(ny) };
+            saveState();
+          },
+          onTap: () => {
+            loadWidget(id, { forceRefresh: loaded.has(id) });
+          }
+        });
+        chipsLayer.appendChild(chip);
+        widgetChips.set(id, chip);
+      }
+      chip.className = 'chip' + (loaded.has(id) ? ' loaded' : '');
+      chip.style.left = clamp(pos.x, 4, Math.max(4, innerWidth - 96)) + 'px';
+      chip.style.top = clamp(pos.y, 4, Math.max(4, innerHeight - 36)) + 'px';
+    }
+  }
+
+  function bindRowDragOut(grip, w) {
+    let pulling = false;
+    let sx = 0, sy = 0;
+
+    grip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      dragging = true;
-      dragMoved = false;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
-      const r = dock.getBoundingClientRect();
-      pillStartX = r.left;
-      pillStartY = r.top;
-      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      pulling = true;
+      sx = e.clientX;
+      sy = e.clientY;
+      try { grip.setPointerCapture(e.pointerId); } catch (_) {}
     });
 
-    el.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - dragStartX;
-      const dy = e.clientY - dragStartY;
-      if (Math.hypot(dx, dy) > 5) dragMoved = true;
-      if (dragMoved) {
-        state.pillX = pillStartX + dx;
-        state.pillY = pillStartY + dy;
-        positionDock();
+    grip.addEventListener('pointermove', (e) => {
+      if (!pulling) return;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) > 14) {
+        pulling = false;
+        popOutWidget(w.id, e.clientX - 48, e.clientY - 16);
+        setStatus(`Popped out ${w.shortName} (drag anywhere on page)`);
       }
     });
 
-    const end = () => {
-      if (!dragging) return;
-      dragging = false;
-      if (dragMoved) {
-        saveState();
-      } else {
-        open = !open;
-        render();
-      }
-    };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    const end = () => { pulling = false; };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
   }
 
   function buildRow(w) {
+    const hs = getHostState();
     const isLoaded = loaded.has(w.id);
     const isLoading = loading.has(w.id);
+    const remembered = isWidgetRememberedOn(w);
+    const isPopped = Boolean(hs.widgetlets[w.id]);
     const err = errors.get(w.id);
-    const isAuto = isWidgetAuto(w);
 
     const row = document.createElement('div');
-    row.className = 'row' + (isLoaded ? ' loaded' : '');
+    row.className = 'row' + (isLoaded ? ' loaded' : '') + (isLoaded && !remembered ? ' pending-off' : '');
+
+    const grip = document.createElement('span');
+    grip.className = 'grip';
+    grip.textContent = '⠿';
+    grip.title = 'Drag out onto the page as a floating widgetlet';
+    bindRowDragOut(grip, w);
 
     const meta = document.createElement('div');
     meta.className = 'meta';
@@ -560,29 +781,49 @@
     nm.textContent = w.shortName;
     const sub = document.createElement('div');
     sub.className = 'sub' + (err ? ' err' : '');
-    sub.textContent = err ? `Error: ${err}` : `v${w.version}${isLoaded ? ' · loaded' : ''}`;
+    if (err) sub.textContent = `Error: ${err}`;
+    else if (isLoaded && !remembered) sub.textContent = `v${w.version} · off next refresh`;
+    else if (isLoaded) sub.textContent = `v${w.version} · active (saved)`;
+    else if (remembered) sub.textContent = `v${w.version} · saved for this site`;
+    else sub.textContent = `v${w.version}`;
     meta.append(nm, sub);
 
-    const autoBtn = document.createElement('button');
-    autoBtn.className = 'btn auto' + (isAuto ? ' active' : '');
-    autoBtn.title = w.scope === 'global' ? 'Auto-load on all sites' : `Auto-load on ${location.hostname}`;
-    autoBtn.textContent = '★';
-    autoBtn.addEventListener('click', (e) => {
+    const popBtn = document.createElement('button');
+    popBtn.className = 'btn pop' + (isPopped ? ' active' : '');
+    popBtn.textContent = isPopped ? '↙' : '↗';
+    popBtn.title = isPopped ? 'Dock widgetlet back inside menu' : 'Pop widgetlet out onto page';
+    popBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      setWidgetAuto(w, !isAuto);
+      if (isPopped) dockWidget(w.id);
+      else popOutWidget(w.id);
     });
 
-    const loadBtn = document.createElement('button');
-    loadBtn.className = 'btn ' + (isLoaded ? 'on' : 'primary');
-    loadBtn.textContent = isLoading ? '…' : (isLoaded ? '↻' : 'Load');
-    loadBtn.title = isLoaded ? 'Re-fetch and reload latest version' : 'Load widget on this page';
-    loadBtn.disabled = isLoading;
-    loadBtn.addEventListener('click', (e) => {
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'btn ' + (remembered || isLoaded ? 'on' : 'primary');
+    toggleBtn.textContent = isLoading ? '…' : (isLoaded ? (remembered ? 'On' : 'Load') : 'Load');
+    toggleBtn.title = isLoaded && remembered
+      ? 'Disable for this site on next refresh'
+      : 'Load and remember for this site';
+    toggleBtn.disabled = isLoading;
+    toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      loadWidget(w.id, { forceRefresh: isLoaded });
+      if (isLoaded && remembered) disableWidget(w.id);
+      else loadWidget(w.id, { remember: true });
     });
 
-    row.append(meta, autoBtn, loadBtn);
+    row.append(grip, meta, popBtn, toggleBtn);
+    if (w.scope === 'global') {
+      const autoBtn = document.createElement('button');
+      const gAuto = Boolean(state.autoGlobal[w.id]);
+      autoBtn.className = 'btn auto' + (gAuto ? ' active' : '');
+      autoBtn.textContent = '★';
+      autoBtn.title = 'Auto-load globally on all sites';
+      autoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setWidgetAutoGlobal(w, !gAuto);
+      });
+      row.append(autoBtn);
+    }
     return row;
   }
 
@@ -634,13 +875,16 @@
   function autoLoadConfigured() {
     const { here, global } = getBuckets();
     for (const w of [...here, ...global]) {
-      if (isWidgetAuto(w)) loadWidget(w.id);
+      if (isWidgetRememberedOn(w)) loadWidget(w.id, { remember: false });
     }
   }
 
   function init() {
     ensureUI();
-    window.addEventListener('resize', positionDock, { passive: true });
+    window.addEventListener('resize', () => {
+      positionDock();
+      renderWidgetlets();
+    }, { passive: true });
     autoLoadConfigured();
   }
 
@@ -649,20 +893,23 @@
     manifest: MANIFEST,
     getBuckets,
     load: loadWidget,
-    setAuto: (id, on) => {
-      const w = MANIFEST.find(x => x.id === id);
-      if (w) setWidgetAuto(w, Boolean(on));
-    },
-    toggle: () => { open = !open; render(); },
+    disable: disableWidget,
+    popOut: popOutWidget,
+    dock: dockWidget,
+    toggle: () => { open = !open; render(); positionDock(); },
     on,
     emit,
     snapshot: () => ({
       version: VERSION,
       open,
+      host: hostKey(),
       url: location.href,
       here: getBuckets().here.map(w => w.id),
       global: getBuckets().global.map(w => w.id),
       loaded: [...loaded],
+      widgetlets: { ...getHostState().widgetlets },
+      remembered: { ...getHostState().loaded },
+      dockPos: getHostState().dockPos || state.dockPos,
       errors: Object.fromEntries(errors)
     })
   });
