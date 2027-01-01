@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Keyboard Mouse — iPad Safari
 // @namespace    https://github.com/JadanPoll/Frontier.Intelligence_OS
-// @version      0.4.2
-// @description  Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, and Frontier OS actions/item handoff.
+// @version      0.4.3
+// @description  Caps Lock spatial pointer with tuned glide, Shift clutch, smooth RAF scroll, live highlight, drag, iframe relay, 1-9 bindings, auto-dodging HUD badge, and Frontier OS actions/item handoff.
 // @match        *://*/*
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/JadanPoll/Frontier.Intelligence_OS/main/Userscript.Keyboard_Mouse.user.js
@@ -13,7 +13,7 @@
   'use strict';
   if (window.__frontierKeyboardMouse) return;
 
-  const VERSION = '0.4.2';
+  const VERSION = '0.4.3';
   const IS_TOP = (() => {
     try { return window.top === window.self; } catch (_) { return false; }
   })();
@@ -114,17 +114,23 @@
         border:2px solid #111827;box-shadow:0 2px 8px #0009;
         font:800 12px/18px -apple-system,BlinkMacSystemFont,sans-serif;text-align:center}
 
-      #badge{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 12px);
-        max-width:min(78vw,430px);padding:7px 10px;border-radius:9px;
-        background:#17212bea;color:#fff;font:600 12px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;
-        box-shadow:0 2px 12px #0007;display:none;white-space:normal}
-      #badge.on{background:#087e69ed}
-      #badge.drag{background:#c2410cf0}
-      #badge.off{background:#17212bce;color:#fff;opacity:.82}
-      #detail{display:block;font-weight:400;opacity:.9;margin-top:2px;overflow-wrap:anywhere}
-      #toast{display:block;font-weight:700;color:#fef08a;margin-top:3px;overflow-wrap:anywhere}
-      #legend{display:block;margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,.22);
-        font-weight:500;font-size:11px;line-height:1.45}
+      #badge{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);
+        max-width:min(62vw,300px);padding:5px 9px;border-radius:999px;
+        background:#17212bd8;color:#fff;font:600 11px/1.25 -apple-system,BlinkMacSystemFont,sans-serif;
+        box-shadow:0 2px 10px #0006;display:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+        pointer-events:none;transition:opacity .12s ease}
+      #badge.pos-tl{left:12px;top:calc(env(safe-area-inset-top) + 12px);right:auto;bottom:auto}
+      #badge.pos-tr{right:12px;top:calc(env(safe-area-inset-top) + 12px);left:auto;bottom:auto}
+      #badge.pos-bl{left:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);right:auto;top:auto}
+      #badge.pos-br{right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);left:auto;top:auto}
+      #badge.on{background:#087e69d9}
+      #badge.drag{background:#c2410ce6}
+      #badge.off{background:#17212bbe;color:#fff;opacity:.72}
+      #badge.peek{border-radius:10px;white-space:normal;max-width:min(76vw,340px);padding:7px 10px}
+      #detail{font-weight:400;opacity:.88;margin-left:5px}
+      #toast{display:block;font-weight:700;color:#fef08a;margin-top:2px;overflow-wrap:anywhere}
+      #legend{display:block;margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,.22);
+        font-weight:500;font-size:11px;line-height:1.4}
       .legend-miss{opacity:.52}
     `;
     highlightBox = document.createElement('div');
@@ -151,6 +157,14 @@
       }
     }, ms + 20);
     paint();
+  }
+
+  function pickBadgeCorner() {
+    // Dodge away from the pointer so the badge never covers what you're aiming at.
+    const inBottom = y > innerHeight * 0.55;
+    const inLeft = x < innerWidth * 0.5;
+    if (!inBottom) return 'pos-bl';
+    return inLeft ? 'pos-tl' : 'pos-bl';
   }
 
   function paint() {
@@ -187,21 +201,20 @@
       return;
     }
 
-    badge.style.display = 'block';
+    const posClass = pickBadgeCorner();
     if (active) {
-      badge.className = grabbing ? 'drag' : 'on';
-      const mode = grabbing ? 'DRAG ON' : (activeChildFrame ? 'KEY MOUSE (IFRAME)' : 'KEY MOUSE ON');
+      badge.style.display = 'block';
+      badge.className = (grabbing ? 'drag' : 'on') + ' ' + posClass + (peekBindings ? ' peek' : '');
+      const mode = grabbing ? 'DRAG' : (activeChildFrame ? 'IFRAME' : 'KM');
       const liveInfo = activeChildFrame && childStatus ? childStatus.label : targetLabel;
-      const hint = grabbing
-        ? 'arrows drag · G/Return drops'
-        : 'arrows glide · Shift nudge · Shift+1-9 bind · Shift+S peek';
       badge.textContent = '';
-      const head = document.createTextNode(`${mode} · ${hint} · v${VERSION}`);
-      badge.appendChild(head);
-      const detail = document.createElement('span');
-      detail.id = 'detail';
-      detail.textContent = 'Target: ' + liveInfo;
-      badge.appendChild(detail);
+      badge.appendChild(document.createTextNode(`${mode} · v${VERSION}`));
+      if (liveInfo && liveInfo !== 'ready') {
+        const detail = document.createElement('span');
+        detail.id = 'detail';
+        detail.textContent = '· ' + liveInfo.slice(0, 38);
+        badge.appendChild(detail);
+      }
 
       if (toastText && performance.now() < toastUntil) {
         const toast = document.createElement('span');
@@ -212,9 +225,13 @@
 
       if (peekBindings) renderBindingsOverlay();
       else bindingsLayer.style.display = 'none';
+    } else if (window.__frontierOS) {
+      badge.style.display = 'none';
+      bindingsLayer.style.display = 'none';
     } else {
-      badge.className = 'off';
-      badge.textContent = '⌖ Keyboard Mouse · v' + VERSION;
+      badge.style.display = 'block';
+      badge.className = 'off pos-bl';
+      badge.textContent = '⌖ KM · v' + VERSION;
       bindingsLayer.style.display = 'none';
     }
   }
